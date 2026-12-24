@@ -67,6 +67,14 @@ describe('createOllamaProvider', () => {
     });
   });
 
+  it('passes on the temperature a prompt asks for', async () => {
+    const fetch = vi.fn(async () => ndjson({ message: { content: 'Caw.' } }, { done: true }));
+
+    await createOllamaProvider(fetch, 'm').answer({ ...PROMPT, temperature: 1 });
+    const [, init] = fetch.mock.calls[0] as unknown as [string, RequestInit];
+    expect(JSON.parse(init.body as string).options).toEqual({ num_predict: 50, temperature: 1 });
+  });
+
   it.each([
     ['nothing answers', async () => Promise.reject(new TypeError('refused')), 'not running'],
     [

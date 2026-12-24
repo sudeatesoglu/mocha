@@ -7,7 +7,9 @@
 
 # Mocha
 
-**A tiny pixel-art raven that lives on your desktop and keeps you company.**
+**A pixel-art raven desktop companion for macOS. It reminds you to rest and keeps you company, in the browser too, knowing only what you allow.**
+
+Mocha is a small desktop pet that sits on your screen and nudges you to take breaks. Mocha runs on your Mac. The browser extension and the optional AI comments are off until you turn them on.
 
 [![Download for macOS](https://img.shields.io/github/v/release/sudeatesoglu/mocha?label=download%20for%20macOS&color=c2213a)](https://github.com/sudeatesoglu/mocha/releases/latest)
 [![CI](https://github.com/sudeatesoglu/mocha/actions/workflows/ci.yml/badge.svg?branch=dev)](https://github.com/sudeatesoglu/mocha/actions/workflows/ci.yml)

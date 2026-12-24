@@ -3,7 +3,15 @@
   "productName": "Mocha",
   "version": "0.7.0",
   "private": true,
-  "description": "Mocha's Electron desktop app.",
+  "description": "Mocha's desktop app: a pixel-art raven desktop pet for macOS that reminds you to rest.",
+  "keywords": [
+    "desktop pet",
+    "desktop companion",
+    "break reminder",
+    "pixel art",
+    "macos",
+    "electron"
+  ],
   "license": "UNLICENSED",
   "type": "module",
   "main": "./out/main/index.js",

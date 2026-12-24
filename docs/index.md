@@ -1,5 +1,6 @@
 ---
 layout: home
+title: Desktop pet and break reminder for macOS
 
 hero:
   name: Mocha

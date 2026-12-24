@@ -17,7 +17,6 @@ export default defineConfig({
   lastUpdated: false,
   head: [
     ['link', { rel: 'icon', type: 'image/png', href: '/mocha/icon.png' }],
-    ['meta', { name: 'description', content: siteDescription }],
     ['meta', { property: 'og:title', content: 'Mocha, a pixel-art raven desktop companion' }],
     ['meta', { property: 'og:description', content: siteDescription }],
   ],

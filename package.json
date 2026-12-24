@@ -1,5 +1,5 @@
 {
-  "name": "mocha-desktop-companion",
+  "name": "mocha",
   "version": "0.7.0",
   "private": true,
   "description": "A cute desktop companion that lives in the corner of your screen and helps you build healthier work habits.",
@@ -7,7 +7,7 @@
   "author": "Sude Ateşoğlu",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/sudeatesoglu/mocha-desktop-companion.git"
+    "url": "git+https://github.com/sudeatesoglu/mocha.git"
   },
   "type": "module",
   "engines": {

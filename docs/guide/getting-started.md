@@ -2,7 +2,7 @@
 
 Mocha lives in the corner of your screen on macOS.
 
-1. [Download the DMG](https://github.com/sudeatesoglu/mocha-desktop-companion/releases/latest) for your Mac (`arm64` for Apple Silicon) and drag **Mocha** into **Applications**.
+1. [Download the DMG](https://github.com/sudeatesoglu/mocha/releases/latest) for your Mac (`arm64` for Apple Silicon) and drag **Mocha** into **Applications**.
 2. Open Mocha. This early version isn't notarized by Apple yet, so the first time you need to allow it: **System Settings → Privacy & Security → Open Anyway**.
 3. Look for the top hat in your menu bar. That is where you see today's numbers, start a focus session, open the Tower and Settings, pause and quit.
 

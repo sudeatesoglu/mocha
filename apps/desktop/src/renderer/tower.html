@@ -63,8 +63,10 @@
       </div>
       <p id="chat-learned" class="learned" hidden></p>
       <ol id="chat-log" class="chat-log"></ol>
-      <p id="chat-status" class="note" role="status" aria-live="polite"></p>
-      <button type="button" id="chat-retry" class="small" hidden>Retry</button>
+      <div class="chat-notice">
+        <p id="chat-status" class="note" role="status" aria-live="polite"></p>
+        <button type="button" id="chat-retry" class="small" hidden>Retry</button>
+      </div>
       <form id="chat-form" class="chat-form">
         <label class="visually-hidden" for="chat-input">Message to Mocha</label>
         <input id="chat-input" autocomplete="off" maxlength="2000" placeholder="Say something to Mocha…" />

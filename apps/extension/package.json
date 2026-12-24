@@ -2,7 +2,14 @@
   "name": "@mocha/extension",
   "version": "0.7.0",
   "private": true,
-  "description": "Mocha's browser extension for Chromium browsers.",
+  "description": "Mocha's browser extension for Chromium browsers. It lets the desktop pet keep you company while you browse, only with what you allow.",
+  "keywords": [
+    "desktop pet",
+    "browser extension",
+    "chromium",
+    "privacy",
+    "local-first"
+  ],
   "license": "UNLICENSED",
   "type": "module",
   "scripts": {
@@ -13,9 +20,9 @@
   },
   "devDependencies": {
     "@mocha/core": "workspace:*",
-    "@types/chrome": "0.3.7",
+    "@types/chrome": "0.3.10",
     "happy-dom": "21.0.4",
-    "vite": "8.3.8",
+    "vite": "8.4.2",
     "zod": "4.6.7"
   }
 }

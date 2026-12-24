@@ -12,7 +12,7 @@ export function extensionManifest(version: string) {
     name: 'Mocha',
     version,
     description:
-      'Lets Mocha, your desktop companion, keep you company while you browse, knowing only what you allow.',
+      'Lets Mocha, your pixel-art desktop pet, keep you company while you browse. It only sees what you allow.',
     // Fixes the extension's ID, which Mocha checks on every request (ADR-0011).
     key: EXTENSION_PUBLIC_KEY,
     minimum_chrome_version: '120',

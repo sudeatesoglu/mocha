@@ -105,10 +105,6 @@ button.primary {
   border-color: var(--accent);
 }
 
-button:active:not(:disabled) {
-  translate: 1px 1px;
-}
-
 button:disabled {
   opacity: 0.45;
 }
@@ -357,4 +353,9 @@ button.danger {
 .lengths[hidden],
 #focus-end[hidden] {
   display: none;
+}
+
+/* Last on purpose: keeps specificity ascending (Biome noDescendingSpecificity). The only rule that sets translate. */
+button:active:not(:disabled) {
+  translate: 1px 1px;
 }

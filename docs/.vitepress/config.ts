@@ -2,17 +2,24 @@ import { defineConfig } from 'vitepress';
 
 const repo = 'https://github.com/sudeatesoglu/mocha';
 
+const siteDescription =
+  'Mocha is a pixel-art raven desktop companion for macOS. It reminds you to rest and keeps you company, in the browser too, knowing only what you allow.';
+
 // Mocha's documentation site, published to GitHub Pages under the
 // repository's name. Local-first like the app: no analytics, no remote
 // fonts, nothing loaded from other sites.
 export default defineConfig({
   title: 'Mocha',
-  description: 'A pixel-art raven that keeps you company on your desktop.',
+  description: siteDescription,
   lang: 'en',
   base: '/mocha/',
   cleanUrls: true,
   lastUpdated: false,
-  head: [['link', { rel: 'icon', type: 'image/png', href: '/mocha/icon.png' }]],
+  head: [
+    ['link', { rel: 'icon', type: 'image/png', href: '/mocha/icon.png' }],
+    ['meta', { property: 'og:title', content: 'Mocha, a pixel-art raven desktop companion' }],
+    ['meta', { property: 'og:description', content: siteDescription }],
+  ],
   // The ADR index is the folder's page.
   rewrites: { 'adr/README.md': 'adr/index.md' },
   srcExclude: ['node_modules/**'],

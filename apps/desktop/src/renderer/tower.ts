@@ -23,6 +23,17 @@ import {
 import { FOCUS_MINUTES, type TowerAction, type TowerView } from '../shared/tower.ts';
 import { drawAccessories } from './accessories.ts';
 import { createBrowserScheduler } from './browser-scheduler.ts';
+import {
+  CHAT_IDLE,
+  type ChatSendState,
+  chatView,
+  inputAfterFailure,
+  inputAfterRetry,
+  nextChatState,
+  pendingBubbles,
+  reopenedChatState,
+  startedSend,
+} from './chat-send.ts';
 import { loadDefaultLook } from './default-skin.ts';
 import { createEffects } from './effects.ts';
 import { createFlicker } from './flicker.ts';
@@ -264,6 +275,7 @@ const chatStatus = element('chat-status', HTMLElement);
 const chatForm = element('chat-form', HTMLFormElement);
 const chatInput = element('chat-input', HTMLInputElement);
 const chatSend = chatForm.querySelector('button') as HTMLButtonElement;
+const chatRetry = element('chat-retry', HTMLButtonElement);
 const memoriesButton = element('chat-memories', HTMLButtonElement);
 const memoriesBack = element('memories-back', HTMLButtonElement);
 const memoryList = element('memory-list', HTMLUListElement);
@@ -292,36 +304,86 @@ async function openChat(): Promise<void> {
   for (const { from, text } of view.entries) bubble(from, text);
   chatLearned.hidden = view.learned.length === 0;
   chatLearned.textContent = `Mocha remembered: ${view.learned.join('; ')}`;
+  // An answer still on its way keeps its state: its bubbles are drawn again
+  // (the stored history does not hold the message yet) and the input stays locked.
+  chatState = reopenedChatState(chatState);
+  chatRetry.hidden = true;
   setChatAvailable(view.available);
+  const pending = pendingBubbles(chatState);
+  if (pending) {
+    userBubble = bubble('user', pending.user);
+    answerBubble = bubble('mocha', pending.answer);
+    drawChat();
+  }
   showView('chat', view.available ? chatInput : chatBack);
 }
 
-chatForm.addEventListener('submit', async (event) => {
-  event.preventDefault();
-  const message = chatInput.value.trim();
-  if (!message) return;
-  chatInput.value = '';
-  bubble('user', message);
-  const answer = bubble('mocha', '…');
-  let written = '';
-  chatInput.disabled = true;
-  chatSend.disabled = true;
-  chatStatus.textContent = '';
-  const reply = await window.tower.sendChat(message, (piece) => {
-    written += piece;
-    answer.textContent = written;
+// One message at a time goes through the state machine in chat-send.ts; this
+// part only draws what `chatView` says and passes the events in.
+let chatState: ChatSendState = CHAT_IDLE;
+let userBubble: HTMLLIElement | undefined;
+let answerBubble: HTMLLIElement | undefined;
+
+function drawChat(): void {
+  const view = chatView(chatState);
+  if (view.answer !== undefined && answerBubble) {
+    answerBubble.textContent = view.answer;
+    answerBubble.classList.toggle('thinking', view.thinking);
+    // The status area announces the thinking state, so the bubble need not.
+    if (view.thinking) answerBubble.setAttribute('aria-hidden', 'true');
+    else answerBubble.removeAttribute('aria-hidden');
     chatLog.scrollTop = chatLog.scrollHeight;
+  }
+  chatInput.disabled = view.locked;
+  chatSend.disabled = view.locked;
+  chatStatus.textContent = view.status;
+  chatRetry.hidden = !view.canRetry;
+}
+
+async function askMocha(): Promise<void> {
+  if (chatState.phase !== 'thinking') return;
+  const { message, token } = chatState;
+  userBubble = bubble('user', message);
+  answerBubble = bubble('mocha', '');
+  drawChat();
+  // Every event carries this send's token: if the Tower has moved on, the
+  // state machine ignores it, so an old send never writes into a newer one.
+  const reply = await window.tower.sendChat(message, (piece) => {
+    chatState = nextChatState(chatState, { type: 'piece', token, piece });
+    drawChat();
   });
   if (reply.ok) {
     // The kept answer is the cleaned one: show that, not the raw pieces.
-    answer.textContent = reply.text;
-    setChatAvailable(true);
-  } else {
-    answer.remove();
-    setChatAvailable(reply.problem !== 'off');
-    chatStatus.textContent = CHAT_PROBLEM_TEXTS[reply.problem];
+    chatState = nextChatState(chatState, { type: 'answered', token, text: reply.text });
+    drawChat();
+    chatInput.focus();
+    return;
   }
-  chatInput.focus();
+  chatState = nextChatState(chatState, { type: 'failed', token, problem: reply.problem });
+  // The message goes back into the input, so it leaves the log until it is sent again.
+  userBubble?.remove();
+  answerBubble?.remove();
+  chatInput.value = inputAfterFailure(chatState, chatInput.value);
+  drawChat();
+  if (reply.problem === 'off') setChatAvailable(false);
+  else chatInput.focus();
+}
+
+chatForm.addEventListener('submit', (event) => {
+  event.preventDefault();
+  const before = chatState;
+  chatState = nextChatState(before, { type: 'send', message: chatInput.value });
+  if (!startedSend(before, chatState)) return;
+  chatInput.value = '';
+  void askMocha();
+});
+
+chatRetry.addEventListener('click', () => {
+  const failed = chatState;
+  chatState = nextChatState(failed, { type: 'retry' });
+  if (failed.phase !== 'failed' || !startedSend(failed, chatState)) return;
+  chatInput.value = inputAfterRetry(failed.message, chatInput.value);
+  void askMocha();
 });
 
 function showMemories(memories: MemoryView[]): void {

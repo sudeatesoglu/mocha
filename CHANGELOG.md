@@ -4,7 +4,7 @@ All notable changes to Mocha are documented here. The format follows [Keep a Cha
 
 ## [Unreleased]
 
-## [0.7.0] - 2026-12-09
+## [0.7.0] - 2026-12-25
 
 "Smart": Mocha can chat with you, notice something about your week and react to what you look at like a friend, with a model on your Mac or your own Claude key, each only if you turn it on.
 
@@ -12,6 +12,7 @@ All notable changes to Mocha are documented here. The format follows [Keep a Cha
 
 - The repository is now [sudeatesoglu/mocha](https://github.com/sudeatesoglu/mocha) and the documentation lives at https://sudeatesoglu.github.io/mocha/. GitHub redirects the old repository links, but not the old documentation address ([#231](https://github.com/sudeatesoglu/mocha/issues/231))
 - Mocha comments more often: on every site you stay on for a few seconds, at most every twenty seconds, instead of only on a new kind of site every ten minutes, and on sites of any kind ([#218](https://github.com/sudeatesoglu/mocha-desktop-companion/pull/218), [#221](https://github.com/sudeatesoglu/mocha-desktop-companion/pull/221))
+- Electron and the development tools are updated to their latest patch releases ([#243](https://github.com/sudeatesoglu/mocha/pull/243))
 
 ### Added
 

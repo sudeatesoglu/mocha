@@ -193,6 +193,26 @@ export {
 } from './pet/needs.ts';
 export { needsActivity, needsEventsForBreakChange } from './pet/needs-from-breaks.ts';
 export {
+  ARC_LIFT_RATIO,
+  choosePerch,
+  FLIGHT_MS_PER_PX,
+  flightDuration,
+  flightPath,
+  HOME_CHANCE,
+  MAX_ARC_LIFT_PX,
+  MAX_FLIGHT_DELAY_MS,
+  MAX_FLIGHT_MS,
+  MIN_FLIGHT_DELAY_MS,
+  MIN_FLIGHT_MS,
+  nextFlightDelay,
+  PERCH_EDGE_STOPS,
+  PERCH_MARGIN,
+  PERCH_MIN_MOVE_SIZES,
+  type PerchArea,
+  type PerchPoint,
+  type PerchRandom,
+} from './pet/perch.ts';
+export {
   createPetAnimator,
   type PetAnimator,
   type PetAnimatorOptions,

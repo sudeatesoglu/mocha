@@ -16,6 +16,8 @@ export interface ChatAccess {
   /** The chat, and what Mocha learned since it was last opened. */
   view(): ChatView;
   send(message: string, onText: (piece: string) => void): Promise<ChatReply>;
+  /** Stops the answer being written; true if there was one. */
+  stop(): boolean;
   memories(): MemoryView[];
   /** False when the text may not be kept as a memory. */
   edit(id: number, text: string): boolean;
@@ -83,6 +85,7 @@ export function registerChatHandlers(
     },
     Promise.resolve<ChatReply>({ ok: false, problem: 'unavailable' }),
   );
+  handle(IpcChannel.TowerChatStop, z.undefined(), () => chat.stop(), false);
   handle(IpcChannel.TowerMemories, z.undefined(), () => chat.memories(), undefined);
   handle(
     IpcChannel.TowerEditMemory,

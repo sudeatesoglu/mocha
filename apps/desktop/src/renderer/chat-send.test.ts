@@ -10,6 +10,7 @@ import {
   nextChatState,
   pendingBubbles,
   reopenedChatState,
+  startedSend,
   THINKING_TEXT,
 } from './chat-send.ts';
 
@@ -236,5 +237,28 @@ describe('inputAfterRetry', () => {
 
   it('keeps different text', () => {
     expect(inputAfterRetry('hi', 'other')).toBe('other');
+  });
+});
+
+describe('startedSend', () => {
+  it('is true only when a send or retry moved to a new token', () => {
+    const send: ChatSendEvent = { type: 'send', message: 'next' };
+    expect(startedSend(CHAT_IDLE, nextChatState(CHAT_IDLE, send))).toBe(true);
+    expect(startedSend(failed, nextChatState(failed, { type: 'retry' }))).toBe(true);
+  });
+
+  it('is false for a send while waiting, which keeps the same state and token', () => {
+    for (const waitingState of [thinking, streaming]) {
+      const after = nextChatState(waitingState, { type: 'send', message: 'again' });
+      expect(after).toBe(waitingState);
+      expect(after.token).toBe(waitingState.token);
+      expect(startedSend(waitingState, after)).toBe(false);
+    }
+  });
+
+  it('is false for an empty send and for events that start nothing', () => {
+    const empty = nextChatState(CHAT_IDLE, { type: 'send', message: ' ' });
+    expect(startedSend(CHAT_IDLE, empty)).toBe(false);
+    expect(startedSend(done, nextChatState(done, { type: 'retry' }))).toBe(false);
   });
 });

@@ -68,6 +68,14 @@ export function nextChatState(state: ChatSendState, event: ChatSendEvent): ChatS
 }
 
 /**
+ * Whether an event started a new send. A send during a wait keeps the same
+ * state and token, so only a new token means a message is really on its way.
+ */
+export function startedSend(before: ChatSendState, after: ChatSendState): boolean {
+  return after.phase === 'thinking' && after.token !== before.token;
+}
+
+/**
  * The state when the chat is opened again. An answer still on its way keeps
  * its state (and the input stays locked); anything else starts fresh, with
  * the token kept so late callbacks of old sends stay ignored.

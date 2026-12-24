@@ -32,6 +32,7 @@ import {
   nextChatState,
   pendingBubbles,
   reopenedChatState,
+  startedSend,
 } from './chat-send.ts';
 import { loadDefaultLook } from './default-skin.ts';
 import { createEffects } from './effects.ts';
@@ -370,16 +371,17 @@ async function askMocha(): Promise<void> {
 
 chatForm.addEventListener('submit', (event) => {
   event.preventDefault();
-  chatState = nextChatState(chatState, { type: 'send', message: chatInput.value });
-  if (chatState.phase !== 'thinking') return;
+  const before = chatState;
+  chatState = nextChatState(before, { type: 'send', message: chatInput.value });
+  if (!startedSend(before, chatState)) return;
   chatInput.value = '';
   void askMocha();
 });
 
 chatRetry.addEventListener('click', () => {
   const failed = chatState;
-  chatState = nextChatState(chatState, { type: 'retry' });
-  if (failed.phase !== 'failed' || chatState.phase !== 'thinking') return;
+  chatState = nextChatState(failed, { type: 'retry' });
+  if (failed.phase !== 'failed' || !startedSend(failed, chatState)) return;
   chatInput.value = inputAfterRetry(failed.message, chatInput.value);
   void askMocha();
 });

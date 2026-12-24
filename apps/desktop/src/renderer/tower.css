@@ -359,3 +359,21 @@ button.danger {
 button:active:not(:disabled) {
   translate: 1px 1px;
 }
+
+/* "Mocha is thinking…": a slow pulse, still when the user prefers less motion. */
+.chat-log .thinking {
+  font-style: italic;
+  animation: thinking-pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes thinking-pulse {
+  50% {
+    opacity: 0.5;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chat-log .thinking {
+    animation: none;
+  }
+}

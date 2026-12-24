@@ -1,0 +1,149 @@
+import { CHAT_PROBLEM_TEXTS, type ChatProblem } from '../shared/chat.ts';
+
+/**
+ * Where one chat message is on its way (ADR-0013). A small state machine
+ * kept apart from the page, so every rule can be tested without a DOM:
+ * the page sends events in and draws whatever `chatView` says.
+ */
+export type ChatSendState =
+  | { phase: 'idle'; token: number }
+  | { phase: 'thinking'; token: number; message: string }
+  | { phase: 'streaming'; token: number; message: string; text: string }
+  | { phase: 'done'; token: number; message: string; text: string }
+  | { phase: 'failed'; token: number; message: string; problem: ChatProblem };
+
+/**
+ * Every send (and every retry) gets the next token. The answer's events carry
+ * the token of the send they belong to, so a late callback of an old send can
+ * never write into a newer one.
+ */
+export type ChatSendEvent =
+  | { type: 'send'; message: string }
+  | { type: 'retry' }
+  | { type: 'piece'; token: number; piece: string }
+  | { type: 'answered'; token: number; text: string }
+  | { type: 'failed'; token: number; problem: ChatProblem };
+
+export const CHAT_IDLE: ChatSendState = { phase: 'idle', token: 0 };
+
+/** What the bubble says until the first piece of the answer arrives. */
+export const THINKING_TEXT = 'Mocha is thinking…';
+
+const waiting = (
+  state: ChatSendState,
+): state is Extract<ChatSendState, { phase: 'thinking' | 'streaming' }> =>
+  state.phase === 'thinking' || state.phase === 'streaming';
+
+/**
+ * The next state. Events that make no sense now (a second send while one is
+ * on its way, a stray piece after the answer) leave the state as it is.
+ */
+export function nextChatState(state: ChatSendState, event: ChatSendEvent): ChatSendState {
+  switch (event.type) {
+    case 'send': {
+      const message = event.message.trim();
+      if (waiting(state) || !message) return state;
+      return { phase: 'thinking', token: state.token + 1, message };
+    }
+    case 'retry':
+      return state.phase === 'failed' && state.problem !== 'off'
+        ? { phase: 'thinking', token: state.token + 1, message: state.message }
+        : state;
+    case 'piece':
+      if (event.token !== state.token) return state;
+      if (state.phase === 'thinking') {
+        // An empty piece says nothing yet: keep thinking.
+        return event.piece ? { ...state, phase: 'streaming', text: event.piece } : state;
+      }
+      return state.phase === 'streaming' ? { ...state, text: state.text + event.piece } : state;
+    case 'answered':
+      return waiting(state) && event.token === state.token
+        ? { phase: 'done', token: state.token, message: state.message, text: event.text }
+        : state;
+    case 'failed':
+      return waiting(state) && event.token === state.token
+        ? { phase: 'failed', token: state.token, message: state.message, problem: event.problem }
+        : state;
+  }
+}
+
+/**
+ * Whether an event started a new send. A send during a wait keeps the same
+ * state and token, so only a new token means a message is really on its way.
+ */
+export function startedSend(before: ChatSendState, after: ChatSendState): boolean {
+  return after.phase === 'thinking' && after.token !== before.token;
+}
+
+/**
+ * The state when the chat is opened again. An answer still on its way keeps
+ * its state (and the input stays locked); anything else starts fresh, with
+ * the token kept so late callbacks of old sends stay ignored.
+ */
+export function reopenedChatState(state: ChatSendState): ChatSendState {
+  return waiting(state) ? state : { phase: 'idle', token: state.token };
+}
+
+/**
+ * The two bubbles of a message still on its way. The stored history does not
+ * hold it yet, so reopening the chat draws them again from the state.
+ */
+export function pendingBubbles(state: ChatSendState): { user: string; answer: string } | undefined {
+  if (!waiting(state)) return undefined;
+  return { user: state.message, answer: state.phase === 'thinking' ? THINKING_TEXT : state.text };
+}
+
+/** What the page shows for a state. */
+export interface ChatSendView {
+  /** The input and Send are locked while an answer is on its way. */
+  locked: boolean;
+  /** The text of the answer bubble, or undefined when there is none. */
+  answer: string | undefined;
+  /** Whether the bubble is the "thinking" placeholder (no model text yet). */
+  thinking: boolean;
+  /** The plain line for the status area (polite live region). */
+  status: string;
+  /** Whether the Retry button shows. */
+  canRetry: boolean;
+}
+
+export function chatView(state: ChatSendState): ChatSendView {
+  switch (state.phase) {
+    case 'thinking':
+      return {
+        locked: true,
+        answer: THINKING_TEXT,
+        thinking: true,
+        status: THINKING_TEXT,
+        canRetry: false,
+      };
+    case 'streaming':
+      return { locked: true, answer: state.text, thinking: false, status: '', canRetry: false };
+    case 'done':
+      return { locked: false, answer: state.text, thinking: false, status: '', canRetry: false };
+    case 'failed':
+      return {
+        locked: false,
+        answer: undefined,
+        thinking: false,
+        status: CHAT_PROBLEM_TEXTS[state.problem],
+        // Retrying cannot help while the chat is switched off.
+        canRetry: state.problem !== 'off',
+      };
+    case 'idle':
+      return { locked: false, answer: undefined, thinking: false, status: '', canRetry: false };
+  }
+}
+
+/**
+ * What the input holds after a failure: the message that was sent, unless
+ * the user has typed something new since.
+ */
+export function inputAfterFailure(state: ChatSendState, typed: string): string {
+  return state.phase === 'failed' && typed.trim() === '' ? state.message : typed;
+}
+
+/** What the input holds after Retry: cleared if it is the message being resent. */
+export function inputAfterRetry(message: string, typed: string): string {
+  return typed.trim() === message ? '' : typed;
+}

@@ -10,7 +10,9 @@ export type ChatSendState =
   | { phase: 'thinking'; token: number; message: string }
   | { phase: 'streaming'; token: number; message: string; text: string }
   | { phase: 'done'; token: number; message: string; text: string }
-  | { phase: 'failed'; token: number; message: string; problem: ChatProblem };
+  | { phase: 'failed'; token: number; message: string; problem: ChatProblem }
+  /** The user stopped the answer. `text` is what had arrived ('' if nothing). */
+  | { phase: 'stopped'; token: number; message: string; text: string };
 
 /**
  * Every send (and every retry) gets the next token. The answer's events carry
@@ -22,7 +24,8 @@ export type ChatSendEvent =
   | { type: 'retry' }
   | { type: 'piece'; token: number; piece: string }
   | { type: 'answered'; token: number; text: string }
-  | { type: 'failed'; token: number; problem: ChatProblem };
+  | { type: 'failed'; token: number; problem: ChatProblem }
+  | { type: 'stop'; token: number };
 
 export const CHAT_IDLE: ChatSendState = { phase: 'idle', token: 0 };
 
@@ -33,6 +36,16 @@ const waiting = (
   state: ChatSendState,
 ): state is Extract<ChatSendState, { phase: 'thinking' | 'streaming' }> =>
   state.phase === 'thinking' || state.phase === 'streaming';
+
+/** The stopped state of an answer that is on its way, keeping what arrived. */
+const stoppedFrom = (
+  state: Extract<ChatSendState, { phase: 'thinking' | 'streaming' }>,
+): ChatSendState => ({
+  phase: 'stopped',
+  token: state.token,
+  message: state.message,
+  text: state.phase === 'streaming' ? state.text : '',
+});
 
 /**
  * The next state. Events that make no sense now (a second send while one is
@@ -46,7 +59,7 @@ export function nextChatState(state: ChatSendState, event: ChatSendEvent): ChatS
       return { phase: 'thinking', token: state.token + 1, message };
     }
     case 'retry':
-      return state.phase === 'failed' && state.problem !== 'off'
+      return (state.phase === 'failed' && state.problem !== 'off') || state.phase === 'stopped'
         ? { phase: 'thinking', token: state.token + 1, message: state.message }
         : state;
     case 'piece':
@@ -61,9 +74,14 @@ export function nextChatState(state: ChatSendState, event: ChatSendEvent): ChatS
         ? { phase: 'done', token: state.token, message: state.message, text: event.text }
         : state;
     case 'failed':
-      return waiting(state) && event.token === state.token
-        ? { phase: 'failed', token: state.token, message: state.message, problem: event.problem }
-        : state;
+      if (!waiting(state) || event.token !== state.token) return state;
+      // Main's "stopped" and the user's stop click can arrive in either order;
+      // both end in the same state.
+      return event.problem === 'stopped'
+        ? stoppedFrom(state)
+        : { phase: 'failed', token: state.token, message: state.message, problem: event.problem };
+    case 'stop':
+      return waiting(state) && event.token === state.token ? stoppedFrom(state) : state;
   }
 }
 
@@ -73,6 +91,26 @@ export function nextChatState(state: ChatSendState, event: ChatSendEvent): ChatS
  */
 export function startedSend(before: ChatSendState, after: ChatSendState): boolean {
   return after.phase === 'thinking' && after.token !== before.token;
+}
+
+/**
+ * Whether an event really moved the state (the token matched and the phase
+ * allowed it). Whoever draws the result does it only then, so a late reply of
+ * an old send, or the second of two completions, never touches the page.
+ */
+export function applied(before: ChatSendState, after: ChatSendState): boolean {
+  return before !== after;
+}
+
+/**
+ * Whether the bubbles of the message leave the log and the message goes back
+ * into the input: after a failure, and after a stop before any text arrived.
+ * A stopped partial answer stays where it is.
+ */
+export function dropsBubbles(
+  state: ChatSendState,
+): state is Extract<ChatSendState, { phase: 'failed' | 'stopped' }> {
+  return state.phase === 'failed' || (state.phase === 'stopped' && state.text === '');
 }
 
 /**
@@ -105,6 +143,8 @@ export interface ChatSendView {
   status: string;
   /** Whether the Retry button shows. */
   canRetry: boolean;
+  /** Whether Send turns into Stop: an answer is on its way. */
+  stoppable: boolean;
 }
 
 export function chatView(state: ChatSendState): ChatSendView {
@@ -116,11 +156,26 @@ export function chatView(state: ChatSendState): ChatSendView {
         thinking: true,
         status: THINKING_TEXT,
         canRetry: false,
+        stoppable: true,
       };
     case 'streaming':
-      return { locked: true, answer: state.text, thinking: false, status: '', canRetry: false };
+      return {
+        locked: true,
+        answer: state.text,
+        thinking: false,
+        status: '',
+        canRetry: false,
+        stoppable: true,
+      };
     case 'done':
-      return { locked: false, answer: state.text, thinking: false, status: '', canRetry: false };
+      return {
+        locked: false,
+        answer: state.text,
+        thinking: false,
+        status: '',
+        canRetry: false,
+        stoppable: false,
+      };
     case 'failed':
       return {
         locked: false,
@@ -129,18 +184,35 @@ export function chatView(state: ChatSendState): ChatSendView {
         status: CHAT_PROBLEM_TEXTS[state.problem],
         // Retrying cannot help while the chat is switched off.
         canRetry: state.problem !== 'off',
+        stoppable: false,
+      };
+    case 'stopped':
+      return {
+        locked: false,
+        answer: state.text || undefined,
+        thinking: false,
+        status: CHAT_PROBLEM_TEXTS.stopped,
+        canRetry: true,
+        stoppable: false,
       };
     case 'idle':
-      return { locked: false, answer: undefined, thinking: false, status: '', canRetry: false };
+      return {
+        locked: false,
+        answer: undefined,
+        thinking: false,
+        status: '',
+        canRetry: false,
+        stoppable: false,
+      };
   }
 }
 
 /**
- * What the input holds after a failure: the message that was sent, unless
+ * What the input holds after a failure or an early stop: the message that was sent, unless
  * the user has typed something new since.
  */
 export function inputAfterFailure(state: ChatSendState, typed: string): string {
-  return state.phase === 'failed' && typed.trim() === '' ? state.message : typed;
+  return dropsBubbles(state) && typed.trim() === '' ? state.message : typed;
 }
 
 /** What the input holds after Retry: cleared if it is the message being resent. */

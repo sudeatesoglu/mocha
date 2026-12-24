@@ -24,9 +24,11 @@ import { FOCUS_MINUTES, type TowerAction, type TowerView } from '../shared/tower
 import { drawAccessories } from './accessories.ts';
 import { createBrowserScheduler } from './browser-scheduler.ts';
 import {
+  applied,
   CHAT_IDLE,
   type ChatSendState,
   chatView,
+  dropsBubbles,
   inputAfterFailure,
   inputAfterRetry,
   nextChatState,
@@ -324,6 +326,8 @@ let chatState: ChatSendState = CHAT_IDLE;
 let userBubble: HTMLLIElement | undefined;
 let answerBubble: HTMLLIElement | undefined;
 
+const STOP_LABEL = "Stop Mocha's answer";
+
 function drawChat(): void {
   const view = chatView(chatState);
   if (view.answer !== undefined && answerBubble) {
@@ -335,7 +339,11 @@ function drawChat(): void {
     chatLog.scrollTop = chatLog.scrollHeight;
   }
   chatInput.disabled = view.locked;
-  chatSend.disabled = view.locked;
+  // While an answer is on its way Send turns into Stop, and stays enabled.
+  chatSend.disabled = false;
+  chatSend.textContent = view.stoppable ? 'Stop' : 'Send';
+  if (view.stoppable) chatSend.setAttribute('aria-label', STOP_LABEL);
+  else chatSend.removeAttribute('aria-label');
   chatStatus.textContent = view.status;
   chatRetry.hidden = !view.canRetry;
 }
@@ -359,18 +367,45 @@ async function askMocha(): Promise<void> {
     chatInput.focus();
     return;
   }
-  chatState = nextChatState(chatState, { type: 'failed', token, problem: reply.problem });
-  // The message goes back into the input, so it leaves the log until it is sent again.
-  userBubble?.remove();
-  answerBubble?.remove();
-  chatInput.value = inputAfterFailure(chatState, chatInput.value);
+  const before = chatState;
+  chatState = nextChatState(before, { type: 'failed', token, problem: reply.problem });
+  settleChat(before);
+}
+
+/**
+ * Draws what a failure or a stop left behind. Called by whichever of the two
+ * moved the state (main's reply or the Stop click, in either order): the other
+ * one finds the state already settled and does nothing.
+ */
+function settleChat(before: ChatSendState): void {
+  if (!applied(before, chatState)) return;
+  if (dropsBubbles(chatState)) {
+    // The message goes back into the input, so it leaves the log until it is
+    // sent again. A stopped partial answer stays in the log.
+    userBubble?.remove();
+    answerBubble?.remove();
+    chatInput.value = inputAfterFailure(chatState, chatInput.value);
+  }
   drawChat();
-  if (reply.problem === 'off') setChatAvailable(false);
+  if (chatState.phase === 'failed' && chatState.problem === 'off') setChatAvailable(false);
   else chatInput.focus();
+}
+
+async function stopAnswer(): Promise<void> {
+  const { token } = chatState;
+  // Main says whether an answer was really on its way; if not, it is already finishing.
+  if (!(await window.tower.stopChat())) return;
+  const before = chatState;
+  chatState = nextChatState(before, { type: 'stop', token });
+  settleChat(before);
 }
 
 chatForm.addEventListener('submit', (event) => {
   event.preventDefault();
+  if (chatView(chatState).stoppable) {
+    void stopAnswer();
+    return;
+  }
   const before = chatState;
   chatState = nextChatState(before, { type: 'send', message: chatInput.value });
   if (!startedSend(before, chatState)) return;
@@ -381,7 +416,8 @@ chatForm.addEventListener('submit', (event) => {
 chatRetry.addEventListener('click', () => {
   const failed = chatState;
   chatState = nextChatState(failed, { type: 'retry' });
-  if (failed.phase !== 'failed' || !startedSend(failed, chatState)) return;
+  if (failed.phase !== 'failed' && failed.phase !== 'stopped') return;
+  if (!startedSend(failed, chatState)) return;
   chatInput.value = inputAfterRetry(failed.message, chatInput.value);
   void askMocha();
 });

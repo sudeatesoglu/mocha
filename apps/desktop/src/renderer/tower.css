@@ -37,6 +37,11 @@ body {
   accent-color: var(--accent);
 }
 
+/* The room is exactly the window's width: never add a sideways scroll bar. */
+html {
+  overflow-x: hidden;
+}
+
 #room {
   display: block;
   width: 360px;
@@ -272,7 +277,7 @@ button.finds {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  max-height: 150px;
+  max-height: 120px;
   margin: 0;
   padding: 0;
   overflow-y: auto;
@@ -353,6 +358,41 @@ button.danger {
 .lengths[hidden],
 #focus-end[hidden] {
   display: none;
+}
+
+/* The reason and Retry share one line, so a failure fits the window. */
+.chat-notice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.chat-notice .note {
+  flex: 1 1 auto;
+  margin: 0;
+}
+
+.chat-notice button {
+  flex: 0 0 auto;
+}
+
+/* "Mocha is thinking…": a slow pulse, still when the user prefers less motion. */
+.chat-log .thinking {
+  font-style: italic;
+  animation: thinking-pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes thinking-pulse {
+  50% {
+    opacity: 0.5;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chat-log .thinking {
+    animation: none;
+  }
 }
 
 /* Last on purpose: keeps specificity ascending (Biome noDescendingSpecificity). The only rule that sets translate. */

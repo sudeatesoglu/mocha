@@ -2,7 +2,17 @@
   "name": "mocha",
   "version": "0.7.0",
   "private": true,
-  "description": "A cute desktop companion that lives in the corner of your screen and helps you build healthier work habits.",
+  "description": "A pixel-art raven desktop companion for macOS that reminds you to rest and keeps you company, in the browser too, knowing only what you allow.",
+  "keywords": [
+    "desktop pet",
+    "desktop companion",
+    "break reminder",
+    "rest reminder",
+    "pixel art",
+    "macos",
+    "local-first",
+    "privacy"
+  ],
   "license": "UNLICENSED",
   "author": "Sude Ateşoğlu",
   "repository": {

@@ -1,3 +1,55 @@
+export { cleanAnswer, outermostJson } from './ai/answer.ts';
+export { type CommentFit, chooseComment, commentLines } from './ai/comment.ts';
+export { MAX_INSIGHT_CHARS, weekNumbers, workedThisWeek } from './ai/insight.ts';
+export {
+  CONVERSATION_IDLE_MS,
+  cleanMemory,
+  MAX_MEMORIES,
+  MAX_MEMORY_CHARS,
+  MAX_SUMMARY_CHARS,
+  MESSAGE_RETENTION_DAYS,
+  memoryQuery,
+  parseSummary,
+  summaryPrompt,
+} from './ai/memory.ts';
+export { MOCHA_PERSONA } from './ai/persona.ts';
+export {
+  CHARS_PER_TOKEN,
+  type ChatTurn,
+  COMMENT_ANGLES,
+  COMMENT_CHOICES,
+  type CommentMoment,
+  chatPrompt,
+  commentPrompt,
+  type DayNumbers,
+  dataBlock,
+  dayNumbers,
+  insightPrompt,
+  MAX_COMMENT_CHARS,
+  MAX_MESSAGE_CHARS,
+  type MochaFeelings,
+  notableHour,
+  type Prompt,
+  pickAngles,
+  RECENT_COMMENTS,
+  type RecentPage,
+  untrusted,
+  weekAtAGlance,
+} from './ai/prompt.ts';
+export {
+  chunkPage,
+  cleanNote,
+  gistPrompt,
+  MAX_GIST_CHARS,
+  MAX_READ_CHUNKS,
+  MAX_TOPIC_CHARS,
+  notePrompt,
+  type PageGist,
+  type PageLabel,
+  parseGist,
+  READ_CHUNK_CHARS,
+  readPagePrompt,
+} from './ai/reader.ts';
 /**
  * Public API of @mocha/core.
  *
@@ -19,7 +71,10 @@ export {
   type BrowserCapability,
   type BrowsingContext,
   browsingContextSchema,
+  MAX_PAGE_TEXT,
   NO_BROWSER_CAPABILITIES,
+  type PageText,
+  pageTextSchema,
   SITE_KINDS,
   type SiteKind,
 } from './browsing/context.ts';
@@ -27,7 +82,12 @@ export { matchesDomain, registrableDomain } from './browsing/domains.ts';
 export { EXTENSION_ID, EXTENSION_ORIGIN, EXTENSION_PUBLIC_KEY } from './browsing/extension.ts';
 export { filterPage, type HoldReason, type PageVerdict } from './browsing/filter.ts';
 export { formatPairingCode, parsePairingCode } from './browsing/pairing.ts';
-export { MAX_TITLE_LENGTH, scrubTitle } from './browsing/scrub-title.ts';
+export {
+  MAX_TITLE_LENGTH,
+  scrubPageText,
+  scrubPrivate,
+  scrubTitle,
+} from './browsing/scrub-title.ts';
 export {
   isSensitivePath,
   SENSITIVE_DOMAINS,
@@ -102,6 +162,14 @@ export {
   ritualProgress,
 } from './habits/rituals.ts';
 export { type SessionKind, sessionBoundary, sessionKind } from './habits/session-boundary.ts';
+export {
+  pastWeek,
+  pastWeekSpan,
+  WEEK_DAYS,
+  type WeekDay,
+  weekStart,
+  weekStats,
+} from './habits/week.ts';
 export {
   type Cancel,
   createGameLoop,

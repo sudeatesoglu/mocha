@@ -4,8 +4,11 @@ import { pathToFileURL } from 'node:url';
 import {
   BARE_LOOK,
   type BrowserCapability,
+  type BrowsingContext,
   type BrowsingPose,
   browsingPose,
+  cleanMemory,
+  dayNumbers,
   EMPTY_ROOM,
   EXTENSION_ORIGIN,
   FRESH_TALK,
@@ -19,6 +22,7 @@ import {
   needsActivity,
   needsEventsForBreakChange,
   nextTalk,
+  type PageGist,
   place,
   type RitualPose,
   type Saying,
@@ -32,12 +36,15 @@ import {
   clipboard,
   Menu,
   nativeImage,
+  net,
   powerMonitor,
+  safeStorage,
   screen,
   session,
   systemPreferences,
   Tray,
 } from 'electron';
+import { INSIGHT_NEWS } from '../shared/chat.ts';
 import {
   COMMENT_HEIGHT,
   COMMENT_SHOW_MS,
@@ -56,18 +63,36 @@ import { createBreakController } from './activity/break-controller.ts';
 import { createChangeReporter } from './activity/change-reporter.ts';
 import { createSessionRecorder, SESSION_HEARTBEAT_MS } from './activity/session-recorder.ts';
 import { createTodayStats } from './activity/today-stats.ts';
+import {
+  type AiSettings,
+  aiView,
+  applyAiChange,
+  DEFAULT_AI,
+  providerFor,
+  readerFor,
+  tryAi,
+} from './ai/ai-settings.ts';
+import { createChatService, recentPages } from './ai/chat-service.ts';
+import { writeComment } from './ai/comment-writer.ts';
+import { createInsightService } from './ai/insight-service.ts';
+import { createKeyStore } from './ai/key-store.ts';
+import { ollamaModels } from './ai/ollama-provider.ts';
+import { createPageReader } from './ai/page-reader.ts';
 import { handleApiRequest } from './api/api-handler.ts';
 import { type ApiServer, startApiServer } from './api/api-server.ts';
 import { browserView } from './api/browser-view.ts';
-import { createBrowsingAwareness } from './api/browsing-awareness.ts';
+import { createBrowsingAwareness, samePage } from './api/browsing-awareness.ts';
 import { newPairingToken } from './api/pairing-token.ts';
 import { createRateLimiter } from './api/rate-limiter.ts';
 import { createPauseController } from './app-state/pause-controller.ts';
 import { startCursorTracker } from './cursor/cursor-tracker.ts';
 import { createFindsRepository } from './db/finds-repository.ts';
+import { createMemoryRepository } from './db/memory-repository.ts';
 import { createNeedsRepository } from './db/needs-repository.ts';
 import { openDatabase } from './db/open-database.ts';
 import { createSessionRepository } from './db/session-repository.ts';
+import { type AiAccess, registerAiHandlers } from './ipc/register-ai-handlers.ts';
+import { type ChatAccess, registerChatHandlers } from './ipc/register-chat-handlers.ts';
 import { registerIpcHandlers } from './ipc/register-ipc-handlers.ts';
 import { registerOverlayHandlers } from './ipc/register-overlay-handlers.ts';
 import { registerReminderHandlers } from './ipc/register-reminder-handlers.ts';
@@ -87,6 +112,7 @@ import { loginItemView } from './settings/login-item.ts';
 import { createSettingsStore, type Settings } from './settings/settings-store.ts';
 import { watchSpaceChanges } from './space/space-watcher.ts';
 import { keepQuiet } from './talk/keep-quiet.ts';
+import { createSaidLately } from './talk/said-lately.ts';
 import { trayIconBitmap } from './tray/tray-icon.ts';
 import { trayMenuTemplate } from './tray/tray-menu.ts';
 import { createBubbleWindow } from './windows/create-bubble-window.ts';
@@ -313,7 +339,8 @@ if (!app.requestSingleInstanceLock()) {
     );
     needs.onChange((state) => tiredReporter.report(isTired(state)));
     // What the user does in the browser, if they let Mocha know (ADR-0012):
-    // only the latest context, in memory, gone after three quiet minutes.
+    // the latest context, in memory, gone after three quiet minutes, and the
+    // last half hour while the chat may see it (ADR-0013).
     const awareness = createBrowsingAwareness({
       staleMs: 3 * 60_000,
       now: Date.now,
@@ -322,6 +349,18 @@ if (!app.requestSingleInstanceLock()) {
         return () => clearTimeout(timer);
       },
     });
+    // The reader layer (ADR-0014): a page's text into a gist, in memory. The
+    // model is looked up when a page is read, once the AI settings are known.
+    const reader = createPageReader({
+      provider: () => readerFor(ai, { fetch: aiFetch, claudeKey: () => keys.open(ai.claudeKey) }),
+    });
+    let reading: { context: BrowsingContext; gist: Promise<PageGist | undefined> } | undefined;
+    /** Forgets the page, the half hour and every gist: pause, sleep, lock. */
+    const forgetBrowsing = () => {
+      awareness.forget();
+      reader.forget();
+      reading = undefined;
+    };
     const browsingReporter = createChangeReporter<BrowsingPose | null>((pose) =>
       window.webContents.send(IpcChannel.OverlayBrowsing, pose),
     );
@@ -562,7 +601,7 @@ if (!app.requestSingleInstanceLock()) {
       if (!(browser.allowed && browser.token)) {
         await apiServer?.close();
         apiServer = undefined;
-        awareness.forget();
+        forgetBrowsing();
         return;
       }
       if (apiServer) return;
@@ -577,6 +616,7 @@ if (!app.requestSingleInstanceLock()) {
             allowRequest: () => apiLimiter.allow(),
             capabilities: () => browser.capabilities,
             report: (context) => awareness.report(context),
+            read: (text) => readPage(text),
           }),
       });
       if (apiServer.port !== browser.port) {
@@ -664,6 +704,136 @@ if (!app.requestSingleInstanceLock()) {
       console,
     );
 
+    // AI (ADR-0013): off until the user picks where it runs. Main talks to
+    // Ollama on 127.0.0.1 or to Anthropic with the user's own key, which is
+    // kept only encrypted by the keychain and never sent to a window.
+    let ai: AiSettings = saved.ai ?? DEFAULT_AI;
+    const keys = createKeyStore(safeStorage);
+    const aiFetch = (url: string, init: RequestInit) => net.fetch(url, init);
+    // Main keeps the last half hour only while the chat may see it.
+    const chatSeesBrowsing = ({ provider, features }: AiSettings) =>
+      provider !== 'off' && features.chat && features.chatBrowsing;
+    awareness.keepRecent(chatSeesBrowsing(ai));
+    const readsPages = () =>
+      ai.provider !== 'off' && (ai.features.comments || chatSeesBrowsing(ai));
+    function readPage(text: string) {
+      const context = awareness.current;
+      if (!context || !readsPages()) return;
+      const gist = reader.read(text, { site: context.site, title: context.title });
+      reading = { context, gist };
+      void gist.then((about) => {
+        if (about) awareness.describe(context, about);
+      });
+    }
+    /** A comment waits this long at most for the reader's gist. */
+    const ABOUT_WAIT_MS = 20_000;
+    /** What the page in front is about, waiting a little for the reader. */
+    async function aboutPage(): Promise<PageGist | undefined> {
+      const pending = reading;
+      const current = awareness.current;
+      if (awareness.about || !pending || !current || !samePage(pending.context, current)) {
+        return awareness.about;
+      }
+      const wait = new Promise<void>((resolve) => setTimeout(resolve, ABOUT_WAIT_MS));
+      await Promise.race([pending.gist, wait]);
+      return awareness.about;
+    }
+    const setAi = (next: AiSettings) => {
+      ai = next;
+      awareness.keepRecent(chatSeesBrowsing(ai));
+      void settings.update({ ai });
+    };
+    const canStoreKey = () => safeStorage.isEncryptionAvailable();
+    const aiAccess: AiAccess = {
+      view: async () => aiView(ai, await ollamaModels(aiFetch), canStoreKey()),
+      async change(change) {
+        const models = await ollamaModels(aiFetch);
+        setAi(applyAiChange(ai, change, models));
+        return aiView(ai, models, canStoreKey());
+      },
+      async saveKey(key) {
+        const sealed = keys.seal(key);
+        if (sealed) setAi({ ...ai, claudeKey: sealed });
+        return aiAccess.view();
+      },
+      async forgetKey() {
+        const { claudeKey: _, ...rest } = ai;
+        setAi(rest);
+        return aiAccess.view();
+      },
+      tryIt: () =>
+        tryAi(providerFor(ai, { fetch: aiFetch, claudeKey: () => keys.open(ai.claudeKey) })),
+      forgetEverything: () => memory?.forgetEverything(),
+    };
+    // Mocha's memory and chat (ADR-0013), when the database opened.
+    const memory = database ? createMemoryRepository(database) : undefined;
+    const chatOn = () => ai.provider !== 'off' && ai.features.chat;
+    const chatService = memory
+      ? createChatService({
+          memory,
+          enabled: chatOn,
+          provider: () =>
+            providerFor(ai, { fetch: aiFetch, claudeKey: () => keys.open(ai.claudeKey) }),
+          context: () => {
+            const today = todayStats(Date.now());
+            return {
+              ...(today && { today: dayNumbers('today', today) }),
+              ...(chatSeesBrowsing(ai) && {
+                browsing: recentPages(awareness.recent(), browser.capabilities, Date.now()),
+              }),
+              feelings: {
+                mood: Math.round(needs.state.mood),
+                energy: Math.round(needs.state.energy),
+              },
+            };
+          },
+          now: Date.now,
+        })
+      : undefined;
+    // Ended chats are summed up in the background, one round at a time.
+    let tidying = false;
+    const tidy = () => {
+      if (!chatService || tidying) return;
+      tidying = true;
+      chatService
+        .tidy()
+        .catch((error: unknown) => console.warn('[chat] could not tidy up', error))
+        .finally(() => {
+          tidying = false;
+        });
+    };
+    const stopTidying = every(5 * 60_000, tidy);
+    app.on('will-quit', stopTidying);
+    // The weekly insight (ADR-0013): the past week's numbers per day only.
+    const insightsOn = () => ai.provider !== 'off' && ai.features.insights;
+    const insights =
+      memory && sessions
+        ? createInsightService({
+            memory,
+            sessions,
+            enabled: insightsOn,
+            provider: () =>
+              providerFor(ai, { fetch: aiFetch, claudeKey: () => keys.open(ai.claudeKey) }),
+            now: Date.now,
+            logger: console,
+          })
+        : undefined;
+    // The week of the latest insight the user has heard of: from Mocha's
+    // bubble, or by opening it in the Tower.
+    let insightNewsWeek = saved.insightNewsWeek;
+    const heardInsight = () => {
+      const week = memory?.insight()?.weekStart;
+      if (week === undefined || week === insightNewsWeek) return;
+      insightNewsWeek = week;
+      void settings.update({ insightNewsWeek });
+    };
+    registerAiHandlers(
+      () => settingsWindow.current?.webContents,
+      aiAccess,
+      [pageUrl('settings')],
+      console,
+    );
+
     // Mocha's Tower: opened from the tray or by double-clicking Mocha. It
     // gets the needs when its page says it listens and then only when what
     // it shows changes, not on every tick.
@@ -725,10 +895,69 @@ if (!app.requestSingleInstanceLock()) {
       [pageUrl('tower')],
       console,
     );
+    // The Tower's chat: what Mocha learned since the chat was last opened is
+    // shown there (ADR-0013).
+    let memoriesSeenAt = saved.memoriesSeenAt ?? Date.now();
+    const memoryViews = () =>
+      memory?.memories().map(({ id, text, pinned }) => ({ id, text, pinned })) ?? [];
+    const chatAccess: ChatAccess = {
+      view() {
+        const learned =
+          memory
+            ?.memories()
+            .filter(({ createdAt }) => createdAt > memoriesSeenAt)
+            .map(({ text }) => text) ?? [];
+        memoriesSeenAt = Date.now();
+        void settings.update({ memoriesSeenAt });
+        return {
+          available: chatService !== undefined && chatOn(),
+          entries:
+            chatService?.history().map(({ role, content }) => ({
+              from: role === 'user' ? ('user' as const) : ('mocha' as const),
+              text: content,
+            })) ?? [],
+          learned,
+        };
+      },
+      send: (message, onText) =>
+        chatService
+          ? chatService.send(message, onText)
+          : Promise.resolve({ ok: false, problem: 'off' }),
+      memories: memoryViews,
+      edit(id, text) {
+        const clean = cleanMemory(text);
+        return clean !== undefined && (memory?.editMemory(id, clean) ?? false);
+      },
+      pin(id, pinned) {
+        memory?.pinMemory(id, pinned);
+        return memoryViews();
+      },
+      forget(id) {
+        memory?.forgetMemory(id);
+        return memoryViews();
+      },
+      forgetEverything: () => memory?.forgetEverything(),
+      insight() {
+        heardInsight();
+        return insights?.view() ?? { available: false };
+      },
+      async writeInsight() {
+        if (!insights) return { ok: false, problem: 'off' };
+        const reply = await insights.write();
+        heardInsight();
+        return reply;
+      },
+    };
+    registerChatHandlers(
+      () => towerWindow.current?.webContents,
+      chatAccess,
+      [pageUrl('tower')],
+      console,
+    );
 
     const markAway = () => {
       activity.markAway();
-      awareness.forget();
+      forgetBrowsing();
     };
     powerMonitor.on('suspend', markAway);
     powerMonitor.on('lock-screen', markAway);
@@ -736,7 +965,7 @@ if (!app.requestSingleInstanceLock()) {
     const pause = createPauseController();
     pause.onChange((paused) => {
       window.webContents.send(IpcChannel.OverlayPaused, paused);
-      if (paused) awareness.forget();
+      if (paused) forgetBrowsing();
       breaks.dispatch({ type: paused ? 'pause' : 'resume', now: Date.now() });
       if (paused) {
         stopCursorTracking?.();
@@ -788,7 +1017,11 @@ if (!app.requestSingleInstanceLock()) {
         if (comment === opened) comment = undefined;
       });
       loadPage(opened, 'comment');
-      commentTimer = setTimeout(closeComment, COMMENT_SHOW_MS);
+      commentTimer = setTimeout(() => {
+        closeComment();
+        // The user may have gone to another site while it showed.
+        considerTalking(awareness.current);
+      }, COMMENT_SHOW_MS);
       playSound('comment');
     };
     window.on('move', () => {
@@ -799,9 +1032,15 @@ if (!app.requestSingleInstanceLock()) {
       commentShow = { ...commentShow, side: placed.side };
       comment.webContents.send(IpcChannel.CommentShow, commentShow);
     });
+    const placeOf = (context: BrowsingContext | undefined) => context?.site ?? context?.kind;
+    let talkRetry: ReturnType<typeof setTimeout> | undefined;
+    // What Mocha said lately, for its next written comment; memory only.
+    const saidLately = createSaidLately(Date.now);
     // Whenever the latest context changes, which the extension reports at
-    // least once a minute while the user browses.
-    awareness.onChange((context) => {
+    // least once a minute while the user browses, and when a comment that
+    // waits only for time is due.
+    function considerTalking(context: BrowsingContext | undefined) {
+      clearTimeout(talkRetry);
       const now = Date.now();
       const minute = minuteOfDay(now);
       const next = nextTalk(talk, {
@@ -822,16 +1061,84 @@ if (!app.requestSingleInstanceLock()) {
         random: Math.random,
       });
       talk = next.state;
-      if (next.say) openComment(next.say);
-    });
+      if (next.retryAt !== undefined) {
+        talkRetry = setTimeout(() => considerTalking(awareness.current), next.retryAt - now);
+      }
+      const saying = next.say;
+      if (!saying) return;
+      // With "Let AI write Mocha's comments", the model writes the line from
+      // the allowed details; the fixed line stays as the fallback.
+      if (saying.kind !== 'comment' || !context || ai.provider === 'off' || !ai.features.comments) {
+        openComment(saying);
+        return;
+      }
+      const provider = providerFor(ai, {
+        fetch: aiFetch,
+        claudeKey: () => keys.open(ai.claudeKey),
+      });
+      void aboutPage()
+        .then((about) =>
+          writeComment(provider, context, saying.text, {
+            ...(about && { about }),
+            minute,
+            tired: isTired(needs.state),
+            recent: saidLately.list(),
+          }),
+        )
+        .then((text) => {
+          // A break, a pause or another bubble may have come while it wrote,
+          // or the user may have left the site.
+          if (comment || reminder || ritual || pause.paused || breaks.state.phase !== 'working')
+            return;
+          if (placeOf(awareness.current) !== placeOf(context)) return;
+          openComment({ ...saying, text });
+          saidLately.add(text);
+        });
+    }
+    awareness.onChange(considerTalking);
     // A break, a focus session, a ritual or a pause comes first: the
     // comment makes way at once.
     breaks.onChange((next) => {
       if (next.phase !== 'working') closeComment();
     });
     pause.onChange((paused) => {
-      if (paused) closeComment();
+      if (paused) {
+        closeComment();
+        saidLately.clear();
+      }
     });
+
+    // Once a week Mocha writes its insight and says so in a bubble, when it
+    // would not interrupt: the same quiet rules as its comments.
+    const tellInsightNews = () => {
+      if (!insightsOn()) return;
+      const week = memory?.insight()?.weekStart;
+      if (week === undefined || week === insightNewsWeek) return;
+      const now = Date.now();
+      const quiet = keepQuiet({
+        now,
+        paused: pause.paused,
+        phase: breaks.state.phase,
+        ritual: ritual !== undefined,
+        bubble: comment !== undefined || reminder !== undefined,
+        quietHours: isQuietTime(preferences.quietHours, minuteOfDay(now)),
+        hushedUntil,
+      });
+      if (quiet) return;
+      openComment({ kind: 'nudge', text: INSIGHT_NEWS });
+      heardInsight();
+    };
+    const keepInsightUp = () => {
+      if (!pause.paused && insights?.due()) {
+        void insights.write().then((reply) => {
+          if (reply.ok) tellInsightNews();
+        });
+      }
+      tellInsightNews();
+    };
+    // First a minute after start, so Mocha settles in before it talks.
+    const stopInsights = every(60_000, keepInsightUp);
+    app.on('will-quit', stopInsights);
     const setHush = (until: number | undefined) => {
       hushedUntil = until;
       void settings.update({ hushedUntil: until });

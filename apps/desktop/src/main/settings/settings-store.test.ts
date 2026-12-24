@@ -113,6 +113,16 @@ describe('createSettingsStore', () => {
       await expect(createSettingsStore(PATH, odd.files, logger).load()).resolves.toEqual({});
     });
 
+    it('reads which week’s insight the user heard of, and drops anything else', async () => {
+      const heard = memoryFiles(JSON.stringify({ insightNewsWeek: 1_795_000_000_000 }));
+      const odd = memoryFiles(JSON.stringify({ insightNewsWeek: -1 }));
+
+      await expect(createSettingsStore(PATH, heard.files, logger).load()).resolves.toEqual({
+        insightNewsWeek: 1_795_000_000_000,
+      });
+      await expect(createSettingsStore(PATH, odd.files, logger).load()).resolves.toEqual({});
+    });
+
     it('reads the browser companion, with unknown or broken parts off', async () => {
       const { files } = memoryFiles(
         JSON.stringify({
@@ -138,6 +148,7 @@ describe('createSettingsStore', () => {
             nudge: false,
             browserActivity: false,
             pageActivity: false,
+            pageContent: false,
           },
         },
       });

@@ -4,6 +4,43 @@ All notable changes to Mocha are documented here. The format follows [Keep a Cha
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-25
+
+"Smart": Mocha can chat with you, notice something about your week and react to what you look at like a friend, with a model on your Mac or your own Claude key, each only if you turn it on.
+
+### Changed
+
+- The repository is now [sudeatesoglu/mocha](https://github.com/sudeatesoglu/mocha) and the documentation lives at https://sudeatesoglu.github.io/mocha/. GitHub redirects the old repository links, but not the old documentation address ([#231](https://github.com/sudeatesoglu/mocha/issues/231))
+- Mocha comments more often: on every site you stay on for a few seconds, at most every twenty seconds, instead of only on a new kind of site every ten minutes, and on sites of any kind ([#218](https://github.com/sudeatesoglu/mocha-desktop-companion/pull/218), [#221](https://github.com/sudeatesoglu/mocha-desktop-companion/pull/221))
+- Electron and the development tools are updated to their latest patch releases ([#243](https://github.com/sudeatesoglu/mocha/pull/243))
+
+### Added
+
+- A **Mocha with AI** guide on the documentation site: how to set up Ollama or a Claude key, which local model to pick, and what each switch lets the model see ([#208](https://github.com/sudeatesoglu/mocha/issues/208))
+- A weekly insight, if you turn on **A weekly insight**: once a week Mocha looks at the past seven days, notices one thing about your work and rest and asks one gentle question, then tells you in a bubble that it is in the Tower. Open **Your week** in the Tower to read it or ask again. The model sees only the numbers per day, and only the latest insight is kept ([#206](https://github.com/sudeatesoglu/mocha-desktop-companion/issues/206), [#228](https://github.com/sudeatesoglu/mocha-desktop-companion/pull/228), [#229](https://github.com/sudeatesoglu/mocha-desktop-companion/pull/229))
+- Mocha understands what pages are about, if you turn on **Read what pages are about**: the extension sends a page's visible text once, without forms, fields or hidden parts, scrubbed and at most 20,000 characters, and a reader model you pick in **Settings → AI** turns it into a one-sentence gist. Comments and the chat use the gist, so Mocha can joke about the chapter you are reading, not just its title. Nothing is stored ([ADR-0014](docs/adr/0014-read-what-pages-are-about.md), [#224](https://github.com/sudeatesoglu/mocha-desktop-companion/pull/224), [#225](https://github.com/sudeatesoglu/mocha-desktop-companion/pull/225), [#226](https://github.com/sudeatesoglu/mocha-desktop-companion/pull/226))
+- Ask Mocha about what you were just looking at, if you turn on **Let the chat see what you browse**: the chat then sees the last half hour of the browser details you allow, kept in memory only and forgotten on pause, sleep or quit. Mocha never turns sites or pages into memories ([ADR-0013](docs/adr/0013-how-mocha-uses-ai.md), [#220](https://github.com/sudeatesoglu/mocha-desktop-companion/pull/220))
+- Mocha understands what you look at, if you turn on **Let AI write Mocha's comments**: the model writes a few lines from the site and page title you allow, each from a different angle, such as a tease, a what-if or a question, and Mocha says the one most about the page, the way a friend would react, not by telling you what is on the screen: "One hundred days of eating rotten brains sounds like my new favorite snack plan!" It remembers what it said in the last half hour so it does not repeat itself. If the model is slow, missing or has nothing good to say, Mocha says one of its own lines ([#219](https://github.com/sudeatesoglu/mocha-desktop-companion/pull/219), [#233](https://github.com/sudeatesoglu/mocha-desktop-companion/issues/233), [#239](https://github.com/sudeatesoglu/mocha/issues/239))
+- Talk to Mocha in the Tower, if you turn on **Chat with Mocha**: it answers in character as it writes, with today's numbers and what it remembers about you. It sums up each conversation once it ends and remembers lasting things you tell it, such as what you are learning, and tells you so in the chat. **What Mocha remembers** in the Tower lets you edit, pin and forget each memory, and **Forget everything** (in the Tower or in Settings) leaves nothing of them behind. Chats are kept 90 days, their summaries longer ([#209](https://github.com/sudeatesoglu/mocha-desktop-companion/issues/209), [#210](https://github.com/sudeatesoglu/mocha-desktop-companion/pull/210), [#211](https://github.com/sudeatesoglu/mocha-desktop-companion/pull/211), [#212](https://github.com/sudeatesoglu/mocha-desktop-companion/pull/212), [#216](https://github.com/sudeatesoglu/mocha-desktop-companion/pull/216), [#217](https://github.com/sudeatesoglu/mocha-desktop-companion/pull/217))
+- An AI section in Settings, off by default: run a language model on this computer with Ollama, or use Claude with your own API key, pick the model, choose what Mocha may use it for, and try it. Nothing is sent until you turn a feature on ([ADR-0013](docs/adr/0013-how-mocha-uses-ai.md), [#214](https://github.com/sudeatesoglu/mocha-desktop-companion/pull/214), [#215](https://github.com/sudeatesoglu/mocha-desktop-companion/pull/215))
+
+### Security
+
+- A page's text reaches Mocha only through its own capability and `POST /v1/page`, refused before it is even parsed while the capability is off, with a body limit for that route only. The text is quoted to the reader model as data, never instructions, and only a cleaned one-sentence gist goes further, so a page that tries to instruct a model does not reach Mocha's comments or chat as written
+- The Claude key goes one way, from Settings to Mocha, and is kept only encrypted by the macOS keychain; without the keychain it is not kept at all. Mocha talks to Ollama on 127.0.0.1 and to Anthropic only, from the app itself, never from a window ([#214](https://github.com/sudeatesoglu/mocha-desktop-companion/pull/214), [#215](https://github.com/sudeatesoglu/mocha-desktop-companion/pull/215))
+
+### Known limitations
+
+- Mocha chats, comments and writes its insight in English only.
+- How well Mocha chats and comments depends on the model: small local models write plainer lines that repeat more. Ollama and its models are installed separately, the first answer after Ollama loads a model can take several seconds, and a comment that is not ready within ten seconds becomes one of Mocha's fixed lines.
+- A page's gist is only as good as the reader model, and a small model can get it wrong.
+- The extension is for Chrome and other Chromium browsers, and is loaded unpacked in Developer mode from the release's zip; it is not in the Chrome Web Store yet, and updates are by hand.
+- The kind of site comes from lists of well-known sites and hints in the address, so some sites are not recognized and a few are guessed wrong.
+- The browser poses, the accessories, the decor, the Tower's room and the ritual and focus poses are placeholder art drawn in code, until the hand-drawn versions replace them.
+- Breaks are noticed from keyboard and mouse input only: watching a video for 5 minutes without touching anything counts as a break.
+- The app is ad-hoc signed, not signed with an Apple Developer ID: a downloaded copy must be allowed once in System Settings (see the README).
+- macOS only. Windows and Linux are planned.
+
 ## [0.6.0] - 2026-11-24
 
 "Shiny things": Mocha keeps you company in the browser too, and talks about what you do there, knowing only what you allow.
@@ -175,7 +212,8 @@ The first release, "Hello, Mocha": a pixel-art raven that lives on the macOS des
 - The app is ad-hoc signed, not signed with an Apple Developer ID: a downloaded copy must be allowed once in System Settings (see the README).
 - macOS only. Windows and Linux are planned.
 
-[Unreleased]: https://github.com/sudeatesoglu/mocha-desktop-companion/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/sudeatesoglu/mocha/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/sudeatesoglu/mocha/releases/tag/v0.7.0
 [0.6.0]: https://github.com/sudeatesoglu/mocha-desktop-companion/releases/tag/v0.6.0
 [0.5.0]: https://github.com/sudeatesoglu/mocha-desktop-companion/releases/tag/v0.5.0
 [0.4.0]: https://github.com/sudeatesoglu/mocha-desktop-companion/releases/tag/v0.4.0

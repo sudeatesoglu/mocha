@@ -1,6 +1,6 @@
 {
   "name": "@mocha/docs",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "private": true,
   "description": "Mocha's documentation site, built with VitePress.",
   "license": "UNLICENSED",
@@ -11,7 +11,7 @@
     "preview": "vitepress preview"
   },
   "devDependencies": {
-    "@scalar/api-reference": "1.77.0",
+    "@scalar/api-reference": "1.87.1",
     "vitepress": "1.6.4"
   }
 }

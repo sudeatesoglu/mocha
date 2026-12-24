@@ -8,7 +8,9 @@ import type {
   RitualId,
   RitualPose,
 } from '@mocha/core';
+import type { AiChange, AiTry, AiView } from './ai.ts';
 import type { BrowserView } from './browser.ts';
+import type { ChatReply, ChatView, InsightReply, InsightView, MemoryView } from './chat.ts';
 import type { CommentShow } from './comment.ts';
 import type { LoginItem } from './login-item.ts';
 import type { Preferences } from './preferences.ts';
@@ -110,6 +112,28 @@ export const IpcChannel = {
   SettingsCopyPairingCode: 'settings:copy-pairing-code',
   /** Settings → main (invoke): turn one capability on or off; resolves to the new state. */
   SettingsSetCapability: 'settings:set-capability',
+  /** Settings → main (invoke): the AI section; the Claude key is never sent back. */
+  SettingsAi: 'settings:ai',
+  SettingsChangeAi: 'settings:change-ai',
+  /** Settings → main (invoke): one way only; main encrypts it with the keychain. */
+  SettingsSaveClaudeKey: 'settings:save-claude-key',
+  SettingsForgetClaudeKey: 'settings:forget-claude-key',
+  SettingsTryAi: 'settings:try-ai',
+  /** Settings → main (invoke, no data): deletes the chat, summaries, memories and insight. */
+  SettingsForgetEverything: 'settings:forget-everything',
+  /** Tower → main (invoke): the chat, sending a message, and what Mocha remembers. */
+  TowerChat: 'tower:chat',
+  TowerChatSend: 'tower:chat-send',
+  /** Main → Tower: a piece of Mocha's answer as it arrives. */
+  TowerChatText: 'tower:chat-text',
+  TowerMemories: 'tower:memories',
+  TowerEditMemory: 'tower:edit-memory',
+  TowerPinMemory: 'tower:pin-memory',
+  TowerForgetMemory: 'tower:forget-memory',
+  TowerForgetEverything: 'tower:forget-everything',
+  /** Tower → main (invoke): the weekly insight, and asking for a new one. */
+  TowerInsight: 'tower:insight',
+  TowerWriteInsight: 'tower:write-insight',
 } as const;
 
 export type IpcChannel = (typeof IpcChannel)[keyof typeof IpcChannel];
@@ -192,6 +216,16 @@ export interface SettingsBridge {
   /** Resolves to false when there is no code to copy. */
   copyPairingCode(): Promise<boolean>;
   setCapability(name: BrowserCapability, enabled: boolean): Promise<BrowserView>;
+  /** The AI section (ADR-0013). */
+  ai(): Promise<AiView>;
+  changeAi(change: AiChange): Promise<AiView>;
+  /** Hands the key to main, which keeps it encrypted; it never comes back. */
+  saveClaudeKey(key: string): Promise<AiView>;
+  forgetClaudeKey(): Promise<AiView>;
+  /** Asks the chosen model for a hello. */
+  tryAi(): Promise<AiTry>;
+  /** Deletes the chat, summaries, memories and insight (ADR-0013). */
+  forgetEverything(): Promise<void>;
 }
 
 /** The API the Tower window's own preload exposes as `window.tower`. Nothing else. */
@@ -208,6 +242,20 @@ export interface TowerBridge {
   wear(slot: AccessorySlot, id: ItemId | null): void;
   /** Puts a found decor item in `slot` of the room, or clears the slot (null). */
   place(slot: DecorSlot, id: ItemId | null): void;
+  /** The chat (ADR-0013). */
+  chat(): Promise<ChatView>;
+  /** Sends a message; `onText` gets Mocha's answer piece by piece. */
+  sendChat(message: string, onText: (piece: string) => void): Promise<ChatReply>;
+  memories(): Promise<MemoryView[]>;
+  /** False when the new text may not be kept; the list is unchanged then. */
+  editMemory(id: number, text: string): Promise<boolean>;
+  pinMemory(id: number, pinned: boolean): Promise<MemoryView[]>;
+  forgetMemory(id: number): Promise<MemoryView[]>;
+  forgetEverything(): Promise<void>;
+  /** The weekly insight (ADR-0013). */
+  insight(): Promise<InsightView>;
+  /** Asks Mocha to write one now, about the past seven days. */
+  writeInsight(): Promise<InsightReply>;
 }
 
 /** The API the ritual bubble's own preload exposes as `window.ritual`. Nothing else. */

@@ -7,11 +7,13 @@
 
 # Mocha
 
-**A tiny pixel-art raven that lives on your desktop and keeps you company.**
+**A pixel-art raven desktop companion for macOS. It reminds you to rest and keeps you company, in the browser too, knowing only what you allow.**
 
-[![Download for macOS](https://img.shields.io/github/v/release/sudeatesoglu/mocha-desktop-companion?label=download%20for%20macOS&color=c2213a)](https://github.com/sudeatesoglu/mocha-desktop-companion/releases/latest)
-[![CI](https://github.com/sudeatesoglu/mocha-desktop-companion/actions/workflows/ci.yml/badge.svg?branch=dev)](https://github.com/sudeatesoglu/mocha-desktop-companion/actions/workflows/ci.yml)
-[![Docs](https://img.shields.io/badge/docs-read-5b4478)](https://sudeatesoglu.github.io/mocha-desktop-companion/)
+Mocha is a small desktop pet that sits on your screen and nudges you to take breaks. Mocha runs on your Mac. The browser extension and the optional AI features are off until you turn them on.
+
+[![Download for macOS](https://img.shields.io/github/v/release/sudeatesoglu/mocha?label=download%20for%20macOS&color=c2213a)](https://github.com/sudeatesoglu/mocha/releases/latest)
+[![CI](https://github.com/sudeatesoglu/mocha/actions/workflows/ci.yml/badge.svg?branch=dev)](https://github.com/sudeatesoglu/mocha/actions/workflows/ci.yml)
+[![Docs](https://img.shields.io/badge/docs-read-5b4478)](https://sudeatesoglu.github.io/mocha/)
 
 </div>
 
@@ -78,6 +80,36 @@
       <br><b>Mind its energy</b><br>Long stretches make it sleepy.
     </td>
   </tr>
+  <tr>
+    <td align="center" width="25%">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/readAlong-dark.png">
+        <img src="docs/assets/readme/readAlong-light.png" width="144" alt="Mocha in round red glasses, its eye moving along a line">
+      </picture>
+      <br><b>Reads along</b><br>Glasses on for code and docs.
+    </td>
+    <td align="center" width="25%">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/movie-dark.png">
+        <img src="docs/assets/readme/movie-light.png" width="144" alt="Mocha watches the screen holding a striped box of popcorn">
+      </picture>
+      <br><b>Movie night</b><br>Popcorn for every video.
+    </td>
+    <td align="center" width="25%">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/music-dark.png">
+        <img src="docs/assets/readme/music-light.png" width="144" alt="Mocha bobs its head with its eyes closed as a note rises">
+      </picture>
+      <br><b>Music on</b><br>It bobs along to the beat.
+    </td>
+    <td align="center" width="25%">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/shiny-dark.png">
+        <img src="docs/assets/readme/shiny-light.png" width="144" alt="Mocha with big shining eyes as twinkles blink around its hat">
+      </picture>
+      <br><b>Shiny things</b><br>Shopping? Its eyes light up.
+    </td>
+  </tr>
 </table>
 
 Drag Mocha anywhere and it remembers the spot. It stays out of your way: clicks pass through everywhere except Mocha itself.
@@ -95,11 +127,13 @@ Drag Mocha anywhere and it remembers the spot. It stays out of your way: clicks 
 
 **Make it yours.** Rest after real work fills a meter in the Tower, and every few breaks Mocha finds something: a scarf, a bow tie or a feather to wear, or a fern, a lantern or a crystal ball for its room. Click the Finds row to open the Collection, then dress Mocha up and decorate. Nothing can be bought or lost. The Tower's window follows your day, and a candle burns at night. In **Settings**, Mocha can open when you log in and play quiet sounds; both stay off until you turn them on.
 
-**In your browser.** With the Mocha extension for Chrome and other Chromium browsers, Mocha keeps you company while you browse: it reads along in red glasses on code and docs, watches videos with a box of popcorn, bobs its head to music, gets shiny eyes on shopping sites and scribbles along when you type a lot. If you like, it says a playful word now and then, at most every ten minutes, and nudges you gently after a long scroll or past midnight; **Hush Mocha** in the menu bar quiets it. It knows only what you turn on in **Settings → Browser**, all off until then (see Your data below).
+**In your browser.** With the Mocha extension for Chrome and other Chromium browsers, Mocha keeps you company while you browse: it reads along in red glasses on code and docs, watches videos with a box of popcorn, bobs its head to music, gets shiny eyes on shopping sites and scribbles along when you type a lot. If you like, it says a playful word when you stay a few seconds on another site, at most every twenty seconds, and nudges you gently after a long scroll or past midnight; **Hush Mocha** in the menu bar quiets it. It knows only what you turn on in **Settings → Browser**, all off until then (see Your data below).
+
+**Smart, if you want.** Turn on AI in **Settings → AI**, with a model that runs on your Mac through [Ollama](https://ollama.com) or with Claude and your own API key. Then you can chat with Mocha in the Tower: it answers in character, knows today's numbers and remembers lasting things you tell it, and you can see and forget each memory. Once a week it notices one thing about your work and rest. In the browser it reacts to what you look at the way a friend would, and with **Read what pages are about** it knows what a page says, not just its title. Each of these has its own switch, all off until you turn them on.
 
 ## Install
 
-1. [Download the DMG](https://github.com/sudeatesoglu/mocha-desktop-companion/releases/latest) for your Mac (`arm64` for Apple Silicon) and drag **Mocha** into **Applications**.
+1. [Download the DMG](https://github.com/sudeatesoglu/mocha/releases/latest) for your Mac (`arm64` for Apple Silicon) and drag **Mocha** into **Applications**.
 2. Open Mocha. This early version isn't notarized by Apple yet, so the first time you'll need to allow it: **System Settings → Privacy & Security → Open Anyway**.
 3. Look for the top hat in your menu bar. That is where you see today's numbers, start a focus session, open the Tower and Settings, pause and quit.
 
@@ -107,7 +141,7 @@ macOS only for now.
 
 ### The browser extension
 
-1. Download `mocha-extension-<version>.zip` from the [same release](https://github.com/sudeatesoglu/mocha-desktop-companion/releases/latest) and unzip it.
+1. Download `mocha-extension-<version>.zip` from the [same release](https://github.com/sudeatesoglu/mocha/releases/latest) and unzip it.
 2. In Chrome, open `chrome://extensions`, turn on **Developer mode** and choose **Load unpacked**, then the unzipped folder. Chrome asks for nothing yet; the extension's page opens and explains what Mocha may know.
 3. In Mocha, open **Settings → Browser**, turn on **Let the Mocha extension connect**, choose what Mocha may know and do, and copy the pairing code.
 4. Paste the code on the extension's page under **Pair with Mocha**. Chrome asks for its own permission there once something needs it.
@@ -122,10 +156,10 @@ To update, unzip the new version over the old folder and click the reload button
 - [x] **v0.4 Together:** break rituals and working side by side
 - [x] **v0.5 Make it yours:** decorations and accessories
 - [x] **v0.6 Shiny things:** a browser extension, so Mocha can keep you company in the browser and talk about what you do, with what it may know up to you
-- [ ] **v0.7 Smart:** opt-in AI to chat with Mocha and get insights about your day
+- [x] **v0.7 Smart:** opt-in AI to chat with Mocha, a weekly insight and comments that react like a friend, with a model on your Mac or your own Claude key
 - [ ] **v1.0:** signed and notarized installers, automatic updates, Windows and Linux
 
-See the [changelog](CHANGELOG.md) for what each release contains, and the [documentation](https://sudeatesoglu.github.io/mocha-desktop-companion/) for guides, the skin format and the local API.
+See the [changelog](CHANGELOG.md) for what each release contains, and the [documentation](https://sudeatesoglu.github.io/mocha/) for guides, the skin format and the local API.
 
 <details>
 <summary><b>Your data</b></summary>
@@ -133,9 +167,11 @@ See the [changelog](CHANGELOG.md) for what each release contains, and the [docum
 
 Mocha is local-first: it has no account and no telemetry. To notice when you step away it reads only how long it has been since your last keyboard or mouse input, never what you type, where you click or which apps you use.
 
-The browser extension tells Mocha only what you turn on in **Settings**, all off until then: the kind of site you are on, its domain, the page title with addresses and numbers taken out, how busy the browser is, and how often you type, scroll and click on a page, as counts every 30 seconds, never what you type or click on, and never in password fields. It never sends anything from private windows, pages on your computer or network, banking, health, government, mail and messaging, password manager or adult sites, sign-in, checkout and account pages, or the sites you leave out. Mocha listens for it only while you let it connect, on your own computer only, and keeps only the latest page in memory, never on disk or in a log.
+The browser extension tells Mocha only what you turn on in **Settings**, all off until then: the kind of site you are on, its domain, the page title with addresses and numbers taken out, how busy the browser is, how often you type, scroll and click on a page, as counts every 30 seconds, never what you type or click on, and never in password fields, and, if you let Mocha read pages, a page's visible text once, without forms, fields or hidden parts, scrubbed and cut at 20,000 characters, which Mocha's reader model turns into a one-sentence gist kept in memory only. It never sends anything from private windows, pages on your computer or network, banking, health, government, mail and messaging, password manager or adult sites, sign-in, checkout and account pages, or the sites you leave out. Mocha listens for it only while you let it connect, on your own computer only, and keeps only the latest page in memory, never on disk or in a log.
 
-Mocha writes two things to `~/Library/Application Support/Mocha/`: `settings.json`, which holds where you placed it, your break settings, whether sounds are on, what Mocha wears and what stands in its room, and the browser extension's pairing code and what you let Mocha know, and `mocha.db`, which holds when your work stretches and breaks started and ended, Mocha's mood and energy, and what Mocha found, with nothing about what you do in them. Deleting them resets Mocha.
+Mocha writes two things to `~/Library/Application Support/Mocha/`: `settings.json`, which holds where you placed it, your break settings, whether sounds are on, what Mocha wears and what stands in its room, the browser extension's pairing code and what you let Mocha know, and your AI choices, with a Claude key only in encrypted form, and `mocha.db`, which holds when your work stretches and breaks started and ended, Mocha's mood and energy, and what Mocha found, with nothing about what you do in them. If you chat with Mocha, `mocha.db` also keeps the chat for 90 days, a short summary of each conversation and what Mocha remembers about you, and the latest weekly insight if you turn it on; you can see, change and forget each memory in the Tower, and **Forget everything** leaves nothing of them in the file. Deleting the files resets Mocha.
+
+AI is off until you turn it on in **Settings → AI**. With Ollama, the model runs on your Mac and nothing leaves it. With Claude, what each feature you turn on allows goes to Anthropic under your own API key, which Mocha keeps only encrypted by the macOS keychain. The chat's model sees your messages, Mocha's numbers and what Mocha remembers. It sees your browsing only if you turn on **Let the chat see what you browse**: then Mocha keeps the last half hour of the browser details you allow, in memory only, never on disk, and forgets it when you pause, the Mac sleeps or Mocha quits. What you and Mocha say in the chat is kept like any chat; what Mocha remembers about you never includes sites or pages. The weekly insight's model sees only the past week's numbers per day. A comment's model sees only the browser details you allow, the page's gist, the hour if it is late or early, and Mocha's own last few comments, kept in memory only.
 
 </details>
 
@@ -150,14 +186,16 @@ shasum -a 256 -c --ignore-missing SHA256SUMS.txt
 This checks the files you downloaded are intact. Releases built by the release workflow (after v0.1.0) can also be traced to this repository:
 
 ```bash
-gh attestation verify Mocha-<version>-arm64.dmg --repo sudeatesoglu/mocha-desktop-companion
+gh attestation verify Mocha-<version>-arm64.dmg --repo sudeatesoglu/mocha
 ```
 
 The browser extension's zip, from v0.6.0, the same way:
 
 ```bash
-gh attestation verify mocha-extension-<version>.zip --repo sudeatesoglu/mocha-desktop-companion
+gh attestation verify mocha-extension-<version>.zip --repo sudeatesoglu/mocha
 ```
+
+The repository was called `mocha-desktop-companion` until v0.7.0, and a release's attestation keeps the name it was built under. For v0.6.0 and older, use `--repo sudeatesoglu/mocha-desktop-companion`.
 
 </details>
 
@@ -168,18 +206,22 @@ gh attestation verify mocha-extension-<version>.zip --repo sudeatesoglu/mocha-de
 You need Node 24 (as in `.node-version`) and pnpm 12.
 
 ```bash
-git clone https://github.com/sudeatesoglu/mocha-desktop-companion.git
-cd mocha-desktop-companion
+git clone https://github.com/sudeatesoglu/mocha.git
+cd mocha
 pnpm install
 pnpm dev
 ```
 
 Built with Electron, TypeScript and a small hand-written Canvas 2D engine. `pnpm lint && pnpm typecheck && pnpm test:coverage && pnpm build` runs every check, and `pnpm --filter @mocha/desktop generate:skin`, `generate:readme-art` and `generate:icon` redraw the placeholder skin, the README art and the app icon. Run them on Node 24: other versions compress the same pixels into different PNG bytes. In development, `MOCHA_DEV_WORK_MS=60000 pnpm dev` shortens the work stretch and `MOCHA_DEV_FOCUS_MS=60000` every focus session, so reminders and breaks can be tried without waiting. Development keeps its data in `~/Library/Application Support/Mocha Dev`, apart from the installed app's.
 
+The browser extension lives in `apps/extension`: `pnpm build` puts it in `apps/extension/dist`, which Chrome loads unpacked. `pnpm docs:dev` serves the documentation site from `docs/`.
+
+- [Documentation](https://sudeatesoglu.github.io/mocha/): guides, the skin format and the local API
+- [Local API](docs/openapi.yaml): the OpenAPI 3.1 document the extension talks to, checked against the code by a test
 - [Skin format](docs/skins.md): how to draw your own Mocha
 - [Architecture decisions](docs/adr/README.md): why it is built this way
 
-Mocha is a personal project and is not open to code contributions: pull requests from others are not merged. Bug reports and ideas are welcome as [issues](https://github.com/sudeatesoglu/mocha-desktop-companion/issues/new/choose).
+Mocha is a personal project and is not open to code contributions: pull requests from others are not merged. Bug reports and ideas are welcome as [issues](https://github.com/sudeatesoglu/mocha/issues/new/choose).
 
 </details>
 

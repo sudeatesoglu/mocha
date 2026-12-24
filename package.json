@@ -1,13 +1,23 @@
 {
-  "name": "mocha-desktop-companion",
-  "version": "0.6.0",
+  "name": "mocha",
+  "version": "0.7.0",
   "private": true,
-  "description": "A cute desktop companion that lives in the corner of your screen and helps you build healthier work habits.",
+  "description": "A pixel-art raven desktop companion for macOS that reminds you to rest and keeps you company, in the browser too, knowing only what you allow.",
+  "keywords": [
+    "desktop pet",
+    "desktop companion",
+    "break reminder",
+    "rest reminder",
+    "pixel art",
+    "macos",
+    "local-first",
+    "privacy"
+  ],
   "license": "UNLICENSED",
   "author": "Sude Ateşoğlu",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/sudeatesoglu/mocha-desktop-companion.git"
+    "url": "git+https://github.com/sudeatesoglu/mocha.git"
   },
   "type": "module",
   "engines": {
@@ -30,14 +40,14 @@
     "prepare": "node scripts/install-git-hooks.mjs"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.6.6",
-    "@commitlint/cli": "21.2.4",
-    "@commitlint/config-conventional": "21.2.4",
-    "@commitlint/types": "21.2.3",
-    "@types/node": "^24.19.2",
-    "@vitest/coverage-v8": "5.1.0",
-    "lefthook": "2.2.2",
+    "@biomejs/biome": "2.6.10",
+    "@commitlint/cli": "21.3.0",
+    "@commitlint/config-conventional": "21.3.0",
+    "@commitlint/types": "21.3.0",
+    "@types/node": "^24.19.4",
+    "@vitest/coverage-v8": "5.1.2",
+    "lefthook": "2.3.2",
     "typescript": "^7.0.2",
-    "vitest": "5.1.0"
+    "vitest": "5.1.2"
   }
 }

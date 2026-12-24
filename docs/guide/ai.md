@@ -1,0 +1,46 @@
+# Mocha with AI
+
+Mocha can use a language model to chat with you, to sum up your week and to write its comments. AI is off until you turn it on in **Settings → AI**, and each use of it has its own switch. Nothing is sent anywhere before you turn one on.
+
+## Choose where the model runs
+
+### On this computer, with Ollama
+
+The model runs on your Mac and nothing leaves it.
+
+1. Install [Ollama](https://ollama.com) and open it.
+2. Download a model in Terminal, for example `ollama pull qwen3.5:9b`.
+3. In **Settings → AI**, choose **On this computer, with Ollama** and pick the model.
+
+Bigger models write more natural replies but need more memory. On a Mac with 16 GB of memory or more, `qwen3.5:9b` wrote Mocha's liveliest comments in our tests, in about three seconds. With 8 GB, `qwen3.5:4b` is quicker, with odder lines now and then. The first answer after Ollama loads a model can take several seconds. If a comment is not ready within ten seconds, Mocha says one of its own lines instead.
+
+### Claude, with your own API key
+
+What each feature you turn on allows goes to Anthropic, under your own account and their privacy policy.
+
+1. Create an API key in your [Anthropic account](https://console.anthropic.com).
+2. In **Settings → AI**, choose **Claude, with your own API key**, paste the key and choose **Save key**. Mocha keeps it only encrypted by the macOS keychain and never shows it again; without the keychain it is not kept at all.
+3. Pick **Claude Haiku** for quick answers or **Claude Sonnet** for better ones.
+
+Choose **Try it** to check that the model answers.
+
+## What Mocha may use it for
+
+| Switch | What it does | What the model sees |
+| --- | --- | --- |
+| Chat with Mocha | Talk to Mocha in the Tower. It answers in character and remembers lasting things you tell it | Your messages, today's and this week's numbers, and what Mocha remembers |
+| Let the chat see what you browse | Ask Mocha about what you were just looking at | The last half hour of the browser details you allow, kept in memory only |
+| A weekly insight | Once a week, a few words about your work and rest in the Tower's **Your week** | The past week's numbers per day |
+| Let AI write Mocha's comments | Comments that react to what you look at, the way a friend would, instead of Mocha's fixed lines | The browser details you allow, whether it is late or early, and Mocha's own last few comments |
+
+The browser details come from [the browser extension](./browser-extension), and only those you turn on in **Settings → Browser**.
+
+## The reader model
+
+If you turn on **Read what pages are about** under **Settings → Browser**, a reader model turns a page's visible text into a one-sentence gist, so comments and the chat know what the page is about, not just its title. Pick it under **Reader model**. **Same as Mocha's model** uses the model above; with Claude, page text then goes to Anthropic. Pick an Ollama model instead to keep page text on your Mac.
+
+## Forget everything
+
+Mocha keeps your chats for 90 days, a short summary of each conversation and what it remembers about you, on your Mac only. See, change, pin and forget each memory in the Tower's **What Mocha remembers**. **Forget everything**, in the Tower or in **Settings → AI**, leaves nothing of them behind.
+
+See [your data](./your-data) for exactly what is kept and what each model sees.

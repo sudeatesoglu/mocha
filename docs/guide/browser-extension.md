@@ -7,7 +7,7 @@ With the Mocha extension for Chrome and other Chromium browsers, Mocha can keep 
 
 ## Install it
 
-1. Download `mocha-extension-<version>.zip` from the [latest release](https://github.com/sudeatesoglu/mocha-desktop-companion/releases/latest), next to Mocha's DMG, and unzip it.
+1. Download `mocha-extension-<version>.zip` from the [latest release](https://github.com/sudeatesoglu/mocha/releases/latest), next to Mocha's DMG, and unzip it.
 2. In Chrome, open `chrome://extensions`, turn on **Developer mode** and choose **Load unpacked**, then the unzipped folder.
 
 Chrome asks for nothing at this point, and the extension's page opens with what Mocha may know. To update, unzip the new version over the old folder and click the reload button on the extension's card. The extension is not in the Chrome Web Store yet.
@@ -29,7 +29,8 @@ If it says Mocha isn't answering, check that Mocha is running and the extension 
 | Read page titles | After addresses, emails and numbers are taken out | "Read your browsing history" |
 | Notice what is going on in the browser | Whether a tab plays sound, how many are open, how often you switch and how long you stay | "Read your browsing history" |
 | Notice how busy you are on a page | Typing, scrolling and clicking as counts every 30 seconds; never which key, what text or what you click, and never in password fields | "Read and change all your data on all websites", https only |
-| Talk about what you do | A short, playful comment at most every ten minutes, on a new kind of site | nothing more |
+| Read what pages are about | A page's visible text, once, without forms, fields, buttons, editable or hidden parts, scrubbed and at most 20,000 characters; never on chat sites. Mocha's reader model keeps only a one-sentence gist, in memory | "Read and change all your data on all websites", https only |
+| Talk about what you do | A short, playful comment when you stay a few seconds on another site, at most every twenty seconds | nothing more |
 | Nudge you | A gentle word after half an hour on social media, or once after midnight | nothing more |
 
 Mocha keeps quiet during focus sessions, breaks, rituals and quiet hours. **Hush Mocha** in the menu bar silences it for an hour or until tomorrow morning.
@@ -38,4 +39,4 @@ Mocha keeps quiet during focus sessions, breaks, rituals and quiet hours. **Hush
 
 Private windows; pages on your computer or your network; banking and payments, health, government, mail and messaging, password managers and adult sites; sign-in, sign-up, checkout, payment and account pages; the sites you leave out on the extension's page; anything while it is paused. The full lists are on the extension's page.
 
-How the extension reaches Mocha is described in the [local API](../api) and in [ADR-0011](../adr/0011-local-api-for-the-browser-extension); what Mocha may know, in [ADR-0012](../adr/0012-what-mocha-may-know-about-browsing).
+How the extension reaches Mocha is described in the [local API](../api) and in [ADR-0011](../adr/0011-local-api-for-the-browser-extension); what Mocha may know, in [ADR-0012](../adr/0012-what-mocha-may-know-about-browsing); how it reads pages, in [ADR-0014](../adr/0014-read-what-pages-are-about).

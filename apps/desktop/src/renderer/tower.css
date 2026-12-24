@@ -105,10 +105,6 @@ button.primary {
   border-color: var(--accent);
 }
 
-button:active:not(:disabled) {
-  translate: 1px 1px;
-}
-
 button:disabled {
   opacity: 0.45;
 }
@@ -153,6 +149,16 @@ button.finds {
   text-align: left;
   border: 0;
   border-top: 2px solid var(--track);
+}
+
+/* Two rows like Finds, side by side, so the Tower keeps its height. */
+.ai-links {
+  display: flex;
+  gap: 16px;
+}
+
+.ai-links button.finds {
+  flex: 1 1 0;
 }
 
 #finds-dots {
@@ -226,6 +232,111 @@ button.finds {
   padding: 4px 10px;
 }
 
+/* The chat (ADR-0013): Mocha's words on the left, the user's on the right. */
+#chat,
+#insight,
+#memories {
+  padding: 8px 12px 10px;
+}
+
+/* The weekly insight: Mocha's words, plain text from a model. */
+.insight {
+  max-height: 150px;
+  margin: 0 0 6px;
+  padding: 6px 8px;
+  overflow-y: auto;
+  border: 2px solid var(--ink);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+#insight-write {
+  margin-top: 10px;
+}
+
+.collection-head .small {
+  margin-left: auto;
+  font-size: 11px;
+}
+
+.learned {
+  margin: 0 0 6px;
+  padding: 4px 8px;
+  border: 1px dashed var(--accent);
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.chat-log {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 150px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+  user-select: text;
+}
+
+.chat-log li {
+  max-width: 85%;
+  padding: 4px 8px;
+  border: 2px solid var(--ink);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.chat-log .mocha {
+  align-self: flex-start;
+}
+
+.chat-log .user {
+  align-self: flex-end;
+  background: var(--track);
+}
+
+.chat-form {
+  display: flex;
+  gap: 6px;
+}
+
+.chat-form input {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 4px 6px;
+  border: 2px solid var(--ink);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+
+.memory-list li {
+  align-items: center;
+}
+
+.memory-list input {
+  flex: 1 1 auto;
+  min-width: 0;
+  font: inherit;
+}
+
+button.danger {
+  margin-top: 8px;
+  border-color: var(--mood);
+  color: var(--mood);
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 .note {
   margin: 10px 0 0;
   color: var(--muted);
@@ -242,4 +353,9 @@ button.finds {
 .lengths[hidden],
 #focus-end[hidden] {
   display: none;
+}
+
+/* Last on purpose: keeps specificity ascending (Biome noDescendingSpecificity). The only rule that sets translate. */
+button:active:not(:disabled) {
+  translate: 1px 1px;
 }

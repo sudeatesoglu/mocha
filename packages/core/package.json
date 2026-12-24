@@ -1,8 +1,14 @@
 {
   "name": "@mocha/core",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "private": true,
-  "description": "Pure game and habit logic for Mocha. No Electron, no DOM, no Node APIs.",
+  "description": "Pure game and habit logic for Mocha, a pixel-art desktop pet. No Electron, no DOM, no Node APIs.",
+  "keywords": [
+    "desktop pet",
+    "break reminder",
+    "rest reminder",
+    "virtual pet"
+  ],
   "license": "UNLICENSED",
   "type": "module",
   "exports": {

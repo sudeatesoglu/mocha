@@ -30,6 +30,8 @@ import {
   inputAfterFailure,
   inputAfterRetry,
   nextChatState,
+  pendingBubbles,
+  reopenedChatState,
 } from './chat-send.ts';
 import { loadDefaultLook } from './default-skin.ts';
 import { createEffects } from './effects.ts';
@@ -301,9 +303,17 @@ async function openChat(): Promise<void> {
   for (const { from, text } of view.entries) bubble(from, text);
   chatLearned.hidden = view.learned.length === 0;
   chatLearned.textContent = `Mocha remembered: ${view.learned.join('; ')}`;
-  chatState = CHAT_IDLE;
+  // An answer still on its way keeps its state: its bubbles are drawn again
+  // (the stored history does not hold the message yet) and the input stays locked.
+  chatState = reopenedChatState(chatState);
   chatRetry.hidden = true;
   setChatAvailable(view.available);
+  const pending = pendingBubbles(chatState);
+  if (pending) {
+    userBubble = bubble('user', pending.user);
+    answerBubble = bubble('mocha', pending.answer);
+    drawChat();
+  }
   showView('chat', view.available ? chatInput : chatBack);
 }
 
@@ -331,25 +341,27 @@ function drawChat(): void {
 
 async function askMocha(): Promise<void> {
   if (chatState.phase !== 'thinking') return;
-  const message = chatState.message;
+  const { message, token } = chatState;
   userBubble = bubble('user', message);
   answerBubble = bubble('mocha', '');
   drawChat();
+  // Every event carries this send's token: if the Tower has moved on, the
+  // state machine ignores it, so an old send never writes into a newer one.
   const reply = await window.tower.sendChat(message, (piece) => {
-    chatState = nextChatState(chatState, { type: 'piece', piece });
+    chatState = nextChatState(chatState, { type: 'piece', token, piece });
     drawChat();
   });
   if (reply.ok) {
     // The kept answer is the cleaned one: show that, not the raw pieces.
-    chatState = nextChatState(chatState, { type: 'answered', text: reply.text });
+    chatState = nextChatState(chatState, { type: 'answered', token, text: reply.text });
     drawChat();
     chatInput.focus();
     return;
   }
-  chatState = nextChatState(chatState, { type: 'failed', problem: reply.problem });
+  chatState = nextChatState(chatState, { type: 'failed', token, problem: reply.problem });
   // The message goes back into the input, so it leaves the log until it is sent again.
-  userBubble.remove();
-  answerBubble.remove();
+  userBubble?.remove();
+  answerBubble?.remove();
   chatInput.value = inputAfterFailure(chatState, chatInput.value);
   drawChat();
   if (reply.problem === 'off') setChatAvailable(false);

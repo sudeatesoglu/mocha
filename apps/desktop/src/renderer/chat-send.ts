@@ -6,25 +6,33 @@ import { CHAT_PROBLEM_TEXTS, type ChatProblem } from '../shared/chat.ts';
  * the page sends events in and draws whatever `chatView` says.
  */
 export type ChatSendState =
-  | { phase: 'idle' }
-  | { phase: 'thinking'; message: string }
-  | { phase: 'streaming'; message: string; text: string }
-  | { phase: 'done'; message: string; text: string }
-  | { phase: 'failed'; message: string; problem: ChatProblem };
+  | { phase: 'idle'; token: number }
+  | { phase: 'thinking'; token: number; message: string }
+  | { phase: 'streaming'; token: number; message: string; text: string }
+  | { phase: 'done'; token: number; message: string; text: string }
+  | { phase: 'failed'; token: number; message: string; problem: ChatProblem };
 
+/**
+ * Every send (and every retry) gets the next token. The answer's events carry
+ * the token of the send they belong to, so a late callback of an old send can
+ * never write into a newer one.
+ */
 export type ChatSendEvent =
   | { type: 'send'; message: string }
   | { type: 'retry' }
-  | { type: 'piece'; piece: string }
-  | { type: 'answered'; text: string }
-  | { type: 'failed'; problem: ChatProblem };
+  | { type: 'piece'; token: number; piece: string }
+  | { type: 'answered'; token: number; text: string }
+  | { type: 'failed'; token: number; problem: ChatProblem };
 
-export const CHAT_IDLE: ChatSendState = { phase: 'idle' };
+export const CHAT_IDLE: ChatSendState = { phase: 'idle', token: 0 };
 
 /** What the bubble says until the first piece of the answer arrives. */
 export const THINKING_TEXT = 'Mocha is thinking…';
 
-const waiting = (state: ChatSendState) => state.phase === 'thinking' || state.phase === 'streaming';
+const waiting = (
+  state: ChatSendState,
+): state is Extract<ChatSendState, { phase: 'thinking' | 'streaming' }> =>
+  state.phase === 'thinking' || state.phase === 'streaming';
 
 /**
  * The next state. Events that make no sense now (a second send while one is
@@ -35,27 +43,46 @@ export function nextChatState(state: ChatSendState, event: ChatSendEvent): ChatS
     case 'send': {
       const message = event.message.trim();
       if (waiting(state) || !message) return state;
-      return { phase: 'thinking', message };
+      return { phase: 'thinking', token: state.token + 1, message };
     }
     case 'retry':
       return state.phase === 'failed' && state.problem !== 'off'
-        ? { phase: 'thinking', message: state.message }
+        ? { phase: 'thinking', token: state.token + 1, message: state.message }
         : state;
     case 'piece':
+      if (event.token !== state.token) return state;
       if (state.phase === 'thinking') {
         // An empty piece says nothing yet: keep thinking.
-        return event.piece
-          ? { phase: 'streaming', message: state.message, text: event.piece }
-          : state;
+        return event.piece ? { ...state, phase: 'streaming', text: event.piece } : state;
       }
       return state.phase === 'streaming' ? { ...state, text: state.text + event.piece } : state;
     case 'answered':
-      return waiting(state) ? { phase: 'done', message: state.message, text: event.text } : state;
+      return waiting(state) && event.token === state.token
+        ? { phase: 'done', token: state.token, message: state.message, text: event.text }
+        : state;
     case 'failed':
-      return waiting(state)
-        ? { phase: 'failed', message: state.message, problem: event.problem }
+      return waiting(state) && event.token === state.token
+        ? { phase: 'failed', token: state.token, message: state.message, problem: event.problem }
         : state;
   }
+}
+
+/**
+ * The state when the chat is opened again. An answer still on its way keeps
+ * its state (and the input stays locked); anything else starts fresh, with
+ * the token kept so late callbacks of old sends stay ignored.
+ */
+export function reopenedChatState(state: ChatSendState): ChatSendState {
+  return waiting(state) ? state : { phase: 'idle', token: state.token };
+}
+
+/**
+ * The two bubbles of a message still on its way. The stored history does not
+ * hold it yet, so reopening the chat draws them again from the state.
+ */
+export function pendingBubbles(state: ChatSendState): { user: string; answer: string } | undefined {
+  if (!waiting(state)) return undefined;
+  return { user: state.message, answer: state.phase === 'thinking' ? THINKING_TEXT : state.text };
 }
 
 /** What the page shows for a state. */

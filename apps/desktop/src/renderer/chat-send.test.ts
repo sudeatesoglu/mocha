@@ -8,16 +8,18 @@ import {
   inputAfterFailure,
   inputAfterRetry,
   nextChatState,
+  pendingBubbles,
+  reopenedChatState,
   THINKING_TEXT,
 } from './chat-send.ts';
 
 const run = (events: ChatSendEvent[], from: ChatSendState = CHAT_IDLE) =>
   events.reduce(nextChatState, from);
 
-const thinking: ChatSendState = { phase: 'thinking', message: 'hi' };
-const streaming: ChatSendState = { phase: 'streaming', message: 'hi', text: 'He' };
-const done: ChatSendState = { phase: 'done', message: 'hi', text: 'Hello' };
-const failed: ChatSendState = { phase: 'failed', message: 'hi', problem: 'timeout' };
+const thinking: ChatSendState = { phase: 'thinking', token: 1, message: 'hi' };
+const streaming: ChatSendState = { phase: 'streaming', token: 1, message: 'hi', text: 'He' };
+const done: ChatSendState = { phase: 'done', token: 1, message: 'hi', text: 'Hello' };
+const failed: ChatSendState = { phase: 'failed', token: 1, message: 'hi', problem: 'timeout' };
 
 describe('nextChatState', () => {
   it('starts thinking on a send, with the trimmed message', () => {
@@ -33,51 +35,123 @@ describe('nextChatState', () => {
   it('accepts a new send after an answer or a failure', () => {
     expect(nextChatState(done, { type: 'send', message: 'next' })).toEqual({
       phase: 'thinking',
+      token: 2,
       message: 'next',
     });
     expect(nextChatState(failed, { type: 'send', message: 'next' })).toEqual({
       phase: 'thinking',
+      token: 2,
       message: 'next',
     });
   });
 
   it('moves from thinking to streaming on the first piece and appends the rest', () => {
-    expect(run([{ type: 'piece', piece: 'He' }], thinking)).toEqual(streaming);
-    expect(run([{ type: 'piece', piece: 'llo' }], streaming)).toEqual({
+    expect(run([{ type: 'piece', token: 1, piece: 'He' }], thinking)).toEqual(streaming);
+    expect(run([{ type: 'piece', token: 1, piece: 'llo' }], streaming)).toEqual({
       ...streaming,
       text: 'Hello',
     });
   });
 
   it('keeps thinking on an empty first piece', () => {
-    expect(nextChatState(thinking, { type: 'piece', piece: '' })).toBe(thinking);
+    expect(nextChatState(thinking, { type: 'piece', token: 1, piece: '' })).toBe(thinking);
   });
 
   it('ignores pieces when no answer is on its way', () => {
-    expect(nextChatState(CHAT_IDLE, { type: 'piece', piece: 'x' })).toBe(CHAT_IDLE);
-    expect(nextChatState(done, { type: 'piece', piece: 'x' })).toBe(done);
+    expect(nextChatState(CHAT_IDLE, { type: 'piece', token: 1, piece: 'x' })).toBe(CHAT_IDLE);
+    expect(nextChatState(done, { type: 'piece', token: 1, piece: 'x' })).toBe(done);
   });
 
   it('finishes with the cleaned text, from thinking or streaming', () => {
-    expect(nextChatState(streaming, { type: 'answered', text: 'Hello' })).toEqual(done);
-    expect(nextChatState(thinking, { type: 'answered', text: 'Hello' })).toEqual(done);
-    expect(nextChatState(CHAT_IDLE, { type: 'answered', text: 'x' })).toBe(CHAT_IDLE);
+    expect(nextChatState(streaming, { type: 'answered', token: 1, text: 'Hello' })).toEqual(done);
+    expect(nextChatState(thinking, { type: 'answered', token: 1, text: 'Hello' })).toEqual(done);
+    expect(nextChatState(CHAT_IDLE, { type: 'answered', token: 1, text: 'x' })).toBe(CHAT_IDLE);
   });
 
   it('fails from thinking or streaming, and keeps the message', () => {
-    expect(nextChatState(thinking, { type: 'failed', problem: 'timeout' })).toEqual(failed);
-    expect(nextChatState(streaming, { type: 'failed', problem: 'timeout' })).toEqual(failed);
-    expect(nextChatState(done, { type: 'failed', problem: 'timeout' })).toBe(done);
+    expect(nextChatState(thinking, { type: 'failed', token: 1, problem: 'timeout' })).toEqual(
+      failed,
+    );
+    expect(nextChatState(streaming, { type: 'failed', token: 1, problem: 'timeout' })).toEqual(
+      failed,
+    );
+    expect(nextChatState(done, { type: 'failed', token: 1, problem: 'timeout' })).toBe(done);
   });
 
   it('retries the same message after a failure', () => {
-    expect(nextChatState(failed, { type: 'retry' })).toEqual(thinking);
+    expect(nextChatState(failed, { type: 'retry' })).toEqual({ ...thinking, token: 2 });
   });
 
   it('does not retry when nothing failed or the chat is off', () => {
     expect(nextChatState(done, { type: 'retry' })).toBe(done);
-    const off: ChatSendState = { phase: 'failed', message: 'hi', problem: 'off' };
+    const off: ChatSendState = { phase: 'failed', token: 1, message: 'hi', problem: 'off' };
     expect(nextChatState(off, { type: 'retry' })).toBe(off);
+  });
+});
+
+describe('stale callbacks', () => {
+  it('ignores pieces, answers and failures of an older send', () => {
+    const newer: ChatSendState = { phase: 'thinking', token: 2, message: 'next' };
+    expect(nextChatState(newer, { type: 'piece', token: 1, piece: 'old' })).toBe(newer);
+    expect(nextChatState(newer, { type: 'answered', token: 1, text: 'old' })).toBe(newer);
+    expect(nextChatState(newer, { type: 'failed', token: 1, problem: 'timeout' })).toBe(newer);
+    const streamingNewer: ChatSendState = {
+      phase: 'streaming',
+      token: 2,
+      message: 'next',
+      text: 'N',
+    };
+    expect(nextChatState(streamingNewer, { type: 'piece', token: 1, piece: 'old' })).toBe(
+      streamingNewer,
+    );
+  });
+
+  it('gives each send and retry a new token', () => {
+    const second = run([
+      { type: 'send', message: 'a' },
+      { type: 'failed', token: 1, problem: 'timeout' },
+      { type: 'retry' },
+    ]);
+    expect(second).toEqual({ phase: 'thinking', token: 2, message: 'a' });
+    expect(nextChatState(second, { type: 'answered', token: 1, text: 'late' })).toBe(second);
+  });
+});
+
+describe('reopenedChatState', () => {
+  it('keeps an answer that is still on its way, so the input stays locked', () => {
+    expect(reopenedChatState(thinking)).toBe(thinking);
+    expect(reopenedChatState(streaming)).toBe(streaming);
+    expect(chatView(reopenedChatState(thinking)).locked).toBe(true);
+  });
+
+  it('lets the old send finish and show its answer after reopening', () => {
+    const reopened = reopenedChatState(streaming);
+    const finished = nextChatState(reopened, { type: 'answered', token: 1, text: 'Hello' });
+    expect(finished).toEqual(done);
+  });
+
+  it('starts fresh after an answer or a failure, keeping the token', () => {
+    expect(reopenedChatState(done)).toEqual({ phase: 'idle', token: 1 });
+    expect(reopenedChatState(failed)).toEqual({ phase: 'idle', token: 1 });
+    expect(reopenedChatState(CHAT_IDLE)).toEqual(CHAT_IDLE);
+  });
+
+  it('keeps ignoring an old send after a fresh start', () => {
+    const fresh = reopenedChatState(failed);
+    expect(nextChatState(fresh, { type: 'answered', token: 1, text: 'late' })).toBe(fresh);
+  });
+});
+
+describe('pendingBubbles', () => {
+  it('gives the message and the answer so far while an answer is on its way', () => {
+    expect(pendingBubbles(thinking)).toEqual({ user: 'hi', answer: THINKING_TEXT });
+    expect(pendingBubbles(streaming)).toEqual({ user: 'hi', answer: 'He' });
+  });
+
+  it('gives nothing otherwise', () => {
+    expect(pendingBubbles(CHAT_IDLE)).toBeUndefined();
+    expect(pendingBubbles(done)).toBeUndefined();
+    expect(pendingBubbles(failed)).toBeUndefined();
   });
 });
 
@@ -123,7 +197,7 @@ describe('chatView', () => {
   });
 
   it('offers no Retry while the chat is off', () => {
-    const view = chatView({ phase: 'failed', message: 'hi', problem: 'off' });
+    const view = chatView({ phase: 'failed', token: 1, message: 'hi', problem: 'off' });
     expect(view.canRetry).toBe(false);
     expect(view.status).toBe(CHAT_PROBLEM_TEXTS.off);
   });

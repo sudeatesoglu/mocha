@@ -5,7 +5,7 @@ info:
   summary: How the paired Mocha browser extension tells Mocha what the user does in the browser.
   description: |
     Mocha's desktop app serves this API to its own browser extension, and to nothing else
-    ([ADR-0011](https://github.com/sudeatesoglu/mocha-desktop-companion/blob/main/docs/adr/0011-local-api-for-the-browser-extension.md)).
+    ([ADR-0011](https://github.com/sudeatesoglu/mocha/blob/main/docs/adr/0011-local-api-for-the-browser-extension.md)).
 
     - **Off by default.** Nothing listens until the user turns on "Let the Mocha extension
       connect" in Mocha's Settings.
@@ -25,7 +25,7 @@ info:
     carry the extension's origin. The examples show what the extension sends.
 
     Mocha keeps only the latest context, in memory, and never logs it
-    ([ADR-0012](https://github.com/sudeatesoglu/mocha-desktop-companion/blob/main/docs/adr/0012-what-mocha-may-know-about-browsing.md)).
+    ([ADR-0012](https://github.com/sudeatesoglu/mocha/blob/main/docs/adr/0012-what-mocha-may-know-about-browsing.md)).
   license:
     name: All rights reserved
     identifier: LicenseRef-Proprietary

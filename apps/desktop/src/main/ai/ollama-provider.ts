@@ -51,7 +51,10 @@ export function createOllamaProvider(fetchFn: Fetch, model: string): AiProvider 
             // Thinking models would spend the whole limit thinking and say
             // nothing; Mocha needs only the answer. Others ignore it.
             think: false,
-            options: { num_predict: prompt.maxTokens },
+            options: {
+              num_predict: prompt.maxTokens,
+              ...(prompt.temperature !== undefined && { temperature: prompt.temperature }),
+            },
           }),
           signal: withTimeout(options.signal, ANSWER_TIMEOUT_MS),
         });

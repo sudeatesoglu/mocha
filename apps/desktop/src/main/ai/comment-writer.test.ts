@@ -1,4 +1,4 @@
-import type { Prompt } from '@mocha/core';
+import { COMMENT_ANGLES, type Prompt } from '@mocha/core';
 import { describe, expect, it, vi } from 'vitest';
 import type { AiProvider, AiResult } from './ai-provider.ts';
 import { writeComment } from './comment-writer.ts';
@@ -54,10 +54,18 @@ describe('writeComment', () => {
     });
   });
 
-  it('keeps a long comment short', async () => {
-    const { provider } = answering({ ok: true, text: 'word '.repeat(60) });
+  it('asks for a line per angle drawn, and says the best of them', async () => {
+    const { provider, answer } = answering({
+      ok: true,
+      text: '1) Looks like code!\n2) What a day.\n3) Does the borrow checker ever say thanks?',
+    });
 
-    expect((await writeComment(provider, CONTEXT, 'fixed')).length).toBeLessThanOrEqual(90);
+    expect(await writeComment(provider, CONTEXT, 'fixed', { random: () => 0.999 })).toBe(
+      'Does the borrow checker ever say thanks?',
+    );
+    const [prompt] = answer.mock.calls[0] as [Prompt, unknown];
+    expect(prompt.turns[0]?.content).toContain(`1) ${COMMENT_ANGLES.at(-1)}`);
+    expect(prompt.temperature).toBe(1);
   });
 
   it.each([
@@ -65,6 +73,10 @@ describe('writeComment', () => {
     ['the model is missing', 'no model' as const],
     ['the model fails', answering({ ok: false, problem: 'timeout' }).provider],
     ['the model says nothing', answering({ ok: true, text: '  ' }).provider],
+    [
+      'no line will do',
+      answering({ ok: true, text: `1) Looks like code.\n2) ${'word '.repeat(60)}` }).provider,
+    ],
   ])('says the fixed line when %s', async (_, provider) => {
     expect(await writeComment(provider, CONTEXT, 'Another bug? I’d eat it.')).toBe(
       'Another bug? I’d eat it.',

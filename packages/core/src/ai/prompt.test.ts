@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { MOCHA_PERSONA } from './persona.ts';
 import {
   CHARS_PER_TOKEN,
+  COMMENT_ANGLES,
+  COMMENT_CHOICES,
   chatPrompt,
   commentPrompt,
   dataBlock,
@@ -9,6 +11,7 @@ import {
   insightPrompt,
   MAX_MESSAGE_CHARS,
   notableHour,
+  pickAngles,
   RECENT_COMMENTS,
   untrusted,
   weekAtAGlance,
@@ -270,7 +273,8 @@ describe('commentPrompt', () => {
     expect(dataOf(prompt.system)).toEqual({
       browsing: { kind: 'video', site: 'youtube.com', title: 'Raven facts' },
     });
-    expect(prompt.maxTokens).toBe(60);
+    expect(prompt.maxTokens).toBe(165);
+    expect(prompt.temperature).toBe(1);
   });
 
   it('sends nothing the user did not allow', () => {
@@ -313,11 +317,35 @@ describe('commentPrompt', () => {
   });
 
   it.each([
-    ['asks for a reaction', /a friend would say/],
+    ['asks for a friend', /like a close friend texting/],
+    ['asks for a concrete detail', /one concrete detail from DATA/],
     ['says not to describe the screen', /Do not tell me what I am doing/],
     ['leaves breaks to the reminders', /Do not suggest a break/],
-    ['keeps it short and in English', /under 12 words, in English/],
+    ['keeps it short and in English', /under 15 words, in English/],
   ])('%s', (_, rule) => {
     expect(commentPrompt({ kind: 'video' }).turns[0]?.content).toMatch(rule);
+  });
+
+  it('asks for one numbered line per angle, with room for each', () => {
+    const angles = ['Tease me.', 'Ask me.'];
+    const prompt = commentPrompt({ kind: 'music' }, { angles });
+
+    expect(prompt.turns[0]?.content).toContain(
+      'Write 2 different lines, one per line, numbered: 1) Tease me. 2) Ask me.',
+    );
+    expect(prompt.maxTokens).toBe(110);
+  });
+});
+
+describe('pickAngles', () => {
+  it('draws different angles with the random given', () => {
+    expect(pickAngles(() => 0)).toEqual(COMMENT_ANGLES.slice(0, COMMENT_CHOICES));
+    const last = pickAngles(() => 0.999);
+    expect(last[0]).toBe(COMMENT_ANGLES.at(-1));
+    expect(new Set(last).size).toBe(COMMENT_CHOICES);
+  });
+
+  it('never draws more angles than there are', () => {
+    expect(pickAngles(Math.random, 99)).toHaveLength(COMMENT_ANGLES.length);
   });
 });

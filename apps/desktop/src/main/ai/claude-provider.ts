@@ -37,6 +37,7 @@ export function createClaudeProvider(fetchFn: Fetch, key: string, model: ClaudeM
           body: JSON.stringify({
             model,
             max_tokens: prompt.maxTokens,
+            // No temperature: Claude's default, 1, is what comments ask for.
             system: prompt.system,
             messages: prompt.turns.map(({ role, content }) => ({ role, content })),
             stream: true,

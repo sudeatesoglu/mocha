@@ -97,7 +97,7 @@ export function readerHint(view: Pick<AiView, 'provider' | 'readerModel'>): stri
 /** What to do when Ollama has no model to offer, or nothing when it has. */
 export function localModelHint(models: string[] | null): string {
   if (models === null) return 'Ollama isn’t running. Install it from ollama.com and open it.';
-  if (models.length === 0) return 'No models yet. In Terminal, run: ollama pull llama3.2';
+  if (models.length === 0) return 'No models yet. In Terminal, run: ollama pull qwen3.5:9b';
   return '';
 }
 

@@ -1,4 +1,5 @@
 export { cleanAnswer, outermostJson } from './ai/answer.ts';
+export { type CommentFit, chooseComment, commentLines } from './ai/comment.ts';
 export { MAX_INSIGHT_CHARS, weekNumbers, workedThisWeek } from './ai/insight.ts';
 export {
   CONVERSATION_IDLE_MS,
@@ -15,6 +16,8 @@ export { MOCHA_PERSONA } from './ai/persona.ts';
 export {
   CHARS_PER_TOKEN,
   type ChatTurn,
+  COMMENT_ANGLES,
+  COMMENT_CHOICES,
   type CommentMoment,
   chatPrompt,
   commentPrompt,
@@ -27,6 +30,7 @@ export {
   type MochaFeelings,
   notableHour,
   type Prompt,
+  pickAngles,
   RECENT_COMMENTS,
   type RecentPage,
   untrusted,

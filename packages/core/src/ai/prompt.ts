@@ -14,6 +14,8 @@ export interface Prompt {
   readonly system: string;
   readonly turns: readonly ChatTurn[];
   readonly maxTokens: number;
+  /** How freely the model picks words; its own default when left out. */
+  readonly temperature?: number;
 }
 
 /**
@@ -227,6 +229,37 @@ export const MAX_COMMENT_CHARS = 90;
 /** How many of its own latest comments Mocha keeps in mind for the next. */
 export const RECENT_COMMENTS = 3;
 
+/**
+ * What a comment's lines may do, one angle per line. Drawn in code: left to
+ * choose, small models take the safest, blandest line every time (#239).
+ * Plain words on purpose, since small models copy catchy ones ("dramatic"
+ * made every line "scandalous").
+ */
+export const COMMENT_ANGLES = [
+  'Tease me about it, like a cheeky best friend would.',
+  'Give a strong, funny opinion about this exact thing.',
+  'Relate it to your life as a raven.',
+  'Exaggerate how you feel about it, for laughs.',
+  'Ask one curious question about it that a friend would really want answered.',
+  'Imagine a silly what-if about it.',
+  'Confess something small and funny about yourself that it reminds you of.',
+] as const;
+
+/** How many lines a comment's model writes, for Mocha to pick one. */
+export const COMMENT_CHOICES = 3;
+
+/** Room for one numbered line under 15 words. */
+const COMMENT_TOKENS_PER_LINE = 55;
+
+/** `count` different angles, drawn with `random` (0 ≤ r < 1). */
+export function pickAngles(random: () => number, count = COMMENT_CHOICES): string[] {
+  const pool: string[] = [...COMMENT_ANGLES];
+  return Array.from(
+    { length: Math.min(count, pool.length) },
+    () => pool.splice(Math.floor(random() * pool.length), 1)[0] as string,
+  );
+}
+
 /** First minute after the early morning, which starts at the end of the night. */
 const EARLY_MORNING_END_MINUTE = 8 * 60;
 
@@ -250,17 +283,27 @@ export interface CommentMoment {
   readonly tired?: boolean;
   /** Mocha's own latest comments, oldest first, kept in memory only. */
   readonly recent?: readonly string[];
+  /** One line is asked for per angle, from `pickAngles`. */
+  readonly angles?: readonly string[];
 }
 
 /**
  * A comment's prompt: only the browser fields the user allows (ADR-0012),
  * already filtered by main, quoted as data, with the moment around them.
  * Nothing else about the user. It asks for a friend's reaction, not a
- * caption: small models otherwise describe the screen back (#233).
+ * caption: small models otherwise describe the screen back (#233). One
+ * line per angle, each around a concrete detail, for Mocha to pick the
+ * best with `chooseComment` (#239).
  */
 export function commentPrompt(
   context: BrowsingContext,
-  { about, minute, tired = false, recent = [] }: CommentMoment = {},
+  {
+    about,
+    minute,
+    tired = false,
+    recent = [],
+    angles = COMMENT_ANGLES.slice(0, COMMENT_CHOICES),
+  }: CommentMoment = {},
 ): Prompt {
   const allowed: Record<string, string> = {};
   if (context.kind) allowed['kind'] = context.kind;
@@ -281,10 +324,12 @@ export function commentPrompt(
   };
   const asks = [
     'You are perched next to my screen and glance at what I am doing, in DATA. I am the human; you are the raven.',
-    `Say one thing a friend would say about that specific thing${page ? ' and what the page is about' : ''}: a tease, a feeling, a tiny opinion or a light question.`,
-    'Do not tell me what I am doing or what is on the screen; I can see it. Never start with "You\'re", "Looks like", "I see", "Well" or "Oh".',
+    'You are curious and cheeky, with an opinion on everything, and you talk like a close friend texting: casual and specific.',
+    `Build each line around one concrete detail from DATA: the product, the song, the topic${page ? ', something from what the page is about' : ''} or a word from the title. A line that would fit any website is a bad line.`,
+    `Write ${angles.length} different lines, one per line, numbered: ${angles.map((angle, index) => `${index + 1}) ${angle}`).join(' ')}`,
+    'Do not tell me what I am doing or what is on the screen; I can see it. Never start with "You\'re", "Looks like", "I see", "Well", "Oh" or "That".',
     'Do not suggest a break, rest, sleep or coffee; you do that at other times.',
-    'One sentence under 12 words, in English. Usually no emoji.',
+    'Each line one sentence under 15 words, in English. Usually no emoji.',
     ...(said.length > 0 ? ['Never reuse words from youSaidLately; you may follow up on it.'] : []),
     ...(hour ? ['You may mention the hour.'] : []),
     ...(tired ? ['You are tired, and it shows.'] : []),
@@ -292,6 +337,8 @@ export function commentPrompt(
   return {
     system: `${MOCHA_PERSONA}\n\n${dataBlock(data)}`,
     turns: [{ role: 'user', content: asks.join(' ') }],
-    maxTokens: 60,
+    maxTokens: COMMENT_TOKENS_PER_LINE * angles.length,
+    // The same page should not get the same line every time.
+    temperature: 1,
   };
 }

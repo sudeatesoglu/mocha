@@ -9,10 +9,10 @@ Mocha can use a language model to chat with you, to sum up your week and to writ
 The model runs on your Mac and nothing leaves it.
 
 1. Install [Ollama](https://ollama.com) and open it.
-2. Download a model in Terminal, for example `ollama pull gemma4:12b`.
+2. Download a model in Terminal, for example `ollama pull qwen3.5:9b`.
 3. In **Settings → AI**, choose **On this computer, with Ollama** and pick the model.
 
-Bigger models write more natural replies but need more memory. On a Mac with 16 GB of memory or more, `gemma4:12b` gave Mocha's most natural comments in our tests. With 8 GB, a small model such as `gemma4:e4b` or `llama3.2` works, with plainer words. The first answer after Ollama loads a model can take several seconds. If a comment is not ready within ten seconds, Mocha says one of its own lines instead.
+Bigger models write more natural replies but need more memory. On a Mac with 16 GB of memory or more, `qwen3.5:9b` wrote Mocha's liveliest comments in our tests, in about three seconds. With 8 GB, `qwen3.5:4b` is quicker, with odder lines now and then. The first answer after Ollama loads a model can take several seconds. If a comment is not ready within ten seconds, Mocha says one of its own lines instead.
 
 ### Claude, with your own API key
 

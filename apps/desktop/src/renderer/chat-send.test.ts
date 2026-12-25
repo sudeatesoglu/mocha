@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { CHAT_PROBLEM_TEXTS } from '../shared/chat.ts';
 import {
+  applied,
   CHAT_IDLE,
   type ChatSendEvent,
   type ChatSendState,
   chatView,
+  dropsBubbles,
   inputAfterFailure,
   inputAfterRetry,
   nextChatState,
@@ -21,6 +23,8 @@ const thinking: ChatSendState = { phase: 'thinking', token: 1, message: 'hi' };
 const streaming: ChatSendState = { phase: 'streaming', token: 1, message: 'hi', text: 'He' };
 const done: ChatSendState = { phase: 'done', token: 1, message: 'hi', text: 'Hello' };
 const failed: ChatSendState = { phase: 'failed', token: 1, message: 'hi', problem: 'timeout' };
+const stoppedEmpty: ChatSendState = { phase: 'stopped', token: 1, message: 'hi', text: '' };
+const stoppedPartial: ChatSendState = { phase: 'stopped', token: 1, message: 'hi', text: 'He' };
 
 describe('nextChatState', () => {
   it('starts thinking on a send, with the trimmed message', () => {
@@ -164,6 +168,7 @@ describe('chatView', () => {
       thinking: true,
       status: THINKING_TEXT,
       canRetry: false,
+      stoppable: true,
     });
   });
 
@@ -174,6 +179,7 @@ describe('chatView', () => {
       thinking: false,
       status: '',
       canRetry: false,
+      stoppable: true,
     });
   });
 
@@ -184,6 +190,7 @@ describe('chatView', () => {
       thinking: false,
       status: '',
       canRetry: false,
+      stoppable: false,
     });
   });
 
@@ -194,6 +201,7 @@ describe('chatView', () => {
       thinking: false,
       status: CHAT_PROBLEM_TEXTS.timeout,
       canRetry: true,
+      stoppable: false,
     });
   });
 
@@ -210,7 +218,34 @@ describe('chatView', () => {
       thinking: false,
       status: '',
       canRetry: false,
+      stoppable: false,
     });
+  });
+
+  it('keeps the partial answer after a stop, with a plain note and Retry', () => {
+    expect(chatView(stoppedPartial)).toEqual({
+      locked: false,
+      answer: 'He',
+      thinking: false,
+      status: 'Stopped.',
+      canRetry: true,
+      stoppable: false,
+    });
+  });
+
+  it('shows no bubble after a stop before any text', () => {
+    const view = chatView(stoppedEmpty);
+    expect(view.answer).toBeUndefined();
+    expect(view.status).toBe('Stopped.');
+    expect(view.canRetry).toBe(true);
+    expect(view.locked).toBe(false);
+  });
+
+  it('is stoppable only while an answer is on its way', () => {
+    for (const state of [thinking, streaming]) expect(chatView(state).stoppable).toBe(true);
+    for (const state of [CHAT_IDLE, done, failed, stoppedEmpty, stoppedPartial]) {
+      expect(chatView(state).stoppable).toBe(false);
+    }
   });
 });
 
@@ -260,5 +295,159 @@ describe('startedSend', () => {
     const empty = nextChatState(CHAT_IDLE, { type: 'send', message: ' ' });
     expect(startedSend(CHAT_IDLE, empty)).toBe(false);
     expect(startedSend(done, nextChatState(done, { type: 'retry' }))).toBe(false);
+  });
+});
+
+describe('stopping an answer', () => {
+  it('stops from thinking with no text, and from streaming keeping the text', () => {
+    expect(nextChatState(thinking, { type: 'stop', token: 1 })).toEqual(stoppedEmpty);
+    expect(nextChatState(streaming, { type: 'stop', token: 1 })).toEqual(stoppedPartial);
+  });
+
+  it('ignores a stop when nothing is on its way', () => {
+    for (const state of [CHAT_IDLE, done, failed, stoppedEmpty, stoppedPartial]) {
+      expect(nextChatState(state, { type: 'stop', token: state.token })).toBe(state);
+    }
+  });
+
+  it('ignores a stop for an older send', () => {
+    const newer: ChatSendState = { phase: 'thinking', token: 2, message: 'next' };
+    expect(nextChatState(newer, { type: 'stop', token: 1 })).toBe(newer);
+  });
+
+  it('ignores late pieces, answers and failures after a stop', () => {
+    for (const stopped of [stoppedEmpty, stoppedPartial]) {
+      expect(nextChatState(stopped, { type: 'piece', token: 1, piece: 'x' })).toBe(stopped);
+      expect(nextChatState(stopped, { type: 'answered', token: 1, text: 'x' })).toBe(stopped);
+      expect(nextChatState(stopped, { type: 'failed', token: 1, problem: 'timeout' })).toBe(
+        stopped,
+      );
+      expect(nextChatState(stopped, { type: 'failed', token: 1, problem: 'stopped' })).toBe(
+        stopped,
+      );
+    }
+  });
+
+  it('ignores late events of the stopped send once a newer send runs', () => {
+    const next = run(
+      [
+        { type: 'stop', token: 1 },
+        { type: 'send', message: 'next' },
+      ],
+      streaming,
+    );
+    expect(next).toEqual({ phase: 'thinking', token: 2, message: 'next' });
+    expect(nextChatState(next, { type: 'failed', token: 1, problem: 'stopped' })).toBe(next);
+    expect(nextChatState(next, { type: 'piece', token: 1, piece: 'late' })).toBe(next);
+  });
+
+  it('retries the same message after a stop, with a new token', () => {
+    expect(nextChatState(stoppedPartial, { type: 'retry' })).toEqual({ ...thinking, token: 2 });
+    expect(nextChatState(stoppedEmpty, { type: 'retry' })).toEqual({ ...thinking, token: 2 });
+  });
+
+  it('accepts a new send after a stop', () => {
+    expect(nextChatState(stoppedPartial, { type: 'send', message: 'next' })).toEqual({
+      phase: 'thinking',
+      token: 2,
+      message: 'next',
+    });
+  });
+});
+
+describe('main answering "stopped" (the race)', () => {
+  const stoppedByMain: ChatSendEvent = { type: 'failed', token: 1, problem: 'stopped' };
+  const stopClick: ChatSendEvent = { type: 'stop', token: 1 };
+
+  it('turns the stopped result into the stopped phase, with the text so far', () => {
+    expect(nextChatState(thinking, stoppedByMain)).toEqual(stoppedEmpty);
+    expect(nextChatState(streaming, stoppedByMain)).toEqual(stoppedPartial);
+  });
+
+  it('ignores a stopped result for an older send', () => {
+    const newer: ChatSendState = { phase: 'thinking', token: 2, message: 'next' };
+    expect(nextChatState(newer, stoppedByMain)).toBe(newer);
+  });
+
+  it('ends the same when the click comes first or main answers first', () => {
+    for (const [from, expected] of [
+      [thinking, stoppedEmpty],
+      [streaming, stoppedPartial],
+    ] as const) {
+      const clickFirst = nextChatState(from, stopClick);
+      const mainFirst = nextChatState(from, stoppedByMain);
+      expect(clickFirst).toEqual(expected);
+      expect(mainFirst).toEqual(expected);
+      // The second one changes nothing.
+      expect(nextChatState(clickFirst, stoppedByMain)).toBe(clickFirst);
+      expect(nextChatState(mainFirst, stopClick)).toBe(mainFirst);
+    }
+  });
+});
+
+describe('applied and dropsBubbles', () => {
+  it('applied is true only when the event moved the state', () => {
+    const stopped = nextChatState(thinking, { type: 'stop', token: 1 });
+    expect(applied(thinking, stopped)).toBe(true);
+    expect(
+      applied(stopped, nextChatState(stopped, { type: 'failed', token: 1, problem: 'stopped' })),
+    ).toBe(false);
+    expect(
+      applied(thinking, nextChatState(thinking, { type: 'failed', token: 9, problem: 'timeout' })),
+    ).toBe(false);
+    expect(
+      applied(thinking, nextChatState(thinking, { type: 'failed', token: 1, problem: 'timeout' })),
+    ).toBe(true);
+  });
+
+  it('drops the bubbles after a failure and after a stop with no text only', () => {
+    expect(dropsBubbles(failed)).toBe(true);
+    expect(dropsBubbles(stoppedEmpty)).toBe(true);
+    expect(dropsBubbles(stoppedPartial)).toBe(false);
+    expect(dropsBubbles(done)).toBe(false);
+    expect(dropsBubbles(thinking)).toBe(false);
+  });
+
+  it('settles an empty stop once, whichever of the two comes first', () => {
+    // The page draws only when `applied` says the event moved the state.
+    const settles = (events: ChatSendEvent[], from: ChatSendState): number => {
+      let state = from;
+      let drawn = 0;
+      for (const event of events) {
+        const before = state;
+        state = nextChatState(before, event);
+        if (applied(before, state) && dropsBubbles(state)) drawn += 1;
+      }
+      return drawn;
+    };
+    const click: ChatSendEvent = { type: 'stop', token: 1 };
+    const reply: ChatSendEvent = { type: 'failed', token: 1, problem: 'stopped' };
+    expect(settles([click, reply], thinking)).toBe(1);
+    expect(settles([reply, click], thinking)).toBe(1);
+    // With partial text the bubble stays in both orders.
+    expect(settles([click, reply], streaming)).toBe(0);
+    expect(settles([reply, click], streaming)).toBe(0);
+  });
+});
+
+describe('after a stop: the input, reopening, bubbles', () => {
+  it('puts the message back only when no text arrived', () => {
+    expect(inputAfterFailure(stoppedEmpty, '')).toBe('hi');
+    expect(inputAfterFailure(stoppedEmpty, 'new')).toBe('new');
+    expect(inputAfterFailure(stoppedPartial, '')).toBe('');
+  });
+
+  it('starts fresh when the chat is reopened, keeping the token', () => {
+    expect(reopenedChatState(stoppedPartial)).toEqual({ phase: 'idle', token: 1 });
+    expect(reopenedChatState(stoppedEmpty)).toEqual({ phase: 'idle', token: 1 });
+  });
+
+  it('has no pending bubbles', () => {
+    expect(pendingBubbles(stoppedPartial)).toBeUndefined();
+    expect(pendingBubbles(stoppedEmpty)).toBeUndefined();
+  });
+
+  it('is not a new send for startedSend', () => {
+    expect(startedSend(thinking, nextChatState(thinking, { type: 'stop', token: 1 }))).toBe(false);
   });
 });

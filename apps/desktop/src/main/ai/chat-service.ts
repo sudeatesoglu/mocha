@@ -20,7 +20,9 @@ import type { MemoryRepository } from '../db/memory-repository.ts';
 import type { AiProvider } from './ai-provider.ts';
 
 /** Why Mocha cannot chat right now: the chat is off, or the model failed. */
-export type ChatProblem = AiProblem | 'off';
+type ModelProblem = AiProblem | 'off';
+/** Or the user stopped the answer, which is not a failure and keeps nothing. */
+export type ChatProblem = ModelProblem | 'stopped';
 export type ChatReply = { ok: true; text: string } | { ok: false; problem: ChatProblem };
 
 /** A chat prompt's size: enough for memories, summaries and the talk so far. */
@@ -54,12 +56,22 @@ export interface ChatDeps {
  * conversations are summed up later, and what Mocha learns is remembered.
  */
 export function createChatService(deps: ChatDeps) {
-  const model = (): AiProvider | ChatProblem => {
+  const model = (): AiProvider | ModelProblem => {
     if (!deps.enabled()) return 'off';
     return deps.provider() ?? 'off';
   };
 
+  /** The answer being written, if any, so the user can stop it. */
+  let inFlight: AbortController | undefined;
+
   return {
+    /** Stops the answer being written; true if there was one. */
+    stop(): boolean {
+      if (!inFlight) return false;
+      inFlight.abort();
+      return true;
+    },
+
     /** The conversation going on, oldest first; empty once it has ended. */
     history(): ChatTurn[] {
       const conversation = deps.memory.currentConversation(deps.now());
@@ -82,7 +94,21 @@ export function createChatService(deps: ChatDeps) {
         budgetTokens: CHAT_BUDGET_TOKENS,
         maxTokens: CHAT_ANSWER_TOKENS,
       });
-      const result = await provider.answer(prompt, onText ? { onText } : {});
+      // The provider adds its own timeout to this signal.
+      const stopper = new AbortController();
+      inFlight = stopper;
+      let result: Awaited<ReturnType<AiProvider['answer']>>;
+      try {
+        result = await provider.answer(prompt, {
+          signal: stopper.signal,
+          ...(onText && { onText }),
+        });
+      } finally {
+        inFlight = undefined;
+      }
+      // Checked after the answer, so a stop that arrives as the model
+      // finishes still keeps nothing.
+      if (stopper.signal.aborted) return { ok: false, problem: 'stopped' };
       if (!result.ok) return result;
       const answer = cleanAnswer(result.text, { maxChars: MAX_CHAT_ANSWER_CHARS });
       if (!answer) return { ok: false, problem: 'unavailable' };

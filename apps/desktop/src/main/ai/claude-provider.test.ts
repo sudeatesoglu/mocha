@@ -107,4 +107,24 @@ describe('createClaudeProvider', () => {
       problem: 'timeout',
     });
   });
+
+  it('stops the request when the caller stops it', async () => {
+    let sent: AbortSignal | undefined;
+    const fetch = vi.fn(async (_url: string, init: RequestInit) => {
+      sent = init.signal as AbortSignal;
+      return new Promise<Response>((_resolve, reject) =>
+        sent?.addEventListener('abort', () => reject(sent?.reason)),
+      );
+    });
+    const stopper = new AbortController();
+    const answer = createClaudeProvider(fetch, KEY, 'claude-haiku-5-5').answer(PROMPT, {
+      signal: stopper.signal,
+    });
+    await vi.waitFor(() => expect(sent).toBeDefined());
+
+    stopper.abort();
+
+    expect((await answer).ok).toBe(false);
+    expect(sent?.aborted).toBe(true);
+  });
 });

@@ -251,6 +251,16 @@ window.mocha.onRestingChange((next) => {
   loop.invalidate();
 });
 
+// A flight to a new perch: a hop, the flight, a hop, then back to rest.
+// Main moves the window; a skin without `fly` shows idle for the flight.
+window.mocha.onFlightChange((phase) => {
+  effects.clear();
+  if (phase === 'takeoff' || phase === 'land') animator.play('hop');
+  else if (phase === 'fly') animator.play('fly');
+  else animator.play(paused || resting ? 'sleep' : 'idle');
+  loop.invalidate();
+});
+
 // A ritual done together during a break: Mocha takes its pose, in step
 // with the bubble, then goes back to napping.
 let ritualPose: RitualPose | null = null;

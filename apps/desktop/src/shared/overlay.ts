@@ -9,3 +9,11 @@ export const OVERLAY_SIZE = SPRITE_SIZE * OVERLAY_SCALE;
 
 /** Gap between the overlay and the screen edges on first launch. */
 export const OVERLAY_MARGIN = 24;
+
+/**
+ * The stages of a flight to a new perch, as main tells the overlay: take-off
+ * (a hop), the flight itself, the landing (a hop), then the end, after which
+ * Mocha is idle (or asleep) again.
+ */
+export const FLIGHT_PHASES = ['takeoff', 'fly', 'land', 'end'] as const;
+export type FlightPhase = (typeof FLIGHT_PHASES)[number];

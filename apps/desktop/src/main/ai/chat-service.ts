@@ -16,7 +16,11 @@ import {
   untrusted,
 } from '@mocha/core';
 import type { AiProblem } from '../../shared/ai.ts';
-import type { MemoryRepository } from '../db/memory-repository.ts';
+import type {
+  DeleteChatResult,
+  MemoryRepository,
+  PastConversation,
+} from '../db/memory-repository.ts';
 import type { AiProvider } from './ai-provider.ts';
 
 /** Why Mocha cannot chat right now: the chat is off, or the model failed. */
@@ -29,6 +33,8 @@ export type ChatReply = { ok: true; text: string } | { ok: false; problem: ChatP
 export const CHAT_BUDGET_TOKENS = 3_000;
 export const CHAT_ANSWER_TOKENS = 400;
 export const MAX_CHAT_ANSWER_CHARS = 1_200;
+/** How many past chats the Tower lists. */
+export const PAST_CHATS = 50;
 /** Memories and summaries that may go into one prompt, most relevant first. */
 const RECALLED = 8;
 const SUMMARIES = 3;
@@ -80,6 +86,19 @@ export function createChatService(deps: ChatDeps) {
     newChat(): boolean {
       inFlight?.abort();
       return deps.memory.endConversation(deps.now());
+    },
+
+    /** The newest conversations, past and present, for the Tower's list. */
+    pastChats(): PastConversation[] {
+      return deps.memory.pastConversations(deps.now(), PAST_CHATS);
+    },
+
+    /**
+     * Deletes a past chat. Its memories stay; the chat going on is refused.
+     * An answer still being written belongs to the open chat, so it is safe.
+     */
+    deleteChat(id: number): DeleteChatResult {
+      return deps.memory.deleteConversation(id, deps.now());
     },
 
     /** The conversation going on, oldest first; empty once it has ended. */

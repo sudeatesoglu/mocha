@@ -72,6 +72,16 @@ export function createChatService(deps: ChatDeps) {
       return true;
     },
 
+    /**
+     * Starts a fresh chat: the one going on is kept and summed up soon, and
+     * the next message begins a new one. An answer still being written is
+     * stopped first, so it is kept in neither. False when there was no chat.
+     */
+    newChat(): boolean {
+      inFlight?.abort();
+      return deps.memory.endConversation(deps.now());
+    },
+
     /** The conversation going on, oldest first; empty once it has ended. */
     history(): ChatTurn[] {
       const conversation = deps.memory.currentConversation(deps.now());

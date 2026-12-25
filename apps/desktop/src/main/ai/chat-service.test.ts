@@ -228,6 +228,46 @@ describe('createChatService', () => {
     expect(s.chat.history()).toEqual([]);
   });
 
+  describe('a new chat', () => {
+    it('starts afresh without deleting the old one, which is summed up soon', async () => {
+      await s.chat.send('I started learning Rust');
+      expect(s.chat.newChat()).toBe(true);
+
+      expect(s.chat.history()).toEqual([]);
+      await s.chat.send('hello again');
+      expect(s.prompts[1]?.turns.map((turn) => turn.content)).toEqual(['hello again']);
+      s.world.answers.push({
+        ok: true,
+        text: '{"summary": "We talked about Rust.", "remember": ["Is learning Rust"]}',
+      });
+
+      expect(await s.chat.tidy()).toEqual(['Is learning Rust']);
+      expect(s.memory.summaries(1)).toEqual(['We talked about Rust.']);
+    });
+
+    it('says so when there was no chat to end', () => {
+      expect(s.chat.newChat()).toBe(false);
+    });
+
+    it('stops an answer on its way and keeps it in neither chat', async () => {
+      await s.chat.send('first');
+      vi.mocked(s.provider.answer).mockImplementationOnce(async (_prompt, options) => {
+        await new Promise<void>((resolve) =>
+          options?.signal?.addEventListener('abort', () => resolve()),
+        );
+        return { ok: true, text: 'late answer' };
+      });
+      const late = s.chat.send('second');
+      await vi.waitFor(() => expect(s.provider.answer).toHaveBeenCalledTimes(2));
+
+      expect(s.chat.newChat()).toBe(true);
+
+      expect(await late).toEqual({ ok: false, problem: 'stopped' });
+      expect(s.chat.history()).toEqual([]);
+      expect(s.memory.toSummarize(s.world.now, 5)).toHaveLength(1);
+    });
+  });
+
   describe('tidy', () => {
     it('sums up ended conversations and remembers what Mocha learned', async () => {
       await s.chat.send('I started learning Rust');

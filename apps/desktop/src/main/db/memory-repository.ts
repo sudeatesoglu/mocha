@@ -31,9 +31,11 @@ export function createMemoryRepository(db: DatabaseSync) {
   };
 
   const openConversation = db.prepare(
-    // Quiet for the whole idle time: that conversation has ended.
-    'SELECT id FROM conversations WHERE last_message_at > ? ORDER BY last_message_at DESC LIMIT 1',
+    // Quiet for the whole idle time, or ended by hand: that conversation has ended.
+    'SELECT id FROM conversations WHERE last_message_at > ? AND ended_at IS NULL ORDER BY last_message_at DESC LIMIT 1',
   );
+  const markEnded = db.prepare('UPDATE conversations SET ended_at = ? WHERE id = ?');
+  const hasMessages = db.prepare('SELECT 1 FROM messages WHERE conversation_id = ? LIMIT 1');
   const insertConversation = db.prepare(
     'INSERT INTO conversations (started_at, last_message_at) VALUES (?, ?)',
   );
@@ -48,7 +50,7 @@ export function createMemoryRepository(db: DatabaseSync) {
   `);
   const selectUnsummarized = db.prepare(`
     SELECT id FROM conversations
-    WHERE summary IS NULL AND last_message_at < ?
+    WHERE summary IS NULL AND (last_message_at < ? OR ended_at IS NOT NULL)
       AND EXISTS (SELECT 1 FROM messages WHERE conversation_id = conversations.id)
     ORDER BY last_message_at LIMIT ?
   `);
@@ -114,6 +116,20 @@ export function createMemoryRepository(db: DatabaseSync) {
     currentConversation(now: number): number | undefined {
       const row = openConversation.get(now - CONVERSATION_IDLE_MS) as { id: number } | undefined;
       return row?.id;
+    },
+
+    /**
+     * Ends the conversation going on, on purpose: it stays, and the next
+     * message starts a new one. False when there is none, or it has no
+     * messages (an empty chat is never ended).
+     */
+    endConversation(now: number): boolean {
+      return inTransaction(() => {
+        const open = openConversation.get(now - CONVERSATION_IDLE_MS) as { id: number } | undefined;
+        if (!open || !hasMessages.get(open.id)) return false;
+        markEnded.run(now, open.id);
+        return true;
+      });
     },
 
     /** Adds a message to the conversation going on, or starts one. */

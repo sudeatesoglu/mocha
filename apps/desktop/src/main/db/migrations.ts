@@ -114,6 +114,12 @@ export const MIGRATIONS: readonly Migration[] = [
       );
     `,
   },
+  {
+    version: 6,
+    // A chat the user ended on purpose: kept, summed up soon, and never the
+    // open one again. NULL for every chat so far.
+    sql: 'ALTER TABLE conversations ADD COLUMN ended_at INTEGER',
+  },
 ];
 
 // `PRAGMA user_version` always returns exactly one row.

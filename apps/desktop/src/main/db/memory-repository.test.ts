@@ -207,6 +207,15 @@ describe('createMemoryRepository', () => {
         expect(db.prepare('SELECT count(*) AS n FROM messages').get()?.['n']).toBe(1);
       });
 
+      it('ignores a summary saved for a chat deleted meanwhile', () => {
+        const id = memory.addMessage('user', 'old', 0);
+        expect(memory.deleteConversation(id, 2 * DAY)).toBe('deleted');
+
+        expect(() => memory.saveSummary(id, 'Too late.')).not.toThrow();
+        expect(memory.summaries(5)).toEqual([]);
+        expect(memory.pastConversations(2 * DAY, 50)).toEqual([]);
+      });
+
       it('refuses the open chat, an unknown one and a bad id', () => {
         const open = memory.addMessage('user', 'now', 0);
 

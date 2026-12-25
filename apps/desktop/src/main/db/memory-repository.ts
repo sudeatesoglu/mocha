@@ -168,7 +168,7 @@ export function createMemoryRepository(db: DatabaseSync) {
 
     /** Past and present conversations, newest first, for the Tower's list. */
     pastConversations(now: number, limit: number): PastConversation[] {
-      const open = this.currentConversation(now);
+      const open = openConversation.get(now - CONVERSATION_IDLE_MS) as { id: number } | undefined;
       return (
         selectPast.all(limit) as {
           id: number;
@@ -182,7 +182,7 @@ export function createMemoryRepository(db: DatabaseSync) {
         id: row.id,
         startedAt: row.startedAt,
         endedAt: row.endedAt ?? undefined,
-        open: row.id === open,
+        open: row.id === open?.id,
         summary: row.summary ?? undefined,
         turns: row.turns,
         opening: row.opening ?? undefined,

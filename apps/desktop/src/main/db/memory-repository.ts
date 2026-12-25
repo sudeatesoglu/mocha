@@ -9,7 +9,26 @@ export interface Memory {
   createdAt: number;
 }
 
+/** A conversation as the Tower lists it among the past chats. */
+export interface PastConversation {
+  id: number;
+  startedAt: number;
+  /** When the user ended it on purpose, if they did. */
+  endedAt: number | undefined;
+  /** The chat going on now: it cannot be deleted from the list. */
+  open: boolean;
+  summary: string | undefined;
+  /** Turns still stored; 0 once retention has pruned them. */
+  turns: number;
+  /** The first thing the user said, only for a chat with no summary yet. */
+  opening: string | undefined;
+}
+
+/** What deleting a past chat did. */
+export type DeleteChatResult = 'deleted' | 'open' | 'missing';
+
 const DAY_MS = 24 * 60 * 60_000;
+const OPENING_CHARS = 120;
 
 /**
  * Mocha's memory in mocha.db (ADR-0013): conversations, summaries, the
@@ -34,6 +53,21 @@ export function createMemoryRepository(db: DatabaseSync) {
     // Quiet for the whole idle time, or ended by hand: that conversation has ended.
     'SELECT id FROM conversations WHERE last_message_at > ? AND ended_at IS NULL ORDER BY last_message_at DESC LIMIT 1',
   );
+  // A chat is listed while it has turns or a summary; the opening line is only
+  // read for a chat that has no summary, and only from turns still stored.
+  const selectPast = db.prepare(`
+    SELECT c.id, c.started_at AS startedAt, c.ended_at AS endedAt, c.summary,
+      (SELECT count(*) FROM messages WHERE conversation_id = c.id) AS turns,
+      CASE WHEN c.summary IS NULL THEN (
+        SELECT substr(text, 1, ${OPENING_CHARS}) FROM messages
+        WHERE conversation_id = c.id AND role = 'user' ORDER BY id LIMIT 1
+      ) END AS opening
+    FROM conversations c
+    WHERE c.summary IS NOT NULL
+      OR EXISTS (SELECT 1 FROM messages WHERE conversation_id = c.id)
+    ORDER BY c.last_message_at DESC, c.id DESC LIMIT ?
+  `);
+  const deleteConversationRow = db.prepare('DELETE FROM conversations WHERE id = ?');
   const markEnded = db.prepare('UPDATE conversations SET ended_at = ? WHERE id = ?');
   const hasMessages = db.prepare('SELECT 1 FROM messages WHERE conversation_id = ? LIMIT 1');
   const insertConversation = db.prepare(
@@ -129,6 +163,43 @@ export function createMemoryRepository(db: DatabaseSync) {
         if (!open || !hasMessages.get(open.id)) return false;
         markEnded.run(now, open.id);
         return true;
+      });
+    },
+
+    /** Past and present conversations, newest first, for the Tower's list. */
+    pastConversations(now: number, limit: number): PastConversation[] {
+      const open = openConversation.get(now - CONVERSATION_IDLE_MS) as { id: number } | undefined;
+      return (
+        selectPast.all(limit) as {
+          id: number;
+          startedAt: number;
+          endedAt: number | null;
+          summary: string | null;
+          turns: number;
+          opening: string | null;
+        }[]
+      ).map((row) => ({
+        id: row.id,
+        startedAt: row.startedAt,
+        endedAt: row.endedAt ?? undefined,
+        open: row.id === open?.id,
+        summary: row.summary ?? undefined,
+        turns: row.turns,
+        opening: row.opening ?? undefined,
+      }));
+    },
+
+    /**
+     * Deletes one conversation with its turns and summary, but not the
+     * memories Mocha kept from it (ADR-0013). The chat going on is refused:
+     * that is what "New chat" is for.
+     */
+    deleteConversation(id: number, now: number): DeleteChatResult {
+      if (!Number.isSafeInteger(id) || id <= 0) return 'missing';
+      return inTransaction(() => {
+        const open = openConversation.get(now - CONVERSATION_IDLE_MS) as { id: number } | undefined;
+        if (open?.id === id) return 'open';
+        return Number(deleteConversationRow.run(id).changes) > 0 ? 'deleted' : 'missing';
       });
     },
 

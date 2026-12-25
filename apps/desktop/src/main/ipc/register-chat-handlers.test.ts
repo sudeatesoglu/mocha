@@ -25,6 +25,7 @@ describe('registerChatHandlers', () => {
       });
       return { ok: true as const, text: 'Caw!' };
     }),
+    stop: vi.fn(() => true),
     memories: vi.fn(() => MEMORIES),
     edit: vi.fn(() => true),
     pin: vi.fn(() => MEMORIES),
@@ -58,6 +59,15 @@ describe('registerChatHandlers', () => {
     const next = invoke(IpcChannel.TowerChatSend, 'third') as Promise<unknown>;
     release();
     expect(await next).toEqual({ ok: true, text: 'Caw!' });
+  });
+
+  it('stops the answer on request, even while one is being written', async () => {
+    const first = invoke(IpcChannel.TowerChatSend, 'hi') as Promise<unknown>;
+
+    expect(invoke(IpcChannel.TowerChatStop)).toBe(true);
+    expect(chat.stop).toHaveBeenCalledTimes(1);
+    release();
+    await first;
   });
 
   it('sends no pieces to a closed Tower', async () => {
@@ -96,10 +106,12 @@ describe('registerChatHandlers', () => {
     [IpcChannel.TowerPinMemory, { id: 1, pinned: 'yes' }, undefined],
     [IpcChannel.TowerForgetMemory, '1', undefined],
     [IpcChannel.TowerForgetEverything, 'now', undefined],
+    [IpcChannel.TowerChatStop, { id: 1 }, false],
   ])('refuses a wrong payload on %s', async (channel, payload, answer) => {
     expect(await invoke(channel, payload)).toEqual(answer);
     for (const action of [
       chat.send,
+      chat.stop,
       chat.edit,
       chat.pin,
       chat.forget,
@@ -114,6 +126,7 @@ describe('registerChatHandlers', () => {
   it.each([
     [IpcChannel.TowerChat, undefined],
     [IpcChannel.TowerChatSend, 'hi'],
+    [IpcChannel.TowerChatStop, undefined],
     [IpcChannel.TowerMemories, undefined],
     [IpcChannel.TowerEditMemory, { id: 1, text: 'x' }],
     [IpcChannel.TowerPinMemory, { id: 1, pinned: true }],
@@ -128,6 +141,7 @@ describe('registerChatHandlers', () => {
     for (const action of [
       chat.view,
       chat.send,
+      chat.stop,
       chat.memories,
       chat.edit,
       chat.pin,

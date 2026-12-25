@@ -58,6 +58,61 @@ describe('createMemoryRepository', () => {
       expect(memory.summaries(3)).toEqual(['We talked about Rust.']);
     });
 
+    describe('ending a chat on purpose', () => {
+      it('keeps it, starts a new one with the next message, and sums it up soon', () => {
+        const first = memory.addMessage('user', 'hi', 0);
+        memory.addMessage('mocha', 'caw', MINUTE);
+        expect(memory.toSummarize(2 * MINUTE, 5)).toEqual([]);
+
+        expect(memory.endConversation(2 * MINUTE)).toBe(true);
+
+        expect(memory.currentConversation(2 * MINUTE)).toBeUndefined();
+        expect(memory.turns(first, 10)).toHaveLength(2);
+        expect(memory.toSummarize(2 * MINUTE, 5).map(({ id }) => id)).toEqual([first]);
+        const second = memory.addMessage('user', 'fresh', 3 * MINUTE);
+        expect(second).not.toBe(first);
+        expect(memory.currentConversation(3 * MINUTE)).toBe(second);
+      });
+
+      it('does not sum up an ended chat twice', () => {
+        const id = memory.addMessage('user', 'hi', 0);
+        memory.endConversation(MINUTE);
+        memory.saveSummary(id, 'We said hi.');
+
+        expect(memory.toSummarize(2 * MINUTE, 5)).toEqual([]);
+        expect(memory.toSummarize(2 * CONVERSATION_IDLE_MS, 5)).toEqual([]);
+        expect(memory.summaries(3)).toEqual(['We said hi.']);
+      });
+
+      it('does nothing when no chat is open', () => {
+        expect(memory.endConversation(MINUTE)).toBe(false);
+        memory.addMessage('user', 'hi', 0);
+        expect(memory.endConversation(CONVERSATION_IDLE_MS + MINUTE)).toBe(false);
+        expect(memory.toSummarize(CONVERSATION_IDLE_MS + MINUTE, 5)).toHaveLength(1);
+      });
+
+      it('never ends or sums up an empty chat', () => {
+        db.prepare('INSERT INTO conversations (started_at, last_message_at) VALUES (0, 0)').run();
+        expect(memory.endConversation(MINUTE)).toBe(false);
+        expect(db.prepare('SELECT ended_at FROM conversations').get()).toEqual({ ended_at: null });
+        expect(memory.toSummarize(CONVERSATION_IDLE_MS + MINUTE, 5)).toEqual([]);
+      });
+
+      it('ends only the chat going on, and a chat once', () => {
+        memory.addMessage('user', 'hi', 0);
+        expect(memory.endConversation(MINUTE)).toBe(true);
+        expect(memory.endConversation(MINUTE)).toBe(false);
+      });
+
+      it('is deleted with everything else', () => {
+        memory.addMessage('user', 'secret', 0);
+        memory.endConversation(MINUTE);
+        memory.forgetEverything();
+        expect(db.prepare('SELECT count(*) AS n FROM conversations').get()).toEqual({ n: 0 });
+        expect(db.prepare('SELECT count(*) AS n FROM messages').get()).toEqual({ n: 0 });
+      });
+    });
+
     it('lists the newest summaries first', () => {
       for (const [at, text] of [
         [0, 'first'],

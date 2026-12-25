@@ -66,4 +66,22 @@ describe('runMigrations', () => {
     expect(tables(db)).toContainEqual({ name: 'finds' });
     expect(tables(db)).toContainEqual({ name: 'find_meter' });
   });
+
+  it('upgrades a version 5 database and keeps its conversations', () => {
+    const db = new DatabaseSync(':memory:');
+    runMigrations(db, MIGRATIONS.slice(0, 5));
+    db.exec(`
+      INSERT INTO conversations (id, started_at, last_message_at, summary) VALUES (1, 10, 20, 'About Rust.');
+      INSERT INTO messages (conversation_id, role, text, created_at) VALUES (1, 'user', 'hi', 10);
+    `);
+    expect(version(db)).toBe(5);
+
+    runMigrations(db, MIGRATIONS);
+
+    expect(version(db)).toBe(6);
+    expect(db.prepare('SELECT id, summary, ended_at FROM conversations').all()).toEqual([
+      { id: 1, summary: 'About Rust.', ended_at: null },
+    ]);
+    expect(db.prepare('SELECT text FROM messages').all()).toEqual([{ text: 'hi' }]);
+  });
 });

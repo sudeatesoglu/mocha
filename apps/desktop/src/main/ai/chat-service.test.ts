@@ -122,6 +122,82 @@ describe('createChatService', () => {
     expect(s.prompts[1]?.turns.map((turn) => turn.content)).toEqual(['hi', 'Caw!', 'again']);
   });
 
+  describe('stopping an answer', () => {
+    /** A model that waits until it is stopped, after the pieces it says first. */
+    const waitsForStop = (...pieces: string[]) =>
+      vi.mocked(s.provider.answer).mockImplementationOnce(async (_prompt, options) => {
+        for (const piece of pieces) options?.onText?.(piece);
+        await new Promise<void>((resolve) =>
+          options?.signal?.addEventListener('abort', () => resolve()),
+        );
+        return { ok: false, problem: 'not running' };
+      });
+
+    it('stops mid-stream and keeps nothing, neither the message nor the pieces', async () => {
+      waitsForStop('Caw', 'caw');
+      const pieces: string[] = [];
+      const reply = s.chat.send('hi', (piece) => pieces.push(piece));
+      await vi.waitFor(() => expect(pieces).toEqual(['Caw', 'caw']));
+
+      expect(s.chat.stop()).toBe(true);
+
+      expect(await reply).toEqual({ ok: false, problem: 'stopped' });
+      expect(s.chat.history()).toEqual([]);
+    });
+
+    it('stops before the first piece', async () => {
+      waitsForStop();
+      const reply = s.chat.send('hi');
+      await vi.waitFor(() => expect(s.provider.answer).toHaveBeenCalled());
+
+      expect(s.chat.stop()).toBe(true);
+
+      expect(await reply).toEqual({ ok: false, problem: 'stopped' });
+      expect(s.chat.history()).toEqual([]);
+    });
+
+    it('does nothing when no answer is coming', async () => {
+      expect(s.chat.stop()).toBe(false);
+      await s.chat.send('hi');
+      expect(s.chat.stop()).toBe(false);
+      expect(s.chat.history()).toHaveLength(2);
+    });
+
+    it('keeps nothing when the stop arrives as the model finishes', async () => {
+      vi.mocked(s.provider.answer).mockImplementationOnce(async (_prompt, options) => {
+        s.chat.stop();
+        expect(options?.signal?.aborted).toBe(true);
+        return { ok: true, text: 'Caw!' };
+      });
+
+      expect(await s.chat.send('hi')).toEqual({ ok: false, problem: 'stopped' });
+      expect(s.chat.history()).toEqual([]);
+    });
+
+    it('answers the next message normally after a stop', async () => {
+      waitsForStop();
+      const reply = s.chat.send('hi');
+      await vi.waitFor(() => expect(s.provider.answer).toHaveBeenCalled());
+      s.chat.stop();
+      await reply;
+
+      expect(await s.chat.send('again')).toEqual({ ok: true, text: 'Caw!' });
+      const options = vi.mocked(s.provider.answer).mock.calls[1]?.[1];
+      expect(options?.signal?.aborted).toBe(false);
+      expect(s.chat.history()).toEqual([
+        { role: 'user', content: 'again' },
+        { role: 'assistant', content: 'Caw!' },
+      ]);
+    });
+
+    it('still reports a timeout as a problem, not as a stop', async () => {
+      s.world.answers.push({ ok: false, problem: 'timeout' });
+
+      expect(await s.chat.send('hi')).toEqual({ ok: false, problem: 'timeout' });
+      expect(s.chat.history()).toEqual([]);
+    });
+  });
+
   it('keeps nothing when the model fails, and says why', async () => {
     s.world.answers.push({ ok: false, problem: 'busy' }, { ok: true, text: ' ' });
 
@@ -150,6 +226,46 @@ describe('createChatService', () => {
     s.world.now += CONVERSATION_IDLE_MS + MINUTE;
 
     expect(s.chat.history()).toEqual([]);
+  });
+
+  describe('a new chat', () => {
+    it('starts afresh without deleting the old one, which is summed up soon', async () => {
+      await s.chat.send('I started learning Rust');
+      expect(s.chat.newChat()).toBe(true);
+
+      expect(s.chat.history()).toEqual([]);
+      await s.chat.send('hello again');
+      expect(s.prompts[1]?.turns.map((turn) => turn.content)).toEqual(['hello again']);
+      s.world.answers.push({
+        ok: true,
+        text: '{"summary": "We talked about Rust.", "remember": ["Is learning Rust"]}',
+      });
+
+      expect(await s.chat.tidy()).toEqual(['Is learning Rust']);
+      expect(s.memory.summaries(1)).toEqual(['We talked about Rust.']);
+    });
+
+    it('says so when there was no chat to end', () => {
+      expect(s.chat.newChat()).toBe(false);
+    });
+
+    it('stops an answer on its way and keeps it in neither chat', async () => {
+      await s.chat.send('first');
+      vi.mocked(s.provider.answer).mockImplementationOnce(async (_prompt, options) => {
+        await new Promise<void>((resolve) =>
+          options?.signal?.addEventListener('abort', () => resolve()),
+        );
+        return { ok: true, text: 'late answer' };
+      });
+      const late = s.chat.send('second');
+      await vi.waitFor(() => expect(s.provider.answer).toHaveBeenCalledTimes(2));
+
+      expect(s.chat.newChat()).toBe(true);
+
+      expect(await late).toEqual({ ok: false, problem: 'stopped' });
+      expect(s.chat.history()).toEqual([]);
+      expect(s.memory.toSummarize(s.world.now, 5)).toHaveLength(1);
+    });
   });
 
   describe('tidy', () => {

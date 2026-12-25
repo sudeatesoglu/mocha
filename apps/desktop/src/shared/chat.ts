@@ -16,12 +16,17 @@ export interface ChatView {
   learned: string[];
 }
 
-export type ChatProblem = AiProblem | 'off';
+/**
+ * Why a chat answer did not come. 'stopped' is not a failure: the user cut
+ * the answer short, so there is nothing to explain and nothing was kept.
+ */
+export type ChatProblem = AiProblem | 'off' | 'stopped';
 export type ChatReply = { ok: true; text: string } | { ok: false; problem: ChatProblem };
 
 export const CHAT_PROBLEM_TEXTS: Readonly<Record<ChatProblem, string>> = {
   ...AI_PROBLEM_TEXTS,
   off: 'To talk with Mocha, turn on “Chat with Mocha” in Settings, under AI.',
+  stopped: 'Stopped.',
 };
 
 /** A memory as the Tower lists it. */
@@ -43,7 +48,7 @@ export interface InsightView {
 }
 
 /** Why there is no new insight: the AI's problems, or a week without work. */
-export type InsightProblem = ChatProblem | 'quiet';
+export type InsightProblem = AiProblem | 'off' | 'quiet';
 export type InsightReply = { ok: true; view: InsightView } | { ok: false; problem: InsightProblem };
 
 export const INSIGHT_PROBLEM_TEXTS: Readonly<Record<InsightProblem, string>> = {

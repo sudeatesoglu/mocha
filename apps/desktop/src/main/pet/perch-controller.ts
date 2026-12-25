@@ -40,6 +40,8 @@ export interface PerchControllerDeps {
   cursor(): PerchPoint;
   /** Where the user last put Mocha, if they did. */
   home(): PerchPoint | undefined;
+  /** Makes the window ignore the mouse, so nothing can grab Mocha in the air. */
+  ignoreMouse(): void;
   /** Tells the overlay which stage of the flight this is. */
   send(phase: FlightPhase): void;
   /** Where Mocha ended up (landed or stopped): keep it on screen and remember it. */
@@ -105,6 +107,7 @@ export function createPerchController(deps: PerchControllerDeps): PerchControlle
 
   function takeOff(from: PerchPoint, to: PerchPoint): void {
     flying = true;
+    deps.ignoreMouse();
     deps.send('takeoff');
     cancelTimer = deps.after(TAKEOFF_MS, () => fly(from, to));
   }
@@ -154,6 +157,23 @@ export function createPerchController(deps: PerchControllerDeps): PerchControlle
       cancelFrames?.();
       cancelFrames = undefined;
       flying = false;
+    },
+  };
+}
+
+/**
+ * A dragger that ignores `start` while Mocha is flying. The window already
+ * ignores the mouse then, but a press that began just before take-off could
+ * still arrive, and two things must never move the window at once.
+ */
+export function dragWhenGrounded<T extends { start(): void }>(
+  dragger: T,
+  isFlying: () => boolean,
+): T {
+  return {
+    ...dragger,
+    start() {
+      if (!isFlying()) dragger.start();
     },
   };
 }

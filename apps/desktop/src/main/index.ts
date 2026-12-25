@@ -101,7 +101,12 @@ import { registerSettingsHandlers } from './ipc/register-settings-handlers.ts';
 import { registerTowerHandlers } from './ipc/register-tower-handlers.ts';
 import { createFindsKeeper } from './pet/finds-keeper.ts';
 import { createNeedsKeeper } from './pet/needs-keeper.ts';
-import { createPerchController, type PerchController, userAway } from './pet/perch-controller.ts';
+import {
+  createPerchController,
+  dragWhenGrounded,
+  type PerchController,
+  userAway,
+} from './pet/perch-controller.ts';
 import { towerView } from './pet/tower-view.ts';
 import { type DueState, reminderInfo } from './reminder/reminder-info.ts';
 import { reminderPosition } from './reminder/reminder-placement.ts';
@@ -251,7 +256,7 @@ if (!app.requestSingleInstanceLock()) {
           if (!perch?.flying) window.setIgnoreMouseEvents(ignore, options);
         },
       },
-      dragger,
+      dragWhenGrounded(dragger, () => perch?.flying === true),
       {
         ready: () => syncOverlay(),
         openTower: () => openTower(),
@@ -1024,6 +1029,7 @@ if (!app.requestSingleInstanceLock()) {
       comment = undefined;
     }
     const openComment = (saying: Saying) => {
+      perch?.interrupt(); // land first, so the bubble opens beside where Mocha stays
       const placed = placeComment();
       commentShow = { text: saying.text, side: placed.side };
       const opened = createBubbleWindow(
@@ -1168,6 +1174,7 @@ if (!app.requestSingleInstanceLock()) {
       setPosition: ({ x, y }) => window.setPosition(x, y),
       cursor: () => screen.getCursorScreenPoint(),
       home: () => perchHome,
+      ignoreMouse: () => window.setIgnoreMouseEvents(true, { forward: true }),
       send: (phase) => {
         if (!window.isDestroyed()) window.webContents.send(IpcChannel.OverlayFlight, phase);
       },

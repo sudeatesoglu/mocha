@@ -1,8 +1,8 @@
 import { MAX_FLIGHT_MS, MIN_FLIGHT_DELAY_MS } from '@mocha/core';
 import { describe, expect, it } from 'vitest';
-import type { FlightPhase } from '../../shared/overlay.ts';
 import {
   createPerchController,
+  dragWhenGrounded,
   FLIGHT_FRAME_MS,
   LANDING_MS,
   PERCH_AWAY_IDLE_MS,
@@ -20,7 +20,7 @@ function setup(overrides: Partial<PerchControllerDeps> = {}) {
   let nextId = 1;
   const timers = new Map<number, { at: number; every?: number; callback: () => void }>();
   const log: string[] = [];
-  const sent: FlightPhase[] = [];
+  const sent: string[] = [];
   const positions: { x: number; y: number }[] = [];
   const settled: { x: number; y: number }[] = [];
   let position = { x: 450, y: 350 };
@@ -50,6 +50,7 @@ function setup(overrides: Partial<PerchControllerDeps> = {}) {
     },
     cursor: () => ({ x: -9999, y: -9999 }),
     home: () => undefined,
+    ignoreMouse: () => sent.push('mouse-ignored'),
     send: (phase) => sent.push(phase),
     settle: (next) => settled.push(next),
     ...overrides,
@@ -103,21 +104,21 @@ describe('createPerchController', () => {
     expect(t.sent).toEqual([]);
 
     t.advance(1);
-    expect(t.sent).toEqual(['takeoff']);
+    expect(t.sent).toEqual(['mouse-ignored', 'takeoff']);
     expect(controller.flying).toBe(true);
 
     t.advance(TAKEOFF_MS);
-    expect(t.sent).toEqual(['takeoff', 'fly']);
+    expect(t.sent).toEqual(['mouse-ignored', 'takeoff', 'fly']);
 
     for (let step = 0; step < MAX_FLIGHT_MS / FLIGHT_FRAME_MS && !t.sent.includes('land'); step++) {
       t.advance(FLIGHT_FRAME_MS);
     }
-    expect(t.sent).toEqual(['takeoff', 'fly', 'land']);
+    expect(t.sent).toEqual(['mouse-ignored', 'takeoff', 'fly', 'land']);
     const landed = t.positions.at(-1);
     expect(landed).toEqual({ x: 16, y: 16 }); // random() = 0 picks the first perch
 
     t.advance(LANDING_MS);
-    expect(t.sent).toEqual(['takeoff', 'fly', 'land', 'end']);
+    expect(t.sent).toEqual(['mouse-ignored', 'takeoff', 'fly', 'land', 'end']);
     expect(t.settled).toEqual([landed]);
     expect(controller.flying).toBe(false);
   });
@@ -153,7 +154,7 @@ describe('createPerchController', () => {
     expect(t.sent).toEqual([]);
     t.state.quiet = false;
     t.advance(PERCH_RETRY_MS);
-    expect(t.sent).toEqual(['takeoff']);
+    expect(t.sent).toEqual(['mouse-ignored', 'takeoff']);
   });
 
   it('does not fly if flights were turned off while it waited', () => {
@@ -251,7 +252,7 @@ describe('createPerchController', () => {
     t.advance(4_999);
     expect(t.sent).toEqual([]);
     t.advance(1);
-    expect(t.sent).toEqual(['takeoff']);
+    expect(t.sent).toEqual(['mouse-ignored', 'takeoff']);
   });
 
   it('retries sooner than a minute when the development delay is shorter', () => {
@@ -261,6 +262,26 @@ describe('createPerchController', () => {
     t.advance(5_000);
     t.state.quiet = false;
     t.advance(5_000);
-    expect(t.sent).toEqual(['takeoff']);
+    expect(t.sent).toEqual(['mouse-ignored', 'takeoff']);
+  });
+});
+
+describe('dragWhenGrounded', () => {
+  it('starts a drag on the ground and ignores it in the air, and still ends one', () => {
+    const calls: string[] = [];
+    const dragger = {
+      start: () => calls.push('start'),
+      end: () => calls.push('end'),
+      dragging: false,
+    };
+    let flying = false;
+    const gated = dragWhenGrounded(dragger, () => flying);
+
+    gated.start();
+    flying = true;
+    gated.start();
+    gated.end();
+
+    expect(calls).toEqual(['start', 'end']);
   });
 });

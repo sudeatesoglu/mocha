@@ -27,10 +27,11 @@ export const HOME_CHANCE = 1 / 4;
 export const MIN_FLIGHT_DELAY_MS = 20 * 60_000;
 export const MAX_FLIGHT_DELAY_MS = 40 * 60_000;
 
-export const MIN_FLIGHT_MS = 600;
-export const MAX_FLIGHT_MS = 2_500;
+// Slow on purpose: a flight is a glide with a few wing beats, not a dash.
+export const MIN_FLIGHT_MS = 1_500;
+export const MAX_FLIGHT_MS = 5_000;
 /** Time added per pixel of distance, on top of the minimum. */
-export const FLIGHT_MS_PER_PX = 0.8;
+export const FLIGHT_MS_PER_PX = 2;
 /** How high the arc is lifted, as a fraction of the distance flown. */
 export const ARC_LIFT_RATIO = 0.3;
 /** The arc never lifts more than this, so a long flight stays on screen. */

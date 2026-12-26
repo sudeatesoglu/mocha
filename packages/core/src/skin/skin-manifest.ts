@@ -13,6 +13,8 @@ export const ANIMATION_NAMES = [
   'idle',
   'blink',
   'hop',
+  // Flying to a new perch (see pet/perch.ts); skins without it show idle.
+  'fly',
   'sleep',
   'dizzy',
   'slip',
@@ -97,6 +99,7 @@ const manifestSchema = z
       idle: animationSchema,
       blink: animationSchema.optional(),
       hop: animationSchema.optional(),
+      fly: animationSchema.optional(),
       sleep: animationSchema.optional(),
       dizzy: animationSchema.optional(),
       slip: animationSchema.optional(),

@@ -142,3 +142,27 @@ export function flightDuration(from: PerchPoint, to: PerchPoint): number {
     Math.min(MIN_FLIGHT_MS + distance(from, to) * FLIGHT_MS_PER_PX, MAX_FLIGHT_MS),
   );
 }
+
+/** One frame of a flight: where the window goes, and whether it has landed. */
+export interface FlightFrame {
+  position: PerchPoint;
+  landed: boolean;
+}
+
+/**
+ * The frame `elapsedMs` after take-off: a point on the flight path, rounded to
+ * whole pixels (a window cannot sit between pixels) and clamped to `area`, so
+ * even the top of the arc never carries the window off the screen.
+ */
+export function flightFrame(
+  from: PerchPoint,
+  to: PerchPoint,
+  elapsedMs: number,
+  area: PerchArea,
+  size: number,
+): FlightFrame {
+  const duration = flightDuration(from, to);
+  const point = flightPath(from, to, elapsedMs / duration);
+  const position = clampToArea({ x: Math.round(point.x), y: Math.round(point.y) }, size, area);
+  return { position, landed: elapsedMs >= duration };
+}

@@ -13,6 +13,7 @@ import type { BrowserView } from './browser.ts';
 import type { ChatReply, ChatView, InsightReply, InsightView, MemoryView } from './chat.ts';
 import type { CommentShow } from './comment.ts';
 import type { LoginItem } from './login-item.ts';
+import type { FlightPhase } from './overlay.ts';
 import type { Preferences } from './preferences.ts';
 import type { ReminderChoice, ReminderShow } from './reminder.ts';
 import type { RitualShow } from './ritual.ts';
@@ -40,6 +41,8 @@ export const IpcChannel = {
   OverlaySpaceChanged: 'overlay:space-changed',
   /** Main → overlay: a break started (true) or ended (false); Mocha naps through it. */
   OverlayResting: 'overlay:resting',
+  /** Main → overlay: a stage of a flight to a new perch (take-off, fly, land, end). */
+  OverlayFlight: 'overlay:flight',
   /** Overlay → main (send): the page listens now; send it the current state. */
   OverlayReady: 'overlay:ready',
   /** Overlay → main (send): Mocha was double-clicked; open its Tower. */
@@ -160,6 +163,8 @@ export interface MochaBridge {
   onSpaceChanged(callback: () => void): () => void;
   /** Overlay only: a break started or ended. Returns an unsubscribe function. */
   onRestingChange(callback: (resting: boolean) => void): () => void;
+  /** Overlay only: Mocha takes off, flies, lands or is done flying. Returns an unsubscribe function. */
+  onFlightChange(callback: (phase: FlightPhase) => void): () => void;
   /** Overlay only: the page listens now and wants the current state. */
   ready(): void;
   /** Overlay only: a ritual started (its pose) or ended (null). Returns an unsubscribe function. */

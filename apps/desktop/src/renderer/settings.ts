@@ -148,6 +148,15 @@ window.settings.sounds().then((enabled) => {
   sounds.checked = enabled;
 });
 
+// Perch flights apply at once: turning them off lands Mocha where it is.
+const perch = element('perch', HTMLInputElement);
+perch.addEventListener('change', async () => {
+  perch.checked = await window.settings.setPerch(perch.checked);
+});
+window.settings.perch().then((enabled) => {
+  perch.checked = enabled;
+});
+
 // The browser companion. Everything applies at once and main answers with
 // the new state, which is what the page shows, never what was clicked.
 const browserAllowed = element('browser-allowed', HTMLInputElement);

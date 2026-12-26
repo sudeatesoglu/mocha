@@ -1,6 +1,7 @@
 import { MAX_FLIGHT_MS, MIN_FLIGHT_DELAY_MS } from '@mocha/core';
 import { describe, expect, it } from 'vitest';
 import {
+  applyPerchChoice,
   createPerchController,
   dragWhenGrounded,
   FLIGHT_FRAME_MS,
@@ -263,6 +264,55 @@ describe('createPerchController', () => {
     t.state.quiet = false;
     t.advance(5_000);
     expect(t.sent).toEqual(['mouse-ignored', 'takeoff']);
+  });
+});
+
+describe('applyPerchChoice', () => {
+  it('starts the wait when turned on, with no restart', () => {
+    const t = setup();
+    t.state.enabled = false;
+    const perch = createPerchController(t.deps);
+    perch.refresh();
+    t.advance(FIRST_DELAY * 2);
+    expect(t.sent).toEqual([]);
+
+    t.state.enabled = true;
+    applyPerchChoice(perch, true);
+    t.advance(FIRST_DELAY);
+
+    expect(t.sent[0]).toBe('mouse-ignored');
+  });
+
+  it('stops the waiting when turned off', () => {
+    const t = setup();
+    const perch = createPerchController(t.deps);
+    perch.refresh();
+    t.advance(FIRST_DELAY - 1);
+
+    t.state.enabled = false;
+    applyPerchChoice(perch, false);
+    t.advance(FIRST_DELAY * 3);
+
+    expect(t.sent).toEqual([]);
+    expect(t.timers.size).toBe(0);
+  });
+
+  it('lands a flight in the air where it is and plans no more when turned off', () => {
+    const t = setup();
+    const perch = createPerchController(t.deps);
+    perch.refresh();
+    t.advance(FIRST_DELAY + TAKEOFF_MS + 100);
+    expect(perch.flying).toBe(true);
+
+    t.state.enabled = false;
+    applyPerchChoice(perch, false);
+
+    expect(perch.flying).toBe(false);
+    expect(t.sent.at(-1)).toBe('end');
+    expect(t.settled).toHaveLength(1);
+    t.advance(FIRST_DELAY * 3);
+    expect(t.timers.size).toBe(0);
+    expect(t.sent.filter((phase) => phase === 'takeoff')).toHaveLength(1);
   });
 });
 

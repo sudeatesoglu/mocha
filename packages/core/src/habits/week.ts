@@ -6,6 +6,12 @@ export const WEEK_DAYS = 7;
 
 const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const;
 
+/** The name of the day after the one called `name`, or undefined when `name` is no day name. */
+export function nextDayName(name: string): string | undefined {
+  const index = (DAY_NAMES as readonly string[]).indexOf(name);
+  return index < 0 ? undefined : DAY_NAMES[(index + 1) % DAY_NAMES.length];
+}
+
 /** A local calendar day, [start, end) in ms, with its short English name. */
 export interface WeekDay {
   readonly start: number;

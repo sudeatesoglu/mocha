@@ -1,6 +1,7 @@
 import type { BrowsingContext } from '../browsing/context.ts';
 import { LATE_NIGHT_END_MINUTE } from '../browsing/talk.ts';
 import type { DailyStats } from '../habits/daily-stats.ts';
+import { nextDayName } from '../habits/week.ts';
 import { MOCHA_PERSONA } from './persona.ts';
 
 /** One turn of a conversation, as a model takes it. */
@@ -95,8 +96,6 @@ export function dataBlock(data: Record<string, unknown>): string {
 
 const chars = (text: string) => text.length;
 
-const WEEK_DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-
 /** Whether any day of the week had work: an all-zero week is not worth sending. */
 const workedInWeek = (week: readonly DayNumbers[]) =>
   week.some(({ minutesWorked }) => minutesWorked > 0);
@@ -106,8 +105,7 @@ const workedInWeek = (week: readonly DayNumbers[]) =>
  * today is (worked out from the last day's name when it is a weekday name).
  */
 function weekNote(lastDay: string): string {
-  const last = WEEK_DAY_NAMES.indexOf(lastDay);
-  const today = last < 0 ? undefined : WEEK_DAY_NAMES[(last + 1) % 7];
+  const today = nextDayName(lastDay);
   return `The days of "week" are oldest first; the last is yesterday.${today ? ` Today is ${today}.` : ''}`;
 }
 

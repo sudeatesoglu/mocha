@@ -95,11 +95,28 @@ export function dataBlock(data: Record<string, unknown>): string {
 
 const chars = (text: string) => text.length;
 
+const WEEK_DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+/** Whether any day of the week had work: an all-zero week is not worth sending. */
+const workedInWeek = (week: readonly DayNumbers[]) =>
+  week.some(({ minutesWorked }) => minutesWorked > 0);
+
+/**
+ * What a model needs to read the week: the order, that it ends yesterday, and which day
+ * today is (worked out from the last day's name when it is a weekday name).
+ */
+function weekNote(lastDay: string): string {
+  const last = WEEK_DAY_NAMES.indexOf(lastDay);
+  const today = last < 0 ? undefined : WEEK_DAY_NAMES[(last + 1) % 7];
+  return `The days of "week" are oldest first; the last is yesterday.${today ? ` Today is ${today}.` : ''}`;
+}
+
 /**
  * The chat prompt, within `budgetTokens`. The newest message always goes
- * in; then, while there is room and in this order: the numbers, the
- * memories (most relevant first), the summaries (newest first) and the
- * conversation so far (newest first).
+ * in; then, while there is room and in this order: the numbers, Mocha's
+ * feelings, the memories (most relevant first), the summaries (newest
+ * first), the recent pages, last week's numbers and the conversation so
+ * far (newest first).
  */
 export function chatPrompt(input: {
   message: string;
@@ -127,7 +144,6 @@ export function chatPrompt(input: {
     return true;
   };
   if (input.today) take('today', input.today);
-  if (input.week?.length) take('week', input.week);
   if (input.feelings) take('mochaFeels', input.feelings);
   const fitting = (key: string, items: readonly string[] | undefined, max: number) => {
     const kept: string[] = [];
@@ -157,6 +173,24 @@ export function chatPrompt(input: {
     room -= cost;
   }
   if (pages.length > 0) data['pagesLately'] = pages;
+  // The week is admitted last of the data, so it never pushes out memories, summaries or
+  // pages; it goes before the talk so far, which then gives way to it. A week without
+  // work says nothing, so it is not sent.
+  const lastDay = input.week?.at(-1);
+  if (input.week && lastDay && workedInWeek(input.week)) {
+    const note = weekNote(lastDay.day);
+    const cost =
+      chars(JSON.stringify(input.week)) +
+      chars(JSON.stringify(note)) +
+      'week'.length +
+      'weekNote'.length +
+      8;
+    if (cost <= room) {
+      data['week'] = input.week;
+      data['weekNote'] = note;
+      room -= cost;
+    }
+  }
 
   const history: ChatTurn[] = [];
   for (const turn of [...input.history].reverse()) {

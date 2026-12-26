@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { SessionRecord } from './daily-stats.ts';
-import { pastWeek, pastWeekSpan, WEEK_DAYS, weekStart, weekStats } from './week.ts';
+import { nextDayName, pastWeek, pastWeekSpan, WEEK_DAYS, weekStart, weekStats } from './week.ts';
 
 const MINUTE = 60_000;
 // Saturday 28 November 2026, mid-afternoon.
@@ -25,6 +25,17 @@ describe('pastWeek', () => {
       expect(new Date(start).getHours()).toBe(0);
       expect(end).toBe(week[index + 1]?.start ?? new Date(2026, 2, 31).getTime());
     }
+  });
+});
+
+describe('nextDayName', () => {
+  it('names the day after, wrapping from Saturday to Sunday', () => {
+    expect(nextDayName('Tue')).toBe('Wed');
+    expect(nextDayName('Sat')).toBe('Sun');
+  });
+
+  it('knows nothing of a label that is no day name', () => {
+    expect(nextDayName('today')).toBeUndefined();
   });
 });
 

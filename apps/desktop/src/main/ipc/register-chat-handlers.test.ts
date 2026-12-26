@@ -26,6 +26,7 @@ describe('registerChatHandlers', () => {
       return { ok: true as const, text: 'Caw!' };
     }),
     stop: vi.fn(() => true),
+    newChat: vi.fn(() => ({ available: true, entries: [], learned: [] })),
     memories: vi.fn(() => MEMORIES),
     edit: vi.fn(() => true),
     pin: vi.fn(() => MEMORIES),
@@ -59,6 +60,49 @@ describe('registerChatHandlers', () => {
     const next = invoke(IpcChannel.TowerChatSend, 'third') as Promise<unknown>;
     release();
     expect(await next).toEqual({ ok: true, text: 'Caw!' });
+  });
+
+  it('starts a new chat and gives the fresh view', async () => {
+    expect(await invoke(IpcChannel.TowerChatNew)).toEqual({
+      available: true,
+      entries: [],
+      learned: [],
+    });
+    expect(chat.newChat).toHaveBeenCalledTimes(1);
+  });
+
+  it('makes a new chat wait for the answer it stops, so the next message is not busy', async () => {
+    const first = invoke(IpcChannel.TowerChatSend, 'hi') as Promise<unknown>;
+    let settled = false;
+    const fresh = (invoke(IpcChannel.TowerChatNew) as Promise<unknown>).then(() => {
+      settled = true;
+    });
+    await Promise.resolve();
+    expect(chat.newChat).toHaveBeenCalledTimes(1);
+    expect(settled).toBe(false);
+
+    release();
+    await first;
+    await fresh;
+    expect(settled).toBe(true);
+    const next = invoke(IpcChannel.TowerChatSend, 'again') as Promise<unknown>;
+    release();
+    expect(await next).toEqual({ ok: true, text: 'Caw!' });
+  });
+
+  it('survives an answer that failed while a new chat waited', async () => {
+    chat.send.mockImplementationOnce(async () => {
+      await new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      throw new Error('boom');
+    });
+    const first = invoke(IpcChannel.TowerChatSend, 'hi') as Promise<unknown>;
+    const fresh = invoke(IpcChannel.TowerChatNew) as Promise<unknown>;
+    release();
+
+    await expect(first).rejects.toThrow('boom');
+    expect(await fresh).toEqual({ available: true, entries: [], learned: [] });
   });
 
   it('stops the answer on request, even while one is being written', async () => {
@@ -107,11 +151,13 @@ describe('registerChatHandlers', () => {
     [IpcChannel.TowerForgetMemory, '1', undefined],
     [IpcChannel.TowerForgetEverything, 'now', undefined],
     [IpcChannel.TowerChatStop, { id: 1 }, false],
+    [IpcChannel.TowerChatNew, { id: 1 }, undefined],
   ])('refuses a wrong payload on %s', async (channel, payload, answer) => {
     expect(await invoke(channel, payload)).toEqual(answer);
     for (const action of [
       chat.send,
       chat.stop,
+      chat.newChat,
       chat.edit,
       chat.pin,
       chat.forget,
@@ -127,6 +173,7 @@ describe('registerChatHandlers', () => {
     [IpcChannel.TowerChat, undefined],
     [IpcChannel.TowerChatSend, 'hi'],
     [IpcChannel.TowerChatStop, undefined],
+    [IpcChannel.TowerChatNew, undefined],
     [IpcChannel.TowerMemories, undefined],
     [IpcChannel.TowerEditMemory, { id: 1, text: 'x' }],
     [IpcChannel.TowerPinMemory, { id: 1, pinned: true }],
@@ -142,6 +189,7 @@ describe('registerChatHandlers', () => {
       chat.view,
       chat.send,
       chat.stop,
+      chat.newChat,
       chat.memories,
       chat.edit,
       chat.pin,

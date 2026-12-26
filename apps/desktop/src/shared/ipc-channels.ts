@@ -129,6 +129,8 @@ export const IpcChannel = {
   TowerChatSend: 'tower:chat-send',
   /** Tower → main (invoke): stop the answer being written; true if one was. */
   TowerChatStop: 'tower:chat-stop',
+  /** Tower → main (invoke, no data): ends the chat going on and gives the fresh view. */
+  TowerChatNew: 'tower:chat-new',
   /** Main → Tower: a piece of Mocha's answer as it arrives. */
   TowerChatText: 'tower:chat-text',
   TowerMemories: 'tower:memories',
@@ -255,6 +257,8 @@ export interface TowerBridge {
   sendChat(message: string, onText: (piece: string) => void): Promise<ChatReply>;
   /** Stops the answer being written; nothing of it is kept. True if one was coming. */
   stopChat(): Promise<boolean>;
+  /** Ends the chat going on (it is kept, and summed up later) and gives the fresh, empty chat. */
+  newChat(): Promise<ChatView>;
   memories(): Promise<MemoryView[]>;
   /** False when the new text may not be kept; the list is unchanged then. */
   editMemory(id: number, text: string): Promise<boolean>;

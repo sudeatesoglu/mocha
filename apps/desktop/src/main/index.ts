@@ -953,6 +953,10 @@ if (!app.requestSingleInstanceLock()) {
           ? chatService.send(message, onText)
           : Promise.resolve({ ok: false, problem: 'off' }),
       stop: () => chatService?.stop() ?? false,
+      newChat() {
+        chatService?.newChat();
+        return chatAccess.view();
+      },
       memories: memoryViews,
       edit(id, text) {
         const clean = cleanMemory(text);

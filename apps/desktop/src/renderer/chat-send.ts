@@ -1,4 +1,4 @@
-import { CHAT_PROBLEM_TEXTS, type ChatProblem } from '../shared/chat.ts';
+import { CHAT_PROBLEM_TEXTS, type ChatProblem, type ChatView } from '../shared/chat.ts';
 
 /**
  * Where one chat message is on its way (ADR-0013). A small state machine
@@ -25,7 +25,9 @@ export type ChatSendEvent =
   | { type: 'piece'; token: number; piece: string }
   | { type: 'answered'; token: number; text: string }
   | { type: 'failed'; token: number; problem: ChatProblem }
-  | { type: 'stop'; token: number };
+  | { type: 'stop'; token: number }
+  /** The user started a new chat: whatever was on its way no longer counts. */
+  | { type: 'reset' };
 
 export const CHAT_IDLE: ChatSendState = { phase: 'idle', token: 0 };
 
@@ -80,6 +82,9 @@ export function nextChatState(state: ChatSendState, event: ChatSendEvent): ChatS
       return event.problem === 'stopped'
         ? stoppedFrom(state)
         : { phase: 'failed', token: state.token, message: state.message, problem: event.problem };
+    case 'reset':
+      // A new token, so every late event of the chat that is over is ignored.
+      return { phase: 'idle', token: state.token + 1 };
     case 'stop':
       return waiting(state) && event.token === state.token ? stoppedFrom(state) : state;
   }
@@ -248,4 +253,15 @@ export function rememberedAfter(shown: readonly string[], fresh: readonly string
 /** The note's text, or undefined when nothing was remembered. */
 export function rememberedNote(remembered: readonly string[]): string | undefined {
   return remembered.length === 0 ? undefined : `Mocha remembered: ${remembered.join('; ')}`;
+}
+
+/** What the status line says when a new chat could not be started. */
+export const NEW_CHAT_FAILED_TEXT = "Couldn't start a new chat.";
+
+/**
+ * What a new chat gives back: main's fresh view, or nothing usable (the call
+ * failed, or main refused the sender and answered nothing).
+ */
+export function freshChat(view: ChatView | undefined): ChatView | undefined {
+  return view && Array.isArray(view.entries) && Array.isArray(view.learned) ? view : undefined;
 }

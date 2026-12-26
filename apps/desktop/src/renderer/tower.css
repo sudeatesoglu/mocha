@@ -265,6 +265,15 @@ button.finds {
   font-size: 11px;
 }
 
+/* "New chat" takes the free space; the memories button sits next to it. */
+#chat .collection-head {
+  flex-wrap: wrap;
+}
+
+#chat-memories {
+  margin-left: 0;
+}
+
 .learned {
   margin: 0 0 6px;
   padding: 4px 8px;

@@ -18,6 +18,8 @@ export interface ChatAccess {
   send(message: string, onText: (piece: string) => void): Promise<ChatReply>;
   /** Stops the answer being written; true if there was one. */
   stop(): boolean;
+  /** Ends the chat going on, stopping an answer on its way; the fresh view. */
+  newChat(): ChatView;
   memories(): MemoryView[];
   /** False when the text may not be kept as a memory. */
   edit(id: number, text: string): boolean;
@@ -68,6 +70,8 @@ export function registerChatHandlers(
   };
 
   let answering = false;
+  // The answer being written, so a new chat can wait for it to settle.
+  let answer: Promise<ChatReply> | undefined;
   handle(IpcChannel.TowerChat, z.undefined(), () => chat.view(), undefined);
   handle(
     IpcChannel.TowerChatSend,
@@ -76,16 +80,29 @@ export function registerChatHandlers(
       if (answering) return { ok: false, problem: 'busy' };
       answering = true;
       try {
-        return await chat.send(message, (piece) => {
+        answer = chat.send(message, (piece) => {
           if (!event.sender.isDestroyed()) event.sender.send(IpcChannel.TowerChatText, piece);
         });
+        return await answer;
       } finally {
         answering = false;
+        answer = undefined;
       }
     },
     Promise.resolve<ChatReply>({ ok: false, problem: 'unavailable' }),
   );
   handle(IpcChannel.TowerChatStop, z.undefined(), () => chat.stop(), false);
+  handle(
+    IpcChannel.TowerChatNew,
+    z.undefined(),
+    async () => {
+      const view = chat.newChat();
+      // An aborted answer settles at once; waiting keeps the next send from meeting "busy".
+      await answer?.catch(() => undefined);
+      return view;
+    },
+    undefined,
+  );
   handle(IpcChannel.TowerMemories, z.undefined(), () => chat.memories(), undefined);
   handle(
     IpcChannel.TowerEditMemory,

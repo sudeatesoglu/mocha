@@ -219,3 +219,33 @@ export function inputAfterFailure(state: ChatSendState, typed: string): string {
 export function inputAfterRetry(message: string, typed: string): string {
   return typed.trim() === message ? '' : typed;
 }
+
+/** The parts of a key press that decide between sending and a new line. */
+export interface ChatKey {
+  key: string;
+  shiftKey: boolean;
+  /** True while an input method (IME) is composing text: Enter then confirms the text. */
+  isComposing: boolean;
+}
+
+/**
+ * Whether this key press sends the message. Enter sends; Shift+Enter is a new line; Enter while
+ * an input method is composing only confirms the composition. Some browsers report the
+ * confirming Enter with keyCode 229 and `isComposing` already false, so that counts too.
+ */
+export function sendsOnKey(press: ChatKey & { keyCode?: number }): boolean {
+  return press.key === 'Enter' && !press.shiftKey && !press.isComposing && press.keyCode !== 229;
+}
+
+/**
+ * The "Mocha remembered" note keeps what it showed: memories seen on a later open of the chat are
+ * added, never swapped in, because main only reports a memory the first time.
+ */
+export function rememberedAfter(shown: readonly string[], fresh: readonly string[]): string[] {
+  return [...shown, ...fresh.filter((text) => !shown.includes(text))];
+}
+
+/** The note's text, or undefined when nothing was remembered. */
+export function rememberedNote(remembered: readonly string[]): string | undefined {
+  return remembered.length === 0 ? undefined : `Mocha remembered: ${remembered.join('; ')}`;
+}

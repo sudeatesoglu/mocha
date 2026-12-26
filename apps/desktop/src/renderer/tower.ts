@@ -29,8 +29,10 @@ import {
   type ChatSendState,
   chatView,
   dropsBubbles,
+  freshChat,
   inputAfterFailure,
   inputAfterRetry,
+  NEW_CHAT_FAILED_TEXT,
   nextChatState,
   pendingBubbles,
   rememberedAfter,
@@ -298,7 +300,11 @@ function bubble(from: ChatEntry['from'], text: string): HTMLLIElement {
   return item;
 }
 
+// Whether the chat could be used when last asked, to go back to if a new chat fails.
+let chatAvailable = false;
+
 function setChatAvailable(available: boolean): void {
+  chatAvailable = available;
   chatInput.disabled = !available;
   chatSend.disabled = !available;
   chatNew.disabled = !available;
@@ -426,7 +432,14 @@ async function startNewChat(): Promise<void> {
   // Locked until main has ended the old chat, so a message cannot reach it.
   chatInput.disabled = true;
   chatNew.disabled = true;
-  const view = await window.tower.newChat();
+  const view = freshChat(await window.tower.newChat().catch(() => undefined));
+  if (!view) {
+    // Nothing is known about the old chat: leave the log empty, unlock the page as it was,
+    // and say so.
+    setChatAvailable(chatAvailable);
+    chatStatus.textContent = NEW_CHAT_FAILED_TEXT;
+    return;
+  }
   drawRemembered(view.learned);
   for (const { from, text } of view.entries) bubble(from, text);
   setChatAvailable(view.available);

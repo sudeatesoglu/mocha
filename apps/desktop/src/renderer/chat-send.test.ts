@@ -7,8 +7,10 @@ import {
   type ChatSendState,
   chatView,
   dropsBubbles,
+  freshChat,
   inputAfterFailure,
   inputAfterRetry,
+  NEW_CHAT_FAILED_TEXT,
   nextChatState,
   pendingBubbles,
   rememberedAfter,
@@ -560,5 +562,23 @@ describe('a new chat (reset)', () => {
     expect(startedSend(streaming, idle)).toBe(false);
     expect(chatView(idle).stoppable).toBe(false);
     expect(chatView(idle).answer).toBeUndefined();
+  });
+});
+
+describe('freshChat', () => {
+  it('passes a usable view on', () => {
+    const view = { available: true, entries: [], learned: ['likes tea'] };
+    expect(freshChat(view)).toBe(view);
+  });
+
+  it.each([
+    ['nothing (the sender was refused)', undefined],
+    ['a view without its lists', { available: true }],
+  ])('treats %s as a failed new chat', (_name, reply) => {
+    expect(freshChat(reply as never)).toBeUndefined();
+  });
+
+  it('says what went wrong in a short line', () => {
+    expect(NEW_CHAT_FAILED_TEXT).toBe("Couldn't start a new chat.");
   });
 });

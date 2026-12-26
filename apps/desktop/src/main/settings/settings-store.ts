@@ -84,6 +84,10 @@ const settingsSchema = z.object({
   ai: aiSchema.optional().catch(undefined),
   /** Whether Mocha makes sounds; off unless the user turned them on. */
   sounds: z.boolean().optional().catch(undefined),
+  /** Whether Mocha now and then flies to a new perch; off when the file does not say. */
+  perch: z.boolean().optional().catch(undefined),
+  /** Where the user last dragged Mocha (or Reset Position put it): the perch it flies "home" to. */
+  perchHome: pointSchema.optional().catch(undefined),
   /** Until when Mocha keeps its comments and nudges to itself, from Hush. */
   hushedUntil: z.int().nonnegative().optional().catch(undefined),
   /** When the chat was last opened, so Mocha says what it remembered since. */

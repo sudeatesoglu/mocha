@@ -101,6 +101,12 @@ import { registerSettingsHandlers } from './ipc/register-settings-handlers.ts';
 import { registerTowerHandlers } from './ipc/register-tower-handlers.ts';
 import { createFindsKeeper } from './pet/finds-keeper.ts';
 import { createNeedsKeeper } from './pet/needs-keeper.ts';
+import {
+  createPerchController,
+  dragWhenGrounded,
+  type PerchController,
+  userAway,
+} from './pet/perch-controller.ts';
 import { towerView } from './pet/tower-view.ts';
 import { type DueState, reminderInfo } from './reminder/reminder-info.ts';
 import { reminderPosition } from './reminder/reminder-placement.ts';
@@ -218,23 +224,39 @@ if (!app.requestSingleInstanceLock()) {
       const placed = placeOnDisplays(position, OVERLAY_SIZE, workAreas());
       window.setPosition(placed.x, placed.y);
       // Display events can fire often; write only when the position changed.
-      if (remembered?.x === placed.x && remembered.y === placed.y) return;
+      if (remembered?.x === placed.x && remembered.y === placed.y) return placed;
       remembered = placed;
       void settings.update({ overlayPosition: placed });
+      return placed;
     };
+    // "Home" is where the user last put Mocha: a drag drop or Reset Position,
+    // never a spot Mocha flew to on its own.
+    let perchHome = saved.perchHome;
+    const setPerchHome = (position: { x: number; y: number }) => {
+      perchHome = position;
+      void settings.update({ perchHome: position });
+    };
+    // The flight controller is built further down, once what it asks about exists.
+    let perch: PerchController | undefined;
 
     const dragger = createWindowDragger({
       getCursor: () => screen.getCursorScreenPoint(),
       getPosition: windowPosition,
       setPosition: ({ x, y }) => window.setPosition(x, y),
       every,
-      onDrop: settle,
+      onDrop: (position) => setPerchHome(settle(position)),
     });
     // The Tower and the needs are set up further down; the overlay's page
     // loads after all of this, so its requests can only arrive later.
     registerOverlayHandlers(
-      window,
-      dragger,
+      {
+        webContents: window.webContents,
+        // During a flight the window ignores the mouse, so nothing can grab Mocha mid-air.
+        setIgnoreMouseEvents: (ignore, options) => {
+          if (!perch?.flying) window.setIgnoreMouseEvents(ignore, options);
+        },
+      },
+      dragWhenGrounded(dragger, () => perch?.flying === true),
       {
         ready: () => syncOverlay(),
         openTower: () => openTower(),
@@ -247,7 +269,11 @@ if (!app.requestSingleInstanceLock()) {
     window.webContents.on('render-process-gone', () => dragger.end());
 
     // A monitor was unplugged or rearranged: bring Mocha back on screen.
-    const onDisplaysChanged = () => settle(windowPosition());
+    const onDisplaysChanged = () => {
+      // A flight in the air lands where it is (and settles) before anything else.
+      if (perch?.flying) perch.interrupt();
+      else settle(windowPosition());
+    };
     screen.on('display-removed', onDisplaysChanged);
     screen.on('display-metrics-changed', onDisplaysChanged);
 
@@ -386,6 +412,8 @@ if (!app.requestSingleInstanceLock()) {
       sendSounds();
       window.webContents.send(IpcChannel.OverlayPaused, pause.paused);
     }
+    // How long the user has not touched the computer, as of the last sample.
+    let lastIdleMs = 0;
     const activity = createActivityTracker(
       {
         now: () => Date.now(),
@@ -393,6 +421,7 @@ if (!app.requestSingleInstanceLock()) {
         every,
       },
       (sample) => {
+        lastIdleMs = sample.idleMs;
         breaks.dispatch({
           type: 'tick',
           now: sample.now,
@@ -957,6 +986,7 @@ if (!app.requestSingleInstanceLock()) {
     );
 
     const markAway = () => {
+      lastIdleMs = Number.POSITIVE_INFINITY; // away until the next sample says otherwise
       activity.markAway();
       forgetBrowsing();
     };
@@ -1000,6 +1030,7 @@ if (!app.requestSingleInstanceLock()) {
       comment = undefined;
     }
     const openComment = (saying: Saying) => {
+      perch?.interrupt(); // land first, so the bubble opens beside where Mocha stays
       const placed = placeComment();
       commentShow = { text: saying.text, side: placed.side };
       const opened = createBubbleWindow(
@@ -1109,6 +1140,57 @@ if (!app.requestSingleInstanceLock()) {
       }
     });
 
+    // Now and then Mocha flies to a new perch (off unless the settings say so).
+    // In development, MOCHA_PERCH_DELAY_MS sets the wait between flights;
+    // packaged builds ignore it.
+    const devPerchMs = app.isPackaged ? Number.NaN : Number(process.env['MOCHA_PERCH_DELAY_MS']);
+    const perchOn = saved.perch ?? false;
+    const perchQuiet = () => {
+      const now = Date.now();
+      return (
+        keepQuiet({
+          now,
+          paused: pause.paused,
+          phase: breaks.state.phase,
+          ritual: ritual !== undefined,
+          bubble: comment !== undefined || reminder !== undefined,
+          quietHours: isQuietTime(preferences.quietHours, minuteOfDay(now)),
+          hushedUntil,
+        }) ||
+        dragger.dragging ||
+        userAway(lastIdleMs) ||
+        systemPreferences.getAnimationSettings().prefersReducedMotion
+      );
+    };
+    perch = createPerchController({
+      enabled: () => perchOn,
+      quiet: perchQuiet,
+      now: Date.now,
+      random: Math.random,
+      after,
+      every,
+      size: OVERLAY_SIZE,
+      workArea: () => screen.getDisplayMatching(window.getBounds()).workArea,
+      getPosition: windowPosition,
+      setPosition: ({ x, y }) => window.setPosition(x, y),
+      cursor: () => screen.getCursorScreenPoint(),
+      home: () => perchHome,
+      ignoreMouse: () => window.setIgnoreMouseEvents(true, { forward: true }),
+      send: (phase) => {
+        if (!window.isDestroyed()) window.webContents.send(IpcChannel.OverlayFlight, phase);
+      },
+      settle,
+      ...(devPerchMs > 0 && Number.isFinite(devPerchMs) ? { delayMs: devPerchMs } : {}),
+    });
+    // Pausing or a break lands a flight at once, wherever it is.
+    pause.onChange((paused) => {
+      if (paused) perch?.interrupt();
+    });
+    breaks.onChange((next) => {
+      if (next.phase !== 'working') perch?.interrupt();
+    });
+    perch.refresh();
+
     // Once a week Mocha writes its insight and says so in a bubble, when it
     // would not interrupt: the same quiet rules as its comments.
     const tellInsightNews = () => {
@@ -1194,7 +1276,11 @@ if (!app.requestSingleInstanceLock()) {
               endFocus,
               endBreak,
               resetPosition: () =>
-                settle(initialOverlayPosition(undefined, screen.getPrimaryDisplay().workArea, [])),
+                setPerchHome(
+                  settle(
+                    initialOverlayPosition(undefined, screen.getPrimaryDisplay().workArea, []),
+                  ),
+                ),
               quit: () => app.quit(),
             },
           ),
@@ -1214,6 +1300,7 @@ if (!app.requestSingleInstanceLock()) {
       closeComment();
       settingsWindow.close();
       towerWindow.close();
+      perch?.stop();
       activity.stop();
       powerMonitor.off('suspend', markAway);
       powerMonitor.off('lock-screen', markAway);

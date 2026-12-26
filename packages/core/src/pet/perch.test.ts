@@ -3,6 +3,7 @@ import {
   ARC_LIFT_RATIO,
   choosePerch,
   flightDuration,
+  flightFrame,
   flightPath,
   HOME_CHANCE,
   MAX_ARC_LIFT_PX,
@@ -206,5 +207,44 @@ describe('flightDuration', () => {
       previous = ms;
     }
     expect(flightDuration(from, { x: 500, y: 0 })).toBeGreaterThan(MIN_FLIGHT_MS);
+  });
+});
+
+describe('flightFrame', () => {
+  const from = { x: 100, y: 600 };
+  const to = { x: 800, y: 600 };
+
+  it('starts at the origin, not landed', () => {
+    expect(flightFrame(from, to, 0, area, SIZE)).toEqual({ position: from, landed: false });
+  });
+
+  it('lands on the target once the flight time has passed, also long after', () => {
+    const duration = flightDuration(from, to);
+    expect(flightFrame(from, to, duration, area, SIZE)).toEqual({ position: to, landed: true });
+    expect(flightFrame(from, to, duration * 5, area, SIZE)).toEqual({ position: to, landed: true });
+  });
+
+  it('gives whole pixels', () => {
+    const { position } = flightFrame({ x: 10.4, y: 20.6 }, { x: 333.3, y: 77.7 }, 700, area, SIZE);
+    expect(Number.isInteger(position.x)).toBe(true);
+    expect(Number.isInteger(position.y)).toBe(true);
+  });
+
+  it('keeps the top of the arc inside the area', () => {
+    const top = { x: 100, y: 0 };
+    const frame = flightFrame(
+      top,
+      { x: 800, y: 0 },
+      flightDuration(top, { x: 800, y: 0 }) / 2,
+      area,
+      SIZE,
+    );
+    expect(frame.position.y).toBe(0);
+    expect(inside(frame.position)).toBe(true);
+  });
+
+  it('is not landed halfway', () => {
+    const half = flightDuration(from, to) / 2;
+    expect(flightFrame(from, to, half, area, SIZE).landed).toBe(false);
   });
 });

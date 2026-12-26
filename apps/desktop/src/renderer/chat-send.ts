@@ -25,7 +25,9 @@ export type ChatSendEvent =
   | { type: 'piece'; token: number; piece: string }
   | { type: 'answered'; token: number; text: string }
   | { type: 'failed'; token: number; problem: ChatProblem }
-  | { type: 'stop'; token: number };
+  | { type: 'stop'; token: number }
+  /** The user started a new chat: whatever was on its way no longer counts. */
+  | { type: 'reset' };
 
 export const CHAT_IDLE: ChatSendState = { phase: 'idle', token: 0 };
 
@@ -80,6 +82,9 @@ export function nextChatState(state: ChatSendState, event: ChatSendEvent): ChatS
       return event.problem === 'stopped'
         ? stoppedFrom(state)
         : { phase: 'failed', token: state.token, message: state.message, problem: event.problem };
+    case 'reset':
+      // A new token, so every late event of the chat that is over is ignored.
+      return { phase: 'idle', token: state.token + 1 };
     case 'stop':
       return waiting(state) && event.token === state.token ? stoppedFrom(state) : state;
   }

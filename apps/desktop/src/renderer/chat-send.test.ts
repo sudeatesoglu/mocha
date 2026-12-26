@@ -502,3 +502,63 @@ describe('the remembered note', () => {
     );
   });
 });
+
+describe('a new chat (reset)', () => {
+  it.each([
+    ['idle', CHAT_IDLE],
+    ['thinking', thinking],
+    ['streaming', streaming],
+    ['done', done],
+    ['failed', failed],
+    ['stopped', stoppedPartial],
+  ])('goes idle with a new token from %s', (_name, from) => {
+    expect(nextChatState(from, { type: 'reset' })).toEqual({
+      phase: 'idle',
+      token: from.token + 1,
+    });
+  });
+
+  it('ignores the late pieces, answer and failure of the chat that is over', () => {
+    const fresh = nextChatState(streaming, { type: 'reset' });
+
+    for (const late of [
+      { type: 'piece', token: 1, piece: 'llo' },
+      { type: 'answered', token: 1, text: 'Hello' },
+      { type: 'failed', token: 1, problem: 'stopped' },
+      { type: 'failed', token: 1, problem: 'timeout' },
+      { type: 'stop', token: 1 },
+    ] as const) {
+      expect(nextChatState(fresh, late)).toBe(fresh);
+      expect(applied(fresh, nextChatState(fresh, late))).toBe(false);
+    }
+  });
+
+  it('keeps ignoring the old answer once a new message is on its way', () => {
+    const next = run([{ type: 'reset' }, { type: 'send', message: 'fresh' }], streaming);
+
+    expect(next).toEqual({ phase: 'thinking', token: 3, message: 'fresh' });
+    expect(nextChatState(next, { type: 'piece', token: 1, piece: 'old' })).toBe(next);
+    expect(nextChatState(next, { type: 'answered', token: 1, text: 'old' })).toBe(next);
+    expect(nextChatState(next, { type: 'failed', token: 1, problem: 'stopped' })).toBe(next);
+  });
+
+  it('lets the new chat answer normally', () => {
+    const next = run(
+      [
+        { type: 'reset' },
+        { type: 'send', message: 'fresh' },
+        { type: 'piece', token: 3, piece: 'Hi' },
+        { type: 'answered', token: 3, text: 'Hi!' },
+      ],
+      streaming,
+    );
+    expect(next).toEqual({ phase: 'done', token: 3, message: 'fresh', text: 'Hi!' });
+  });
+
+  it('is not a new send for startedSend, and draws nothing', () => {
+    const idle = nextChatState(streaming, { type: 'reset' });
+    expect(startedSend(streaming, idle)).toBe(false);
+    expect(chatView(idle).stoppable).toBe(false);
+    expect(chatView(idle).answer).toBeUndefined();
+  });
+});

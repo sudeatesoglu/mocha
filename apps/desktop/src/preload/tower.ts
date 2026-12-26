@@ -27,6 +27,7 @@ const bridge: TowerBridge = {
     }
   },
   stopChat: () => ipcRenderer.invoke(IpcChannel.TowerChatStop),
+  newChat: () => ipcRenderer.invoke(IpcChannel.TowerChatNew),
   memories: () => ipcRenderer.invoke(IpcChannel.TowerMemories),
   editMemory: (id, text) => ipcRenderer.invoke(IpcChannel.TowerEditMemory, { id, text }),
   pinMemory: (id, pinned) => ipcRenderer.invoke(IpcChannel.TowerPinMemory, { id, pinned }),

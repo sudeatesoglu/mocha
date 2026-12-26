@@ -41,6 +41,6 @@ If you turn on **Read what pages are about** under **Settings → Browser**, a r
 
 ## Forget everything
 
-Mocha keeps your chats for 90 days, a short summary of each conversation and what it remembers about you, on your Mac only. See, change, pin and forget each memory in the Tower's **What Mocha remembers**. **Forget everything**, in the Tower or in **Settings → AI**, leaves nothing of them behind.
+Mocha keeps your chats for 90 days, a short summary of each conversation and what it remembers about you, on your Mac only. See, change, pin and forget each memory in the Tower's **What Mocha remembers**. **New chat**, in the Tower's chat, starts a fresh conversation. The old one is kept (for the same 90 days), summed up soon after and can be listed later; an answer still being written is stopped. **Forget everything**, in the Tower or in **Settings → AI**, leaves nothing of them behind, ended chats included.
 
 See [your data](./your-data) for exactly what is kept and what each model sees.

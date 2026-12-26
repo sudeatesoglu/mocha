@@ -238,6 +238,8 @@ if (!app.requestSingleInstanceLock()) {
       void settings.update({ perchHome: position });
     };
     // The flight controller is built further down, once what it asks about exists.
+    // Off unless the user turns it on in Settings, which can happen at any time.
+    let perchOn = saved.perch ?? false;
     let perch: PerchController | undefined;
 
     const dragger = createWindowDragger({
@@ -1157,7 +1159,6 @@ if (!app.requestSingleInstanceLock()) {
     // In development, MOCHA_PERCH_DELAY_MS sets the wait between flights;
     // packaged builds ignore it.
     const devPerchMs = app.isPackaged ? Number.NaN : Number(process.env['MOCHA_PERCH_DELAY_MS']);
-    let perchOn = saved.perch ?? false;
     const perchQuiet = () => {
       const now = Date.now();
       return (

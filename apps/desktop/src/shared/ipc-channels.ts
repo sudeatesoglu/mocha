@@ -105,6 +105,10 @@ export const IpcChannel = {
   SettingsSounds: 'settings:sounds',
   /** Settings → main (invoke): turn sounds on or off; resolves to the new state. */
   SettingsSetSounds: 'settings:set-sounds',
+  /** Settings → main (invoke, no data): whether Mocha changes its perch now and then. */
+  SettingsPerch: 'settings:perch',
+  /** Settings → main (invoke): turn perch flights on or off; resolves to the new state. */
+  SettingsSetPerch: 'settings:set-perch',
   /** Settings → main (invoke, no data): the browser companion's state. */
   SettingsBrowser: 'settings:browser',
   /** Settings → main (invoke): let the extension connect or not; resolves to the new state. */
@@ -216,6 +220,10 @@ export interface SettingsBridge {
   sounds(): Promise<boolean>;
   /** Turns sounds on or off; resolves to the new state. */
   setSounds(enabled: boolean): Promise<boolean>;
+  /** Whether Mocha changes its perch now and then. */
+  perch(): Promise<boolean>;
+  /** Turns perch flights on or off; resolves to the new state. */
+  setPerch(enabled: boolean): Promise<boolean>;
   /** The browser companion: allowed, pairing code and capabilities. */
   browser(): Promise<BrowserView>;
   allowBrowser(allowed: boolean): Promise<BrowserView>;

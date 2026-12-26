@@ -102,6 +102,7 @@ import { registerTowerHandlers } from './ipc/register-tower-handlers.ts';
 import { createFindsKeeper } from './pet/finds-keeper.ts';
 import { createNeedsKeeper } from './pet/needs-keeper.ts';
 import {
+  applyPerchChoice,
   createPerchController,
   dragWhenGrounded,
   type PerchController,
@@ -718,6 +719,18 @@ if (!app.requestSingleInstanceLock()) {
           },
         },
         browser: browserAccess,
+        perch: {
+          get: () => perchOn,
+          set: (enabled) => {
+            if (enabled === perchOn) return perchOn;
+            perchOn = enabled;
+            void settings.update({ perch: enabled });
+            // Off lands a flight at once (and schedules nothing more); on
+            // starts the wait. No restart needed.
+            if (perch) applyPerchChoice(perch, enabled);
+            return perchOn;
+          },
+        },
         sounds: {
           get: () => soundsOn,
           set: (enabled) => {
@@ -1144,7 +1157,7 @@ if (!app.requestSingleInstanceLock()) {
     // In development, MOCHA_PERCH_DELAY_MS sets the wait between flights;
     // packaged builds ignore it.
     const devPerchMs = app.isPackaged ? Number.NaN : Number(process.env['MOCHA_PERCH_DELAY_MS']);
-    const perchOn = saved.perch ?? false;
+    let perchOn = saved.perch ?? false;
     const perchQuiet = () => {
       const now = Date.now();
       return (

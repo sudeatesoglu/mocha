@@ -179,12 +179,12 @@ const FLAP = {
     [40, 22, 4, 4],
     [43, 20, 3, 3],
   ],
-  // Swept down and back, at the bottom of the beat.
+  // Swept down and forward, below the body line and well away from the tail.
   down: [
-    [31, 30, 5, 5],
-    [35, 35, 5, 5],
-    [38, 40, 4, 4],
-    [40, 44, 3, 3],
+    [29, 31, 5, 5],
+    [26, 36, 5, 5],
+    [23, 41, 4, 4],
+    [21, 44, 3, 3],
   ],
 };
 
@@ -269,12 +269,14 @@ function drawRaven({
   } else {
     rect(raven, 14, 13 + hatY, 33, 14 + hatY, 'K');
   }
-  // legs and toes; in flight they are drawn up under the body
-  const legBottom = flap ? 43 : 45;
-  rect(raven, 22, 42, 22, legBottom, 'K');
-  rect(raven, 27, 42, 27, legBottom, 'K');
-  rect(raven, 21, legBottom + 1, 23, legBottom + 1, 'K');
-  rect(raven, 26, legBottom + 1, 28, legBottom + 1, 'K');
+  // legs and toes; in flight they are tucked up into the feathers, so
+  // nothing dangles below the body
+  if (!flap) {
+    rect(raven, 22, 42, 22, 45, 'K');
+    rect(raven, 27, 42, 27, 45, 'K');
+    rect(raven, 21, 46, 23, 46, 'K');
+    rect(raven, 26, 46, 28, 46, 'K');
+  }
   return raven;
 }
 

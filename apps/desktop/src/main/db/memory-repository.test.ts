@@ -138,6 +138,106 @@ describe('createMemoryRepository', () => {
       expect(db.prepare('SELECT count(*) AS n FROM conversations').get()?.['n']).toBe(2);
     });
 
+    describe('past conversations', () => {
+      it('lists the newest first, marks the open chat and only opens the unsummed ones', () => {
+        const summed = memory.addMessage('user', 'about Rust', 0);
+        memory.saveSummary(summed, 'We talked about Rust.');
+        const ended = memory.addMessage('user', 'x'.repeat(300), DAY);
+        memory.addMessage('mocha', 'caw', DAY + 1);
+        memory.endConversation(DAY + 2);
+        const open = memory.addMessage('user', 'hello now', 2 * DAY);
+
+        const list = memory.pastConversations(2 * DAY + MINUTE, 50);
+
+        expect(list.map((chat) => chat.id)).toEqual([open, ended, summed]);
+        expect(list[0]).toEqual({
+          id: open,
+          startedAt: 2 * DAY,
+          endedAt: undefined,
+          open: true,
+          summary: undefined,
+          turns: 1,
+          opening: 'hello now',
+        });
+        expect(list[1]).toMatchObject({ open: false, endedAt: DAY + 2, turns: 2 });
+        expect(list[1]?.opening).toBe('x'.repeat(120));
+        expect(list[2]).toMatchObject({ summary: 'We talked about Rust.', opening: undefined });
+      });
+
+      it('shows a pruned chat by its summary only, and drops one with nothing kept', () => {
+        const summed = memory.addMessage('user', 'secret old words', 0);
+        memory.saveSummary(summed, 'An old chat.');
+        memory.addMessage('user', 'never summed up', DAY);
+        memory.prune(95 * DAY, 90);
+
+        expect(memory.pastConversations(95 * DAY, 50)).toEqual([
+          {
+            id: summed,
+            startedAt: 0,
+            endedAt: undefined,
+            open: false,
+            summary: 'An old chat.',
+            turns: 0,
+            opening: undefined,
+          },
+        ]);
+      });
+
+      it('keeps to the limit and skips a conversation with nothing in it', () => {
+        db.prepare('INSERT INTO conversations (started_at, last_message_at) VALUES (0, 0)').run();
+        memory.addMessage('user', 'one', DAY);
+        memory.addMessage('user', 'two', 3 * DAY);
+
+        expect(memory.pastConversations(10 * DAY, 1).map((chat) => chat.opening)).toEqual(['two']);
+        expect(memory.pastConversations(10 * DAY, 50)).toHaveLength(2);
+      });
+
+      it('deletes one past chat with its turns and keeps memories and other chats', () => {
+        const old = memory.addMessage('user', 'old', 0);
+        memory.saveSummary(old, 'Old.');
+        memory.remember(['Is learning Rust'], 0);
+        const open = memory.addMessage('user', 'now', 2 * DAY);
+
+        expect(memory.deleteConversation(old, 2 * DAY)).toBe('deleted');
+
+        expect(memory.turns(old, 10)).toEqual([]);
+        expect(memory.summaries(5)).toEqual([]);
+        expect(memory.memories().map((m) => m.text)).toEqual(['Is learning Rust']);
+        expect(memory.turns(open, 10)).toHaveLength(1);
+        expect(db.prepare('SELECT count(*) AS n FROM messages').get()?.['n']).toBe(1);
+      });
+
+      it('ignores a summary saved for a chat deleted meanwhile', () => {
+        const id = memory.addMessage('user', 'old', 0);
+        expect(memory.deleteConversation(id, 2 * DAY)).toBe('deleted');
+
+        expect(() => memory.saveSummary(id, 'Too late.')).not.toThrow();
+        expect(memory.summaries(5)).toEqual([]);
+        expect(memory.pastConversations(2 * DAY, 50)).toEqual([]);
+      });
+
+      it('refuses the open chat, an unknown one and a bad id', () => {
+        const open = memory.addMessage('user', 'now', 0);
+
+        expect(memory.deleteConversation(open, MINUTE)).toBe('open');
+        expect(memory.deleteConversation(open + 99, MINUTE)).toBe('missing');
+        for (const bad of [0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY]) {
+          expect(memory.deleteConversation(bad, MINUTE)).toBe('missing');
+        }
+        expect(memory.turns(open, 10)).toHaveLength(1);
+      });
+
+      it('deletes a chat the user ended on purpose, but not one that just went quiet', () => {
+        const ended = memory.addMessage('user', 'ended', 0);
+        memory.endConversation(MINUTE);
+        expect(memory.deleteConversation(ended, 2 * MINUTE)).toBe('deleted');
+
+        const quiet = memory.addMessage('user', 'quiet', 3 * MINUTE);
+        expect(memory.deleteConversation(quiet, 4 * MINUTE)).toBe('open');
+        expect(memory.deleteConversation(quiet, 4 * MINUTE + CONVERSATION_IDLE_MS)).toBe('deleted');
+      });
+    });
+
     it('refuses what the schema does not allow', () => {
       expect(() => memory.addMessage('user', '', 0)).toThrow();
       expect(() => memory.addMessage('user', 'x'.repeat(4_001), 0)).toThrow();

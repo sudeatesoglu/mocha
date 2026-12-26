@@ -268,6 +268,23 @@ describe('createChatService', () => {
     });
   });
 
+  describe('past chats', () => {
+    it('lists them, and deletes an old one but never the open one', async () => {
+      await s.chat.send('I started learning Rust');
+      s.chat.newChat();
+      await s.chat.send('hello again');
+
+      const [open, old] = s.chat.pastChats();
+      expect(open).toMatchObject({ open: true, opening: 'hello again' });
+      expect(old).toMatchObject({ open: false, opening: 'I started learning Rust' });
+
+      expect(s.chat.deleteChat(open?.id ?? 0)).toBe('open');
+      expect(s.chat.deleteChat(old?.id ?? 0)).toBe('deleted');
+      expect(s.chat.pastChats()).toHaveLength(1);
+      expect(s.chat.history()).toHaveLength(2);
+    });
+  });
+
   describe('tidy', () => {
     it('sums up ended conversations and remembers what Mocha learned', async () => {
       await s.chat.send('I started learning Rust');

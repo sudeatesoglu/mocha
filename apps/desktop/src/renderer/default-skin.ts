@@ -1,4 +1,4 @@
-import type { SkinManifest } from '@mocha/core';
+import type { Facing, SkinManifest } from '@mocha/core';
 import { SPRITE_SIZE } from '../shared/overlay.ts';
 import { type Appearance, placeholderAppearance, skinAppearance } from './appearance.ts';
 import { PLACEHOLDER_ANIMATIONS } from './placeholder-sprite.ts';
@@ -24,6 +24,8 @@ export function loadBundledFile<I>(
 export interface MochaLook<I> {
   appearance: Appearance<I>;
   animations: SkinManifest['animations'];
+  /** The way the art faces; flights the other way show it mirrored. */
+  facing: Facing;
 }
 
 /**
@@ -40,9 +42,18 @@ export async function loadDefaultLook<I extends SkinImage>(
     height: SPRITE_SIZE,
   });
   if (skin.ok) {
-    return { appearance: skinAppearance(skin.skin), animations: skin.skin.manifest.animations };
+    return {
+      appearance: skinAppearance(skin.skin),
+      animations: skin.skin.manifest.animations,
+      facing: skin.skin.manifest.facing,
+    };
   }
   const message = `Default skin is invalid, using the placeholder: ${skin.errors.join('; ')}`;
   report(message.slice(0, 2_000));
-  return { appearance: placeholderAppearance(), animations: PLACEHOLDER_ANIMATIONS };
+  // The placeholder is drawn facing left, like the bundled art.
+  return {
+    appearance: placeholderAppearance(),
+    animations: PLACEHOLDER_ANIMATIONS,
+    facing: 'left',
+  };
 }

@@ -5,7 +5,7 @@ import {
   type PerchArea,
   type PerchPoint,
 } from '@mocha/core';
-import type { FlightPhase } from '../../shared/overlay.ts';
+import type { FlightChange } from '../../shared/overlay.ts';
 
 /** The user counts as away after this long without input (or at sleep or lock). */
 export const PERCH_AWAY_IDLE_MS = 2 * 60_000;
@@ -42,8 +42,8 @@ export interface PerchControllerDeps {
   home(): PerchPoint | undefined;
   /** Makes the window ignore the mouse, so nothing can grab Mocha in the air. */
   ignoreMouse(): void;
-  /** Tells the overlay which stage of the flight this is. */
-  send(phase: FlightPhase): void;
+  /** Tells the overlay which stage of the flight this is, and which way it goes. */
+  send(flight: FlightChange): void;
   /** Where Mocha ended up (landed or stopped): keep it on screen and remember it. */
   settle(position: PerchPoint): void;
   /** Development only: a fixed wait between flights instead of 20 to 40 minutes. */
@@ -80,6 +80,10 @@ export function createPerchController(deps: PerchControllerDeps): PerchControlle
   let cancelTimer: (() => void) | undefined;
   let cancelFrames: (() => void) | undefined;
   let flying = false;
+  /** Horizontal move of the flight under way, sent with every stage. */
+  let dx = 0;
+
+  const send = (phase: FlightChange['phase']) => deps.send({ phase, dx });
 
   const clearTimer = () => {
     cancelTimer?.();
@@ -117,14 +121,16 @@ export function createPerchController(deps: PerchControllerDeps): PerchControlle
 
   function takeOff(from: PerchPoint, to: PerchPoint): void {
     flying = true;
+    // The whole flight faces the way it goes, from the first hop to the last.
+    dx = to.x - from.x;
     deps.ignoreMouse();
-    deps.send('takeoff');
+    send('takeoff');
     cancelTimer = deps.after(TAKEOFF_MS, () => fly(from, to));
   }
 
   function fly(from: PerchPoint, to: PerchPoint): void {
     cancelTimer = undefined;
-    deps.send('fly');
+    send('fly');
     const start = deps.now();
     cancelFrames = deps.every(FLIGHT_FRAME_MS, () => {
       const frame = flightFrame(from, to, deps.now() - start, deps.workArea(), deps.size);
@@ -136,14 +142,14 @@ export function createPerchController(deps: PerchControllerDeps): PerchControlle
   function land(position: PerchPoint): void {
     cancelFrames?.();
     cancelFrames = undefined;
-    deps.send('land');
+    send('land');
     cancelTimer = deps.after(LANDING_MS, () => finish(position));
   }
 
   function finish(position: PerchPoint): void {
     cancelTimer = undefined;
     flying = false;
-    deps.send('end');
+    send('end');
     deps.settle(position);
     schedule();
   }

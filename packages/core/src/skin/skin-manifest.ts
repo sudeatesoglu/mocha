@@ -91,6 +91,9 @@ const manifestSchema = z
     // A bare file name only: no folders, no URLs. The loader resolves it
     // inside the skin's own directory, so a skin cannot point elsewhere.
     image: z.string().regex(/^[\w-]+\.png$/, 'must be a file name like "sprite.png"'),
+    // Which way the art faces. The overlay mirrors the drawing when Mocha
+    // flies the other way; a skin whose art faces right says so here.
+    facing: z.enum(['left', 'right']).default('left'),
     frameSize: z.strictObject({
       width: z.int().min(1).max(MAX_FRAME_SIDE),
       height: z.int().min(1).max(MAX_FRAME_SIDE),

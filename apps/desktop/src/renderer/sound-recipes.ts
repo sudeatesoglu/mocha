@@ -1,12 +1,12 @@
 import type { SoundKind } from '../shared/sounds.ts';
-import cawUrl from './sounds/caw.wav?url';
+import cawClip from './sounds/caw.wav?inline';
 
 /** One tone of a sound: its pitch, when it starts and how long it lasts, in seconds. */
 export interface Tone {
   frequency: number;
   at: number;
   duration: number;
-  wave: 'sine' | 'triangle' | 'square' | 'sawtooth';
+  wave: 'sine' | 'triangle' | 'square';
 }
 
 // Pitches of the notes used, in Hz.
@@ -54,8 +54,12 @@ export const SOUNDS: Readonly<Record<Exclude<SoundKind, 'caw'>, readonly Tone[]>
 
 /** A sound that is a recorded clip, not synthesized tones. */
 export interface Sample {
-  /** Where the built app serves the clip from: a file of the app, never a data: URL. */
-  url: string;
+  /**
+   * The clip itself, as a `data:audio/wav;base64,...` string that the build put
+   * inside the script. It is decoded in memory, never loaded as a URL, so it works
+   * from any page scheme (file://, app://, the dev server) and the CSP is not involved.
+   */
+  source: string;
   /**
    * How loud the clip plays, 0 to 1. The clip is normalised to -3 dBFS, so this
    * one number sets its loudness: 0.087 puts its RMS where the old synthesized
@@ -64,7 +68,7 @@ export interface Sample {
   gain: number;
 }
 
-/** The sounds played from a recording; the raven call (see docs/skins.md, Credits). */
+/** The sounds played from a recording: the raven call (credit: docs/guide/getting-started.md, "Sounds and credits"). */
 export const SAMPLES: Readonly<Partial<Record<SoundKind, Sample>>> = {
-  caw: { url: cawUrl, gain: 0.087 },
+  caw: { source: cawClip, gain: 0.087 },
 };

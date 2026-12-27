@@ -2,8 +2,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { createSoundPlayer } from './sound-player.ts';
 import { SAMPLES, SOUNDS } from './sound-recipes.ts';
 
-/** A clip fetcher for tests that play no clip. */
-const noClip = async () => new ArrayBuffer(0);
+/** A clip reader for tests that play no clip. */
+const noClip = () => new ArrayBuffer(0);
 
 /** An audio output that records what is played, at a fixed time. */
 function fakeOutput(currentTime = 10) {
@@ -122,16 +122,16 @@ describe('createSoundPlayer', () => {
     const bytes = new ArrayBuffer(8);
     const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
-    it('fetches the clip from its URL, decodes it and plays it at the clip gain, with no tones', async () => {
+    it('reads the clip from its data string, decodes it and plays it at the clip gain, with no tones', async () => {
       const { output, tones, gains, clipsStarted } = fakeOutput();
-      const fetchClip = vi.fn(async () => bytes);
-      const player = createSoundPlayer(() => output, fetchClip);
+      const readClip = vi.fn(() => bytes);
+      const player = createSoundPlayer(() => output, readClip);
       player.setEnabled(true);
 
       player.play('caw');
       await flush();
 
-      expect(fetchClip).toHaveBeenCalledWith(SAMPLES.caw?.url);
+      expect(readClip).toHaveBeenCalledWith(SAMPLES.caw?.source);
       expect(output.decodeAudioData).toHaveBeenCalledWith(bytes);
       expect(clipsStarted).toEqual([{ decoded: 8 }]);
       expect(tones).toHaveLength(0);
@@ -141,13 +141,13 @@ describe('createSoundPlayer', () => {
     it('keeps the clip gain low enough for the normalised clip to sit beside the other sounds', () => {
       expect(SAMPLES.caw?.gain).toBeGreaterThan(0);
       expect(SAMPLES.caw?.gain).toBeLessThan(0.2);
-      expect(SAMPLES.caw?.url).not.toMatch(/^data:/);
+      expect(SAMPLES.caw?.source).toMatch(/^data:audio\/wav;base64,/);
     });
 
     it('uses the cached decode on the second caw', async () => {
       const { output, clipsStarted } = fakeOutput();
-      const fetchClip = vi.fn(async () => bytes);
-      const player = createSoundPlayer(() => output, fetchClip);
+      const readClip = vi.fn(() => bytes);
+      const player = createSoundPlayer(() => output, readClip);
       player.setEnabled(true);
 
       player.play('caw');
@@ -155,18 +155,20 @@ describe('createSoundPlayer', () => {
       player.play('caw');
       await flush();
 
-      expect(fetchClip).toHaveBeenCalledOnce();
+      expect(readClip).toHaveBeenCalledOnce();
       expect(output.decodeAudioData).toHaveBeenCalledOnce();
       expect(clipsStarted).toHaveLength(2);
     });
 
-    it('stays silent, without throwing, when the clip cannot be fetched, and tries again later', async () => {
+    it('stays silent, without throwing, when the clip cannot be read, and tries again later', async () => {
       const { output, clipsStarted } = fakeOutput();
-      const fetchClip = vi
+      const readClip = vi
         .fn()
-        .mockRejectedValueOnce(new Error('missing'))
-        .mockResolvedValue(bytes);
-      const player = createSoundPlayer(() => output, fetchClip);
+        .mockImplementationOnce(() => {
+          throw new Error('bad base64');
+        })
+        .mockReturnValue(bytes);
+      const player = createSoundPlayer(() => output, readClip);
       player.setEnabled(true);
 
       expect(() => player.play('caw')).not.toThrow();
@@ -183,7 +185,7 @@ describe('createSoundPlayer', () => {
       vi.mocked(output.decodeAudioData).mockRejectedValueOnce(new Error('bad data'));
       const player = createSoundPlayer(
         () => output,
-        async () => bytes,
+        () => bytes,
       );
       player.setEnabled(true);
 
@@ -197,7 +199,7 @@ describe('createSoundPlayer', () => {
       const { output, clipsStarted } = fakeOutput();
       const player = createSoundPlayer(
         () => output,
-        async () => bytes,
+        () => bytes,
       );
       player.setEnabled(true);
 
@@ -209,13 +211,13 @@ describe('createSoundPlayer', () => {
     });
 
     it('plays nothing while sounds are off', async () => {
-      const fetchClip = vi.fn(async () => bytes);
-      const player = createSoundPlayer(() => fakeOutput().output, fetchClip);
+      const readClip = vi.fn(() => bytes);
+      const player = createSoundPlayer(() => fakeOutput().output, readClip);
 
       player.play('caw');
       await flush();
 
-      expect(fetchClip).not.toHaveBeenCalled();
+      expect(readClip).not.toHaveBeenCalled();
     });
   });
 

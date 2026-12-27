@@ -29,8 +29,8 @@ export interface AudioOutput {
   close(): Promise<void>;
 }
 
-/** Reads the bytes of a clip the app ships, from the URL the build gave it. */
-export type ClipFetcher = (url: string) => Promise<ArrayBuffer>;
+/** Turns the clip the build put in the script (a base64 data string) into its bytes. */
+export type ClipReader = (source: string) => ArrayBuffer;
 
 /** Quiet on purpose: Mocha sits beside the user's work. */
 const VOLUME = 0.05;
@@ -42,22 +42,23 @@ const FADE = 0.01;
  * on the first sound and closed when sounds are turned off, which also
  * cuts a sound that is still playing.
  */
-export function createSoundPlayer(openOutput: () => AudioOutput, fetchClip: ClipFetcher) {
+export function createSoundPlayer(openOutput: () => AudioOutput, readClip: ClipReader) {
   let enabled = false;
   let output: AudioOutput | undefined;
   /** Each clip is fetched and decoded once; a failure is not kept, so the next play tries again. */
   const clips = new Map<string, Promise<unknown>>();
 
-  function decodeClip(from: AudioOutput, url: string): Promise<unknown> {
-    let clip = clips.get(url);
+  function decodeClip(from: AudioOutput, source: string): Promise<unknown> {
+    let clip = clips.get(source);
     if (clip === undefined) {
-      clip = fetchClip(url)
+      clip = Promise.resolve()
+        .then(() => readClip(source))
         .then((bytes) => from.decodeAudioData(bytes))
         .catch(() => {
-          clips.delete(url);
+          clips.delete(source);
           return undefined;
         });
-      clips.set(url, clip);
+      clips.set(source, clip);
     }
     return clip;
   }
@@ -79,7 +80,7 @@ export function createSoundPlayer(openOutput: () => AudioOutput, fetchClip: Clip
       const sample = SAMPLES[kind];
       if (sample !== undefined) {
         const to = output;
-        void decodeClip(to, sample.url).then((buffer) => {
+        void decodeClip(to, sample.source).then((buffer) => {
           // Silent when the clip could not be read, or sounds were turned off meanwhile.
           if (buffer === undefined || output !== to) return;
           const source = to.createBufferSource();

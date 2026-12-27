@@ -18,6 +18,7 @@ import {
 import { OVERLAY_SCALE, OVERLAY_SIZE, SPRITE_SIZE } from '../shared/overlay.ts';
 import { drawAccessories } from './accessories.ts';
 import { createBrowserScheduler } from './browser-scheduler.ts';
+import { clipBytes } from './clip-bytes.ts';
 import { loadDefaultLook } from './default-skin.ts';
 import { createEffects } from './effects.ts';
 import { canvasPoint, facingTransform } from './facing-view.ts';
@@ -109,10 +110,7 @@ const animator = createPetAnimator(animations, { random: Math.random });
 const reactions = createReactionDetector();
 const effects = createEffects();
 // Sounds, while the user has them on; main says so and when to play.
-const sounds = createSoundPlayer(
-  () => new AudioContext(),
-  async (url) => (await fetch(url)).arrayBuffer(),
-);
+const sounds = createSoundPlayer(() => new AudioContext(), clipBytes);
 // A pointer that rests on Mocha asks main for a caw; main decides. It
 // replaces the chirp that hovering used to play.
 const dwell = createHoverDwell(CAW_DWELL_MS, () => window.mocha.requestCaw());

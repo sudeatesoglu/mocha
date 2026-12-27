@@ -35,7 +35,6 @@ export const MIME_TYPES: Readonly<Record<string, string>> = {
   '.png': 'image/png',
   '.json': 'application/json; charset=utf-8',
   '.svg': 'image/svg+xml',
-  '.wav': 'audio/wav',
   '.woff2': 'font/woff2',
 };
 

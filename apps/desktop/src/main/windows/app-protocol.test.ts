@@ -279,7 +279,7 @@ describe('createAppProtocolHandler', () => {
 
   it('knows exactly the listed types', () => {
     expect(Object.keys(MIME_TYPES).sort()).toEqual(
-      ['.css', '.html', '.js', '.json', '.png', '.svg', '.wav', '.woff2'].sort(),
+      ['.css', '.html', '.js', '.json', '.png', '.svg', '.woff2'].sort(),
     );
   });
 });

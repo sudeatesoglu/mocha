@@ -58,6 +58,17 @@ describe('parseSkinManifest', () => {
     expect(parseSkinManifest(manifest({ animations, author: 'Test Artist' })).ok).toBe(true);
   });
 
+  it('names stare, startle and gape as optional animations, and idle stays the only required one', () => {
+    for (const name of ['stare', 'startle', 'gape']) {
+      expect(ANIMATION_NAMES).toContain(name);
+      const frames = [{ index: 0, durationMs: 100 }];
+      const animations = { idle: { loop: true, frames }, [name]: { loop: false, frames } };
+
+      expect(parseSkinManifest(manifest({ animations })).ok).toBe(true);
+    }
+    expect(parseSkinManifest(manifest()).ok).toBe(true);
+  });
+
   it('says the art faces left unless the manifest says otherwise', () => {
     const plain = parseSkinManifest(manifest());
     const right = parseSkinManifest(manifest({ facing: 'right' }));

@@ -20,21 +20,3 @@ export function facingAfter(current: Facing, dx: number): Facing {
 export function isMirrored(facing: Facing, native: Facing): boolean {
   return facing !== native;
 }
-
-/**
- * Where a pixel at `x` lands when a frame `width` pixels wide is mirrored.
- * `span` is how many pixels wide the thing is: a point is 1 wide, the pupil
- * (anchored by its top-left pixel) is 2 wide, so its anchor moves by
- * `width - x - 2`. Mirroring twice gives the original back.
- */
-export function mirrorX(x: number, width: number, span = 1): number {
-  return width - x - span;
-}
-
-/** A point (a 1x1 pixel anchor) in the mirrored frame. */
-export function mirrorPoint(
-  point: { x: number; y: number },
-  width: number,
-): { x: number; y: number } {
-  return { x: mirrorX(point.x, width), y: point.y };
-}

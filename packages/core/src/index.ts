@@ -179,7 +179,7 @@ export {
 } from './loop/game-loop.ts';
 export { type AnimationPlayer, createAnimationPlayer } from './pet/animation-player.ts';
 export { type BlinkTimer, type BlinkTimerOptions, createBlinkTimer } from './pet/blink-timer.ts';
-export { type Facing, facingAfter, isMirrored, mirrorPoint, mirrorX } from './pet/facing.ts';
+export { type Facing, facingAfter, isMirrored } from './pet/facing.ts';
 export { type Gaze, type GazeOptions, gazeOffset } from './pet/gaze.ts';
 export {
   DEFAULT_NEEDS_CONFIG,

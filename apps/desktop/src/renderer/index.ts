@@ -64,8 +64,11 @@ let mirrored = false;
 
 function turn(next: Facing): void {
   facing = next;
+  const wasMirrored = mirrored;
   mirrored = isMirrored(next, nativeFacing);
   view.style.transform = facingTransform(facing, nativeFacing);
+  // The click area moves to the other side with Mocha, under a still cursor.
+  if (mirrored !== wasMirrored) refreshHitTest();
 }
 
 // Clicks pass through the window except where Mocha is drawn. The main

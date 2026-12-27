@@ -1,3 +1,5 @@
+import type { Stroke } from '@mocha/core';
+
 /** Mocha's sprite is drawn at this resolution (pixels per side). */
 export const SPRITE_SIZE = 48;
 
@@ -27,4 +29,28 @@ export type FlightPhase = (typeof FLIGHT_PHASES)[number];
 export interface FlightChange {
   phase: FlightPhase;
   dx: number;
+  /** What the wings do, while flying. Sent when it changes; absent outside the flight. */
+  stroke?: Stroke;
+}
+
+/**
+ * The strokes the preload accepts. Listed here, not imported from core: the
+ * preload bundle takes core's types only, since a value import would pull
+ * the whole core library into it. A test keeps this equal to core's STROKES.
+ */
+export const FLIGHT_STROKES = ['down', 'up', 'level', 'glide'] as const satisfies readonly Stroke[];
+
+/**
+ * Reads what arrived from main as a FlightChange, keeping only known values:
+ * a phase from the list, a finite number for the move, a known stroke.
+ * Anything else is dropped (undefined), so the page never acts on odd data.
+ */
+export function parseFlightChange(value: unknown): FlightChange | undefined {
+  if (typeof value !== 'object' || value === null) return undefined;
+  const { phase, dx, stroke } = value as Record<string, unknown>;
+  if (!FLIGHT_PHASES.includes(phase as FlightPhase)) return undefined;
+  if (typeof dx !== 'number' || !Number.isFinite(dx)) return undefined;
+  if (stroke === undefined) return { phase: phase as FlightPhase, dx };
+  if (!FLIGHT_STROKES.includes(stroke as Stroke)) return undefined;
+  return { phase: phase as FlightPhase, dx, stroke: stroke as Stroke };
 }

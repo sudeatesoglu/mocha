@@ -1,4 +1,4 @@
-import { MAX_FLIGHT_MS, MIN_FLIGHT_DELAY_MS } from '@mocha/core';
+import { flightDuration, MAX_FLIGHT_MS, MIN_FLIGHT_DELAY_MS } from '@mocha/core';
 import { describe, expect, it } from 'vitest';
 import {
   createPerchController,
@@ -181,7 +181,10 @@ describe('createPerchController', () => {
   it('goes home when home is a good perch and the roll says so', () => {
     const t = setup({ random: () => 0.1, delayMs: 1_000, home: () => ({ x: 300, y: 200 }) });
     createPerchController(t.deps).refresh();
-    t.advance(1_000 + TAKEOFF_MS + MAX_FLIGHT_MS + FLIGHT_FRAME_MS);
+    // Exactly one flight: it lands, and the next one is a second away.
+    t.advance(
+      1_000 + TAKEOFF_MS + flightDuration({ x: 450, y: 350 }, { x: 300, y: 200 }) + FLIGHT_FRAME_MS,
+    );
     expect(t.positions.at(-1)).toEqual({ x: 300, y: 200 });
   });
 

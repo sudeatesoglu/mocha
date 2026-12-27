@@ -161,6 +161,40 @@ function openBeak(grid, dy, slope) {
   }
 }
 
+// Wings spread for flying: each pose is a path of [x, y, rx, ry] from the
+// shoulder to the tip. The path is stamped twice, first as a dark ring and
+// then as dithered feathers, like the folded wing.
+const FLAP = {
+  // Held high and back, the downbeat about to begin.
+  up: [
+    [31, 27, 5, 6],
+    [34, 20, 5, 6],
+    [37, 14, 4, 5],
+    [39, 9, 3, 4],
+  ],
+  // Held out level: the glide.
+  glide: [
+    [31, 28, 5, 5],
+    [36, 25, 5, 5],
+    [40, 22, 4, 4],
+    [43, 20, 3, 3],
+  ],
+  // Swept down and forward, below the body line and well away from the tail.
+  down: [
+    [29, 31, 5, 5],
+    [26, 36, 5, 5],
+    [23, 41, 4, 4],
+    [21, 44, 3, 3],
+  ],
+};
+
+function spreadWing(grid, path) {
+  for (const [x, y, rx, ry] of path) ellipse(grid, x, y, rx + 1, ry + 1, 'K');
+  for (const [x, y, rx, ry] of path) {
+    ellipse(grid, x, y, rx, ry, (px, py) => ((px + py) % 3 === 0 ? 'M' : 'D'));
+  }
+}
+
 /**
  * The raven. The defaults draw the normal pose; other poses lower or raise
  * the head (`headDrop`, negative is up), slide the hat down over the eye
@@ -168,7 +202,8 @@ function openBeak(grid, dy, slope) {
  * of the open beak), puff the chest out on a breath in (`chest`) and move
  * the wing (`wing`: 1 halfway up, 2 above the head, 'hold' reaching
  * forward to hold something in front of the chest), which `wingShift`
- * moves by [dx, dy] for a roll.
+ * moves by [dx, dy] for a roll. `flap` ('up', 'glide' or 'down') spreads
+ * the wing for flying instead, and tucks the legs.
  */
 function drawRaven({
   headDrop = 0,
@@ -177,6 +212,7 @@ function drawRaven({
   chest = 0,
   wing = 0,
   wingShift = [0, 0],
+  flap,
 } = {}) {
   const [wx, wy] = wingShift;
   const g = blank();
@@ -192,7 +228,9 @@ function drawRaven({
   }
   ellipse(g, 24, 21 + headDrop, 10, 7, 'D');
   // wing: dark ring with dithered feathers
-  if (wing === 0) {
+  if (flap) {
+    spreadWing(g, FLAP[flap]);
+  } else if (wing === 0) {
     ellipse(g, 33 + wx, 31 + wy, 7, 8, 'K');
     ellipse(g, 33 + wx, 31 + wy, 6, 7, feathers);
   } else if (wing === 'hold') {
@@ -231,11 +269,14 @@ function drawRaven({
   } else {
     rect(raven, 14, 13 + hatY, 33, 14 + hatY, 'K');
   }
-  // legs and toes
-  rect(raven, 22, 42, 22, 45, 'K');
-  rect(raven, 27, 42, 27, 45, 'K');
-  rect(raven, 21, 46, 23, 46, 'K');
-  rect(raven, 26, 46, 28, 46, 'K');
+  // legs and toes; in flight they are tucked up into the feathers, so
+  // nothing dangles below the body
+  if (!flap) {
+    rect(raven, 22, 42, 22, 45, 'K');
+    rect(raven, 27, 42, 27, 45, 'K');
+    rect(raven, 21, 46, 23, 46, 'K');
+    rect(raven, 26, 46, 28, 46, 'K');
+  }
   return raven;
 }
 
@@ -546,6 +587,12 @@ stamp(shinyDown, 35, 12, SPARKLE);
 // Scribbling along: a quill in the wing, the eye on the paper.
 const writer = pupilAt(drawRaven({ headDrop: 1, wing: 'hold' }), -1, 1, 1);
 
+// Flying: wings up, level (the glide) and down. The body stays level and a
+// little lifted; the beat is slow, so the flap is gentle.
+const flyUp = lift(drawRaven({ flap: 'up' }), 2);
+const flyGlide = lift(drawRaven({ flap: 'glide' }), 3);
+const flyDown = lift(drawRaven({ flap: 'down' }), 2);
+
 const FRAMES = [
   base, // 0 idle: inhale
   squash(base, 1), // 1 idle: exhale
@@ -614,6 +661,9 @@ const FRAMES = [
   scribbling(writer, 5, 6, 37), // 55 scribble: on it goes
   scribbling(writer, 8, 9, 38), // 56 scribble: to the end of the word
   scribbling(writer, 8, 10, 35), // 57 scribble: the quill lifted
+  flyUp, // 58 fly: wings up
+  flyGlide, // 59 fly: wings out level, gliding
+  flyDown, // 60 fly: wings down
 ];
 
 /** Slip anchors: the body shifted by (dx, dy), the feet by feetDx. */
@@ -851,6 +901,18 @@ const manifest = {
         { index: 55, durationMs: 150, anchors: closedAnchors(1) },
         { index: 56, durationMs: 150, anchors: closedAnchors(1) },
         { index: 57, durationMs: 500, anchors: closedAnchors(1) },
+      ],
+    },
+    // A perch flight: slow wing beats with a glide between them. The loop
+    // is about two seconds, so a long flight flaps a few times and a short
+    // one may not finish a beat; the body stays lifted throughout.
+    fly: {
+      loop: true,
+      frames: [
+        { index: 58, durationMs: 450, anchors: anchors(-2, -2) },
+        { index: 59, durationMs: 600, anchors: anchors(-3, -3) },
+        { index: 60, durationMs: 450, anchors: anchors(-2, -2) },
+        { index: 59, durationMs: 600, anchors: anchors(-3, -3) },
       ],
     },
     // Feet slide out, Mocha wobbles twice and catches itself.

@@ -12,6 +12,7 @@ import {
   type Look,
   type Reaction,
   type RitualPose,
+  type SkinFrame,
 } from '@mocha/core';
 import { OVERLAY_SCALE, OVERLAY_SIZE, SPRITE_SIZE } from '../shared/overlay.ts';
 import { drawAccessories } from './accessories.ts';
@@ -23,6 +24,7 @@ import { isOpaqueAt, type Point } from './hit-test.ts';
 import { loadImage } from './load-image.ts';
 import { createPressGesture } from './press-gesture.ts';
 import { createSoundPlayer } from './sound-player.ts';
+import { wingFrame } from './wing-frame.ts';
 
 // Synchronous exceptions fire 'error'; rejected promises fire
 // 'unhandledrejection'. Both are forwarded to the main-process log.
@@ -143,7 +145,7 @@ let gaze: Gaze = { x: 0, y: 0 };
 
 /** Recomputes the gaze; returns true if it changed. */
 function updateGaze(): boolean {
-  const eye = appearance.eyeCenter(animator.frame);
+  const eye = appearance.eyeCenter(shownFrame());
   if (!cursor || !eye) return false; // closed eye or no cursor yet: keep looking
   // The canvas holds the art unmirrored, so the cursor is mirrored to match.
   const target = canvasPoint(cursor, OVERLAY_SIZE, mirrored);
@@ -153,6 +155,12 @@ function updateGaze(): boolean {
   return true;
 }
 
+// While Mocha flies, main names the wing stroke and the frame comes from it,
+// so the wing and the bob of the window stay in step. Otherwise the animator's
+// own frame shows.
+let wing: SkinFrame | undefined;
+const shownFrame = (): SkinFrame => wing ?? animator.frame;
+
 // What Mocha wears, from main.
 let look: Look = BARE_LOOK;
 
@@ -161,16 +169,16 @@ let look: Look = BARE_LOOK;
 const render = (): void => {
   context.clearRect(0, 0, SPRITE_SIZE, SPRITE_SIZE);
   updateGaze(); // the eye may have moved with the frame
-  appearance.draw(context, { frame: animator.frame, hovered: interactive, gaze });
+  const frame = shownFrame();
+  appearance.draw(context, { frame, hovered: interactive, gaze });
   // What Mocha wears is part of Mocha: clicks on it count, effects do not.
-  const { frame } = animator;
   drawAccessories(context, { head: appearance.head(frame), neck: appearance.neck(frame) }, look);
   // Read the pixels once per drawing, not on every mouse move, and before
   // effects: a heart or a star is not part of Mocha's body.
   pixels = context.getImageData(0, 0, SPRITE_SIZE, SPRITE_SIZE);
   effects.draw(context, {
-    head: appearance.head(animator.frame),
-    feet: appearance.feet(animator.frame),
+    head: appearance.head(frame),
+    feet: appearance.feet(frame),
   });
   // Mocha may have moved under a still cursor.
   refreshHitTest();
@@ -280,8 +288,15 @@ window.mocha.onRestingChange((next) => {
 
 // A flight to a new perch: a hop, the flight, a hop, then back to rest.
 // Main moves the window; a skin without `fly` shows idle for the flight.
-window.mocha.onFlightChange(({ phase, dx }) => {
+window.mocha.onFlightChange(({ phase, dx, stroke }) => {
   turn(facingAfter(facing, dx));
+  if (phase === 'fly' && stroke) {
+    // Only the wing changed: show its frame, and leave the rest as it is.
+    wing = wingFrame(animations, stroke);
+    loop.invalidate();
+    return;
+  }
+  wing = undefined;
   effects.clear();
   if (phase === 'takeoff' || phase === 'land') animator.play('hop');
   else if (phase === 'fly') animator.play('fly');

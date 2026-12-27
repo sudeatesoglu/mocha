@@ -27,7 +27,7 @@ function setup(overrides: Partial<PerchControllerDeps> = {}) {
   const timers = new Map<number, { at: number; every?: number; callback: () => void }>();
   const log: string[] = [];
   const sent: string[] = [];
-  const flights: { phase: string; dx: number }[] = [];
+  const flights: { phase: string; dx: number; stroke?: string }[] = [];
   const positions: { x: number; y: number }[] = [];
   const settled: { x: number; y: number }[] = [];
   let position = { x: 450, y: 350 };
@@ -59,7 +59,8 @@ function setup(overrides: Partial<PerchControllerDeps> = {}) {
     home: () => undefined,
     ignoreMouse: () => sent.push('mouse-ignored'),
     send: (flight) => {
-      sent.push(flight.phase);
+      // `sent` lists the stages; the wing strokes in between are in `flights`.
+      if (!flight.stroke) sent.push(flight.phase);
       flights.push(flight);
     },
     settle: (next) => settled.push(next),
@@ -150,8 +151,10 @@ describe('createPerchController', () => {
     controller.refresh();
     t.advance(FIRST_DELAY + TAKEOFF_MS + MAX_FLIGHT_MS + FLIGHT_FRAME_MS + LANDING_MS);
 
-    expect(t.flights.map((flight) => flight.phase)).toEqual(['takeoff', 'fly', 'land', 'end']);
-    expect(t.flights.map((flight) => flight.dx)).toEqual([-434, -434, -434, -434]);
+    const stages = t.flights.filter((flight) => !flight.stroke);
+    expect(stages.map((flight) => flight.phase)).toEqual(['takeoff', 'fly', 'land', 'end']);
+    // The wing strokes of the flight carry the same move.
+    expect(t.flights.every((flight) => flight.dx === -434)).toBe(true);
   });
 
   it('tells every stage of a flight to the right that it goes right', () => {
@@ -164,7 +167,28 @@ describe('createPerchController', () => {
     const { dx } = t.flights[0] ?? { dx: 0 };
     expect(dx).toBeGreaterThan(0);
     expect(t.flights.length).toBeGreaterThanOrEqual(4);
-    expect(new Set(t.flights.slice(0, 4).map((flight) => flight.dx))).toEqual(new Set([dx]));
+    expect(new Set(t.flights.map((flight) => flight.dx))).toEqual(new Set([dx]));
+  });
+
+  it('sends the wing stroke only when it changes, from the same clock as the path', () => {
+    const t = setup();
+    const controller = createPerchController(t.deps);
+    controller.refresh();
+    t.advance(FIRST_DELAY + TAKEOFF_MS + MAX_FLIGHT_MS + FLIGHT_FRAME_MS + LANDING_MS);
+
+    const strokes = t.flights.filter((flight) => flight.stroke);
+    expect(strokes.length).toBeGreaterThan(4);
+    expect(strokes[0]?.stroke).toBe('down'); // flapping starts at take-off
+    expect(strokes.every((flight) => flight.phase === 'fly')).toBe(true);
+    // Never the same stroke twice in a row.
+    strokes.forEach((flight, index) => {
+      if (index > 0) expect(flight.stroke).not.toBe(strokes[index - 1]?.stroke);
+    });
+    // Strokes come between the stages 'fly' and 'land', never after.
+    const order = t.flights.map((flight) => (flight.stroke ? 'stroke' : flight.phase));
+    expect(order.indexOf('land')).toBeGreaterThan(order.lastIndexOf('stroke'));
+    expect(order.indexOf('fly')).toBeLessThan(order.indexOf('stroke'));
+    expect(strokes.at(-1)?.stroke).toBe('glide'); // into the landing
   });
 
   it('plans the next flight after landing', () => {

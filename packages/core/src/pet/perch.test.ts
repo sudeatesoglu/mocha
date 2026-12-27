@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { BOB_PX, SWAY_PX, wingAt } from './flight-motion.ts';
 import {
   ARC_LIFT_RATIO,
   choosePerch,
@@ -215,13 +216,25 @@ describe('flightFrame', () => {
   const to = { x: 800, y: 600 };
 
   it('starts at the origin, not landed', () => {
-    expect(flightFrame(from, to, 0, area, SIZE)).toEqual({ position: from, landed: false });
+    expect(flightFrame(from, to, 0, area, SIZE)).toEqual({
+      position: from,
+      stroke: 'down',
+      landed: false,
+    });
   });
 
   it('lands on the target once the flight time has passed, also long after', () => {
     const duration = flightDuration(from, to);
-    expect(flightFrame(from, to, duration, area, SIZE)).toEqual({ position: to, landed: true });
-    expect(flightFrame(from, to, duration * 5, area, SIZE)).toEqual({ position: to, landed: true });
+    expect(flightFrame(from, to, duration, area, SIZE)).toEqual({
+      position: to,
+      stroke: 'glide',
+      landed: true,
+    });
+    expect(flightFrame(from, to, duration * 5, area, SIZE)).toEqual({
+      position: to,
+      stroke: 'glide',
+      landed: true,
+    });
   });
 
   it('gives whole pixels', () => {
@@ -246,5 +259,54 @@ describe('flightFrame', () => {
   it('is not landed halfway', () => {
     const half = flightDuration(from, to) / 2;
     expect(flightFrame(from, to, half, area, SIZE).landed).toBe(false);
+  });
+
+  it('stays inside the area at every moment, also along the edges', () => {
+    const edges = [
+      [from, to],
+      [
+        { x: 0, y: 0 },
+        { x: 900, y: 700 },
+      ],
+      [
+        { x: 900, y: 700 },
+        { x: 0, y: 0 },
+      ],
+      [
+        { x: 450, y: 0 },
+        { x: 450, y: 700 },
+      ],
+    ] as const;
+    for (const [start, end] of edges) {
+      const duration = flightDuration(start, end);
+      for (let t = 0; t <= duration; t += 8) {
+        expect(inside(flightFrame(start, end, t, area, SIZE).position)).toBe(true);
+      }
+    }
+  });
+
+  it('bobs and sways around the plain path, never further than the limits', () => {
+    const duration = flightDuration(from, to);
+    let straying = 0;
+    for (let t = 0; t <= duration; t += 8) {
+      const plain = flightPath(from, to, t / duration);
+      const { position } = flightFrame(from, to, t, area, SIZE);
+      straying = Math.max(straying, Math.abs(position.y - plain.y));
+      expect(Math.abs(position.x - plain.x)).toBeLessThanOrEqual(1); // the line is horizontal
+      expect(Math.abs(position.y - plain.y)).toBeLessThanOrEqual(BOB_PX + SWAY_PX + 1);
+    }
+    expect(straying).toBeGreaterThan(3); // it does not fly as a straight glide
+  });
+
+  it('shows the wing the flight motion asks for', () => {
+    const duration = flightDuration(from, to);
+    expect(flightFrame(from, to, 50, area, SIZE).stroke).toBe(wingAt(50, duration).stroke);
+    expect(flightFrame(from, to, duration - 10, area, SIZE).stroke).toBe('glide');
+  });
+
+  it('does not sway when there is nowhere to fly', () => {
+    const spot = { x: 300, y: 300 };
+    const frame = flightFrame(spot, spot, 400, area, SIZE);
+    expect(frame.position.x).toBe(300);
   });
 });

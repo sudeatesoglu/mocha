@@ -1,3 +1,5 @@
+import { type Stroke, wingAt } from './flight-motion.ts';
+
 /** A point on the screen, in pixels. For a window it is the top-left corner. */
 export interface PerchPoint {
   x: number;
@@ -144,15 +146,17 @@ export function flightDuration(from: PerchPoint, to: PerchPoint): number {
   );
 }
 
-/** One frame of a flight: where the window goes, and whether it has landed. */
+/** One frame of a flight: where the window goes, what the wings do, and whether it has landed. */
 export interface FlightFrame {
   position: PerchPoint;
+  stroke: Stroke;
   landed: boolean;
 }
 
 /**
- * The frame `elapsedMs` after take-off: a point on the flight path, rounded to
- * whole pixels (a window cannot sit between pixels) and clamped to `area`, so
+ * The frame `elapsedMs` after take-off: a point on the flight path, with the
+ * bob and the sway of the wingbeats added, rounded to whole pixels (a window
+ * cannot sit between pixels) and clamped to `area`, so
  * even the top of the arc never carries the window off the screen.
  */
 export function flightFrame(
@@ -164,6 +168,18 @@ export function flightFrame(
 ): FlightFrame {
   const duration = flightDuration(from, to);
   const point = flightPath(from, to, elapsedMs / duration);
-  const position = clampToArea({ x: Math.round(point.x), y: Math.round(point.y) }, size, area);
-  return { position, landed: elapsedMs >= duration };
+  const { stroke, lift, sway } = wingAt(elapsedMs, duration);
+  // The sway is across the line of flight; the lift is straight up.
+  const length = distance(from, to);
+  const across =
+    length === 0 ? { x: 0, y: 0 } : { x: -(to.y - from.y) / length, y: (to.x - from.x) / length };
+  const position = clampToArea(
+    {
+      x: Math.round(point.x + across.x * sway),
+      y: Math.round(point.y + across.y * sway - lift),
+    },
+    size,
+    area,
+  );
+  return { position, stroke, landed: elapsedMs >= duration };
 }

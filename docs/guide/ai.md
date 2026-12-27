@@ -19,7 +19,7 @@ Bigger models write more natural replies but need more memory. On a Mac with 16 
 What each feature you turn on allows goes to Anthropic, under your own account and their privacy policy.
 
 1. Create an API key in your [Anthropic account](https://console.anthropic.com).
-2. In **Settings → AI**, choose **Claude, with your own API key**, paste the key and choose **Save key**. Mocha keeps it only encrypted by the macOS keychain and never shows it again; without the keychain it is not kept at all.
+2. In **Settings → AI**, choose **Claude, with your own API key**, paste the key and choose **Save key**. Mocha keeps it only encrypted by the macOS keychain and never shows it again; without the keychain it is not kept at all. Mocha asks the keychain for access only when you save a Claude key or when a saved key is used.
 3. Pick **Claude Haiku** for quick answers or **Claude Sonnet** for better ones.
 
 Choose **Try it** to check that the model answers.

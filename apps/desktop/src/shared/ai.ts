@@ -36,8 +36,8 @@ export interface AiView {
   readerModel: string | null;
   claudeModel: ClaudeModel;
   hasClaudeKey: boolean;
-  /** Whether the keychain can encrypt a key on this computer. */
-  canStoreKey: boolean;
+  /** Why the key just sent was not kept; only in the answer to saving a key. */
+  keyProblem?: 'invalid' | 'cannot-encrypt';
   features: AiFeatures;
 }
 
@@ -101,9 +101,12 @@ export function localModelHint(models: string[] | null): string {
   return '';
 }
 
-/** Whether the key is kept, or why it would not be. */
-export function claudeKeyHint(view: Pick<AiView, 'hasClaudeKey' | 'canStoreKey'>): string {
+/** Whether the key is kept, or why the one just sent was not. */
+export function claudeKeyHint(view: Pick<AiView, 'hasClaudeKey' | 'keyProblem'>): string {
+  if (view.keyProblem === 'invalid') return 'That doesn’t look like a Claude API key.';
+  if (view.keyProblem === 'cannot-encrypt') {
+    return 'This Mac can’t encrypt a key right now, so it would not be kept.';
+  }
   if (view.hasClaudeKey) return 'Your key is saved, encrypted by macOS. It is never shown again.';
-  if (!view.canStoreKey) return 'This Mac can’t encrypt a key right now, so it would not be kept.';
   return 'Your key is kept encrypted by macOS and never shown again.';
 }

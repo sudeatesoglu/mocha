@@ -7,7 +7,7 @@ const MODELS = ['llama3.2:latest', 'mistral:7b'];
 
 describe('aiView', () => {
   it('shows whether there is a key, never the key', () => {
-    const view = aiView({ ...DEFAULT_AI, claudeKey: 'c2VhbGVk' }, MODELS, true);
+    const view = aiView({ ...DEFAULT_AI, claudeKey: 'c2VhbGVk' }, MODELS);
 
     expect(view).toEqual({
       provider: 'off',
@@ -16,7 +16,6 @@ describe('aiView', () => {
       readerModel: null,
       claudeModel: 'claude-haiku-5-5',
       hasClaudeKey: true,
-      canStoreKey: true,
       features: { chat: false, chatBrowsing: false, insights: false, comments: false },
     });
     expect(JSON.stringify(view)).not.toContain('c2VhbGVk');
@@ -63,7 +62,7 @@ describe('applyAiChange: the reader model', () => {
     );
 
     expect(reading.readerModel).toBe('mistral:7b');
-    expect(aiView(reading, MODELS, true).readerModel).toBe('mistral:7b');
+    expect(aiView(reading, MODELS).readerModel).toBe('mistral:7b');
     expect(applyAiChange(reading, { change: 'readerModel', model: null }, MODELS)).toEqual(
       DEFAULT_AI,
     );

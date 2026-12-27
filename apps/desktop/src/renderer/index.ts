@@ -20,6 +20,7 @@ import { loadDefaultLook } from './default-skin.ts';
 import { createEffects } from './effects.ts';
 import { canvasPoint, facingTransform } from './facing-view.ts';
 import { isOpaqueAt, type Point } from './hit-test.ts';
+import { createInteractivity } from './interactivity.ts';
 import { loadImage } from './load-image.ts';
 import { createPressGesture } from './press-gesture.ts';
 import { createSoundPlayer } from './sound-player.ts';
@@ -73,14 +74,12 @@ function turn(next: Facing): void {
 
 // Clicks pass through the window except where Mocha is drawn. The main
 // process is told only when the state changes, not on every mouse move.
-let interactive = false;
+const access = createInteractivity((next) => window.mocha.setOverlayInteractive(next));
 let pointer: Point | undefined;
 let pixels = context.getImageData(0, 0, SPRITE_SIZE, SPRITE_SIZE);
 
 function setInteractive(next: boolean): void {
-  if (next === interactive) return;
-  interactive = next;
-  window.mocha.setOverlayInteractive(next);
+  if (!access.set(next)) return;
   // Input path: show the hover state on the next frame, not the next step.
   loop.invalidate();
 }
@@ -161,7 +160,7 @@ let look: Look = BARE_LOOK;
 const render = (): void => {
   context.clearRect(0, 0, SPRITE_SIZE, SPRITE_SIZE);
   updateGaze(); // the eye may have moved with the frame
-  appearance.draw(context, { frame: animator.frame, hovered: interactive, gaze });
+  appearance.draw(context, { frame: animator.frame, hovered: access.interactive, gaze });
   // What Mocha wears is part of Mocha: clicks on it count, effects do not.
   const { frame } = animator;
   drawAccessories(context, { head: appearance.head(frame), neck: appearance.neck(frame) }, look);
@@ -203,11 +202,11 @@ window.mocha.onCursorMove((point) => {
 
 window.addEventListener('mousemove', (event) => {
   pointer = { x: event.clientX, y: event.clientY };
-  const wasOver = interactive;
+  const wasOver = access.interactive;
   refreshHitTest();
   // Pet only when the cursor arrives, not while it rests on Mocha or when
   // Mocha moves under a still cursor.
-  if (!wasOver && interactive) react(reactions.hover());
+  if (!wasOver && access.interactive) react(reactions.hover());
 });
 
 // Pointer buttons only reach the page while it is interactive, i.e. over

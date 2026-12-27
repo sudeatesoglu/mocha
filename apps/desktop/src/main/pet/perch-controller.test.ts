@@ -167,6 +167,21 @@ describe('createPerchController', () => {
     expect(new Set(t.flights.slice(0, 4).map((flight) => flight.dx))).toEqual(new Set([dx]));
   });
 
+  it('is no longer flying when it sends the end, so the overlay may be asked to take the mouse', () => {
+    // Main drops the page's mouse requests while flying; the page asks right after 'end'.
+    let flyingAtEnd: boolean | undefined;
+    let controller: ReturnType<typeof createPerchController> | undefined;
+    const t = setup({
+      send: (flight) => {
+        if (flight.phase === 'end') flyingAtEnd = controller?.flying;
+      },
+    });
+    controller = createPerchController(t.deps);
+    controller.refresh();
+    t.advance(FIRST_DELAY + TAKEOFF_MS + MAX_FLIGHT_MS + FLIGHT_FRAME_MS + LANDING_MS);
+    expect(flyingAtEnd).toBe(false);
+  });
+
   it('plans the next flight after landing', () => {
     const t = setup();
     const controller = createPerchController(t.deps);

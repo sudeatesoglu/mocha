@@ -1,3 +1,5 @@
+import type { FlightPhase } from '../shared/overlay.ts';
+
 /**
  * Whether the overlay takes the mouse (the cursor is over Mocha) and whether
  * Mocha is in the air. Main makes the window click-through at take-off and
@@ -19,12 +21,18 @@ export interface Interactivity {
   takeOff(): void;
   /** The flight is over and main listens again: the caller should test the cursor now. */
   land(): void;
+  /**
+   * Follows the stages of a flight as main reports them. Returns true when the
+   * flight has ended and the caller must test the cursor now (the window moved
+   * under it), false otherwise.
+   */
+  flight(phase: FlightPhase): boolean;
 }
 
 export function createInteractivity(send: (interactive: boolean) => void): Interactivity {
   let interactive = false;
   let flying = false;
-  return {
+  const self: Interactivity = {
     get interactive() {
       return interactive;
     },
@@ -44,5 +52,12 @@ export function createInteractivity(send: (interactive: boolean) => void): Inter
     land() {
       flying = false;
     },
+    flight(phase) {
+      if (phase === 'takeoff') self.takeOff();
+      if (phase !== 'end') return false;
+      self.land();
+      return true;
+    },
   };
+  return self;
 }

@@ -16,12 +16,26 @@ import {
   untrusted,
 } from '@mocha/core';
 import type { AiProblem } from '../../shared/ai.ts';
+import type { PastChat } from '../../shared/chat.ts';
 import type {
   DeleteChatResult,
   MemoryRepository,
   PastConversation,
 } from '../db/memory-repository.ts';
 import type { AiProvider } from './ai-provider.ts';
+
+/** A past chat as it crosses to the Tower: `null` for what is missing. */
+export function toPastChat(chat: PastConversation): PastChat {
+  return {
+    id: chat.id,
+    startedAt: chat.startedAt,
+    endedAt: chat.endedAt ?? null,
+    open: chat.open,
+    summary: chat.summary ?? null,
+    turns: chat.turns,
+    opening: chat.opening ?? null,
+  };
+}
 
 /** Why Mocha cannot chat right now: the chat is off, or the model failed. */
 type ModelProblem = AiProblem | 'off';

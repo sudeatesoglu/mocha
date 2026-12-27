@@ -40,6 +40,7 @@ Never: anything the extension's filter holds back, page activity counts, other a
 
 **A memory in three layers**, in `mocha.db`, so Mocha can remember without sending everything every time:
 - **Conversations:** the messages themselves, kept for 90 days by default (the user can change it). Older messages are deleted; their conversation's summary stays.
+- **Past chats:** the Tower lists up to 50 conversations, newest first, each with its summary (or, until it is summed up, its opening, in grey) and how many turns are still stored. The list is read-only. The user can delete one conversation, except the one going on; that removes its messages and summary but not the memories Mocha kept from it, because memories are lasting facts with their own list under "What Mocha remembers" (they are not linked to a chat). The Tower says so before deleting.
 - **Summaries:** when a conversation ends, the model writes a few sentences about it.
 - **Memories:** lasting facts Mocha picks up by itself, such as "is learning Rust" or "likes short breaks". Mocha says so in the chat when it remembers something. The Tower lists them under "What Mocha remembers", where each can be edited or deleted. Mocha is told not to keep secrets, credentials, health or money matters, or websites and pages the user browsed. Every memory passes the same scrubber as page titles before it is saved, and facts naming a site or about browsing are dropped.
 
@@ -52,7 +53,7 @@ The memory is robust by construction:
 - triggers that keep the search index in step
 - a cap on the number of memories, dropping the least used first
 
-Browser data never enters the memory. **New chat** in the Tower ends the chat going on without deleting it: the next message starts a fresh one, the old turns leave the prompt, and the old chat is summed up soon after, so its summary and memories still count (and chats can be listed later). An answer still being written is stopped and kept nowhere. "Forget everything" in the Tower and in Settings deletes the conversations, ended ones included, and the summaries and memories. With `secure_delete` on, the WAL emptied and the file vacuumed, nothing is left in the file. A weekly insight is kept until the next one replaces it. Comments are never stored. Prompts and answers are never logged.
+Browser data never enters the memory. **New chat** in the Tower ends the chat going on without deleting it: the next message starts a fresh one, the old turns leave the prompt, and the old chat is summed up soon after, so its summary and memories still count (and chats can be listed, below). An answer still being written is stopped and kept nowhere. "Forget everything" in the Tower and in Settings deletes the conversations, ended ones included, and the summaries and memories. With `secure_delete` on, the WAL emptied and the file vacuumed, nothing is left in the file. A weekly insight is kept until the next one replaces it. Comments are never stored. Prompts and answers are never logged.
 
 **The persona is shared.** One system prompt in `@mocha/core` describes Mocha for every feature: playful like its comments (#176), never hurtful, never guilt, short, honest that it is a raven in a computer and not a person or a doctor. It is unit-tested for what it must always say, and so is the code that builds each prompt from only the allowed data.
 

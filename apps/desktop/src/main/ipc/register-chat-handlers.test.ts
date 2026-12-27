@@ -11,6 +11,17 @@ vi.mock('electron', () => ({
 }));
 
 const TRUSTED = 'file:///app/out/renderer/tower.html';
+const PAST = [
+  {
+    id: 3,
+    startedAt: 1,
+    endedAt: null,
+    open: false,
+    summary: 'About Rust.',
+    turns: 2,
+    opening: null,
+  },
+];
 const MEMORIES = [{ id: 1, text: 'Is learning Rust', pinned: false }];
 
 describe('registerChatHandlers', () => {
@@ -27,6 +38,8 @@ describe('registerChatHandlers', () => {
     }),
     stop: vi.fn(() => true),
     newChat: vi.fn(() => ({ available: true, entries: [], learned: [] })),
+    past: vi.fn(() => PAST),
+    remove: vi.fn(() => 'deleted' as const),
     memories: vi.fn(() => MEMORIES),
     edit: vi.fn(() => true),
     pin: vi.fn(() => MEMORIES),
@@ -60,6 +73,12 @@ describe('registerChatHandlers', () => {
     const next = invoke(IpcChannel.TowerChatSend, 'third') as Promise<unknown>;
     release();
     expect(await next).toEqual({ ok: true, text: 'Caw!' });
+  });
+
+  it('lists the past chats and deletes one by its id', () => {
+    expect(invoke(IpcChannel.TowerChatPast)).toBe(PAST);
+    expect(invoke(IpcChannel.TowerChatDelete, 3)).toBe('deleted');
+    expect(chat.remove).toHaveBeenCalledWith(3);
   });
 
   it('starts a new chat and gives the fresh view', async () => {
@@ -152,12 +171,22 @@ describe('registerChatHandlers', () => {
     [IpcChannel.TowerForgetEverything, 'now', undefined],
     [IpcChannel.TowerChatStop, { id: 1 }, false],
     [IpcChannel.TowerChatNew, { id: 1 }, undefined],
+    [IpcChannel.TowerChatPast, { id: 1 }, undefined],
+    [IpcChannel.TowerChatDelete, undefined, undefined],
+    [IpcChannel.TowerChatDelete, '3', undefined],
+    [IpcChannel.TowerChatDelete, 0, undefined],
+    [IpcChannel.TowerChatDelete, -1, undefined],
+    [IpcChannel.TowerChatDelete, 1.5, undefined],
+    [IpcChannel.TowerChatDelete, Number.MAX_SAFE_INTEGER + 1, undefined],
+    [IpcChannel.TowerChatDelete, { id: 3 }, undefined],
   ])('refuses a wrong payload on %s', async (channel, payload, answer) => {
     expect(await invoke(channel, payload)).toEqual(answer);
     for (const action of [
       chat.send,
       chat.stop,
       chat.newChat,
+      chat.past,
+      chat.remove,
       chat.edit,
       chat.pin,
       chat.forget,
@@ -174,6 +203,8 @@ describe('registerChatHandlers', () => {
     [IpcChannel.TowerChatSend, 'hi'],
     [IpcChannel.TowerChatStop, undefined],
     [IpcChannel.TowerChatNew, undefined],
+    [IpcChannel.TowerChatPast, undefined],
+    [IpcChannel.TowerChatDelete, 3],
     [IpcChannel.TowerMemories, undefined],
     [IpcChannel.TowerEditMemory, { id: 1, text: 'x' }],
     [IpcChannel.TowerPinMemory, { id: 1, pinned: true }],
@@ -190,6 +221,8 @@ describe('registerChatHandlers', () => {
       chat.send,
       chat.stop,
       chat.newChat,
+      chat.past,
+      chat.remove,
       chat.memories,
       chat.edit,
       chat.pin,

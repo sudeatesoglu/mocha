@@ -11,7 +11,7 @@ import type { AiProblem } from '../../shared/ai.ts';
 import { createMemoryRepository, type MemoryRepository } from '../db/memory-repository.ts';
 import { MIGRATIONS, runMigrations } from '../db/migrations.ts';
 import type { AiProvider, AiResult } from './ai-provider.ts';
-import { createChatService, recentPages } from './chat-service.ts';
+import { createChatService, recentPages, toPastChat } from './chat-service.ts';
 
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
@@ -358,5 +358,51 @@ describe('recentPages', () => {
   it('drops pages with nothing left to tell', () => {
     expect(recentPages(visits, NO_BROWSER_CAPABILITIES, 10 * MINUTE)).toEqual([]);
     expect(recentPages([{ until: 0 }], { ...NO_BROWSER_CAPABILITIES, kind: true }, 0)).toEqual([]);
+  });
+});
+
+describe('toPastChat', () => {
+  it('turns what is missing into null for the Tower', () => {
+    expect(
+      toPastChat({
+        id: 1,
+        startedAt: 5,
+        endedAt: undefined,
+        open: true,
+        summary: undefined,
+        turns: 2,
+        opening: undefined,
+      }),
+    ).toEqual({
+      id: 1,
+      startedAt: 5,
+      endedAt: null,
+      open: true,
+      summary: null,
+      turns: 2,
+      opening: null,
+    });
+  });
+
+  it('keeps what is there', () => {
+    expect(
+      toPastChat({
+        id: 2,
+        startedAt: 5,
+        endedAt: 9,
+        open: false,
+        summary: 'About Rust.',
+        turns: 0,
+        opening: 'hi',
+      }),
+    ).toEqual({
+      id: 2,
+      startedAt: 5,
+      endedAt: 9,
+      open: false,
+      summary: 'About Rust.',
+      turns: 0,
+      opening: 'hi',
+    });
   });
 });

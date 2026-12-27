@@ -339,6 +339,43 @@ button.finds {
   overflow-wrap: anywhere;
 }
 
+.past-list li {
+  display: block;
+}
+
+.past-list .meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.past-list .status {
+  border: 1px solid var(--accent);
+  padding: 0 4px;
+}
+
+.past-list .summary {
+  margin: 2px 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.past-list .grey {
+  color: var(--muted);
+}
+
+.past-list .confirm {
+  margin: 4px 0;
+  font-size: 12px;
+}
+
+.past-list .actions {
+  display: flex;
+  gap: 6px;
+}
+
 .memory-list li {
   align-items: center;
 }

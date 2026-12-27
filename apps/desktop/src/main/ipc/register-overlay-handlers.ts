@@ -15,7 +15,7 @@ export type OverlayTarget = Pick<BrowserWindow, 'webContents' | 'setIgnoreMouseE
 export function registerOverlayHandlers(
   overlay: OverlayTarget,
   dragger: Pick<WindowDragger, 'start' | 'end'>,
-  requests: { ready(): void; openTower(): void; petted(): void },
+  requests: { ready(): void; openTower(): void; petted(): void; caw(): void },
   trustedUrls: readonly string[],
   logger: IpcLogger,
 ): void {
@@ -71,5 +71,11 @@ export function registerOverlayHandlers(
   fromOverlay(
     IpcChannel.OverlayPetted,
     validated(IpcChannel.OverlayPetted, z.undefined(), () => requests.petted(), options),
+  );
+
+  // No payload: main decides whether Mocha caws, not the overlay.
+  fromOverlay(
+    IpcChannel.OverlayCaw,
+    validated(IpcChannel.OverlayCaw, z.undefined(), () => requests.caw(), options),
   );
 }

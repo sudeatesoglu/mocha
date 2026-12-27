@@ -179,6 +179,13 @@ export {
 } from './loop/game-loop.ts';
 export { type AnimationPlayer, createAnimationPlayer } from './pet/animation-player.ts';
 export { type BlinkTimer, type BlinkTimerOptions, createBlinkTimer } from './pet/blink-timer.ts';
+export {
+  type CawGate,
+  type CawState,
+  COOLDOWN_MS as CAW_COOLDOWN_MS,
+  createCawGate,
+  DWELL_MS as CAW_DWELL_MS,
+} from './pet/caw.ts';
 export { type Facing, facingAfter, isMirrored } from './pet/facing.ts';
 export {
   BOB_PX,

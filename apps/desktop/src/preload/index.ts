@@ -83,6 +83,7 @@ const bridge: MochaBridge = {
   },
   openTower: () => ipcRenderer.send(IpcChannel.OpenTower),
   petted: () => ipcRenderer.send(IpcChannel.OverlayPetted),
+  requestCaw: () => ipcRenderer.send(IpcChannel.OverlayCaw),
 };
 
 contextBridge.exposeInMainWorld('mocha', bridge);

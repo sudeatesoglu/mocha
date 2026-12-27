@@ -1,6 +1,7 @@
 // Overlay renderer entry: draws Mocha on a transparent canvas.
 import {
   BARE_LOOK,
+  CAW_DWELL_MS,
   createGameLoop,
   createPetAnimator,
   createReactionDetector,
@@ -21,6 +22,7 @@ import { loadDefaultLook } from './default-skin.ts';
 import { createEffects } from './effects.ts';
 import { canvasPoint, facingTransform } from './facing-view.ts';
 import { isOpaqueAt, type Point } from './hit-test.ts';
+import { createHoverDwell } from './hover-dwell.ts';
 import { createInteractivity } from './interactivity.ts';
 import { loadImage } from './load-image.ts';
 import { createPressGesture } from './press-gesture.ts';
@@ -108,6 +110,9 @@ const reactions = createReactionDetector();
 const effects = createEffects();
 // Sounds, while the user has them on; main says so and when to play.
 const sounds = createSoundPlayer(() => new AudioContext());
+// A pointer that rests on Mocha asks main for a caw; main decides. It
+// replaces the chirp that hovering used to play.
+const dwell = createHoverDwell(CAW_DWELL_MS, () => window.mocha.requestCaw());
 
 function react(reaction: Reaction | undefined): void {
   // Opening the Tower is a request to the app, not a reaction of Mocha's.
@@ -121,7 +126,6 @@ function react(reaction: Reaction | undefined): void {
   if (reaction === 'pet') {
     animator.play('hop');
     effects.add('heart');
-    sounds.play('pet');
     window.mocha.petted(); // lifts Mocha's mood, within its cap
   } else if (reaction === 'dizzy') {
     animator.play('dizzy');
@@ -214,18 +218,25 @@ window.addEventListener('mousemove', (event) => {
   refreshHitTest();
   // Pet only when the cursor arrives, not while it rests on Mocha or when
   // Mocha moves under a still cursor.
-  if (!wasOver && access.interactive) react(reactions.hover());
+  if (!wasOver && access.interactive) {
+    react(reactions.hover());
+    if (!paused && !resting) dwell.enter();
+  }
+  // Off Mocha again: no caw for a sweep across it.
+  if (!access.interactive) dwell.cancel();
 });
 
 // Pointer buttons only reach the page while it is interactive, i.e. over
 // Mocha. Capturing the pointer keeps the events coming while dragging.
 canvas.addEventListener('pointerdown', (event) => {
   if (event.button !== 0) return;
+  dwell.cancel(); // a press is not a rest
   canvas.setPointerCapture(event.pointerId);
   press.down({ x: event.screenX, y: event.screenY });
 });
 canvas.addEventListener('pointermove', (event) => {
   if (press.move({ x: event.screenX, y: event.screenY }) === 'drag-start') {
+    dwell.cancel();
     window.mocha.dragOverlay('start');
   }
 });
@@ -288,6 +299,7 @@ window.mocha.onRestingChange((next) => {
 // A flight to a new perch: a hop, the flight, a hop, then back to rest.
 // Main moves the window; a skin without `fly` shows idle for the flight.
 window.mocha.onFlightChange(({ phase, dx, stroke }) => {
+  dwell.cancel(); // no caw in flight
   turn(facingAfter(facing, dx));
   // Main makes the window click-through at take-off and ignores our requests
   // until the end; at the end the cursor is tested again (the window moved

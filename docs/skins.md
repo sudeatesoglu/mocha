@@ -52,6 +52,7 @@ The placeholder uses an eight-color ink palette. Skins may use any colors, but s
   "name": "Mocha",
   "author": "Your name",
   "image": "sprite.png",
+  "facing": "left",
   "frameSize": { "width": 48, "height": 48 },
   "animations": {
     "idle": {
@@ -71,6 +72,7 @@ The placeholder uses an eight-color ink palette. Skins may use any colors, but s
 | `name` | 1–64 characters. |
 | `author` | Optional, 1–64 characters. |
 | `image` | A bare file name ending in `.png`, such as `sprite.png`. No folders or URLs: a skin can only use its own files. |
+| `facing` | Optional, `"left"` or `"right"`, default `"left"`: the way the art looks. When Mocha flies to a perch on the other side, the app draws the whole picture mirrored (the art, the pupil, accessories, shadow and effects), so Mocha always flies forward. Draw all frames facing the same way, and set this to match. Anchors stay as you drew them: the app mirrors them for you. |
 | `frameSize` | Whole pixels, 1–256 per side. The desktop overlay requires 48×48. |
 | `animations` | See below. Unknown animation names are rejected. |
 

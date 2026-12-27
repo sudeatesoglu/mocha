@@ -21,7 +21,7 @@ import type {
 } from './chat.ts';
 import type { CommentShow } from './comment.ts';
 import type { LoginItem } from './login-item.ts';
-import type { FlightPhase } from './overlay.ts';
+import type { FlightChange } from './overlay.ts';
 import type { Preferences } from './preferences.ts';
 import type { ReminderChoice, ReminderShow } from './reminder.ts';
 import type { RitualShow } from './ritual.ts';
@@ -182,7 +182,7 @@ export interface MochaBridge {
   /** Overlay only: a break started or ended. Returns an unsubscribe function. */
   onRestingChange(callback: (resting: boolean) => void): () => void;
   /** Overlay only: Mocha takes off, flies, lands or is done flying. Returns an unsubscribe function. */
-  onFlightChange(callback: (phase: FlightPhase) => void): () => void;
+  onFlightChange(callback: (flight: FlightChange) => void): () => void;
   /** Overlay only: the page listens now and wants the current state. */
   ready(): void;
   /** Overlay only: a ritual started (its pose) or ended (null). Returns an unsubscribe function. */

@@ -17,3 +17,14 @@ export const OVERLAY_MARGIN = 24;
  */
 export const FLIGHT_PHASES = ['takeoff', 'fly', 'land', 'end'] as const;
 export type FlightPhase = (typeof FLIGHT_PHASES)[number];
+
+/**
+ * What main tells the overlay about a flight: the stage, and the horizontal
+ * move of the whole flight in pixels (negative is toward the left of the
+ * screen). The overlay turns Mocha to face the move, and stays turned after
+ * landing until the next flight.
+ */
+export interface FlightChange {
+  phase: FlightPhase;
+  dx: number;
+}

@@ -1,4 +1,9 @@
-import { flightDuration, MAX_FLIGHT_MS, MIN_FLIGHT_DELAY_MS } from '@mocha/core';
+import {
+  flightDuration,
+  MAX_FLIGHT_DELAY_MS,
+  MAX_FLIGHT_MS,
+  MIN_FLIGHT_DELAY_MS,
+} from '@mocha/core';
 import { describe, expect, it } from 'vitest';
 import {
   applyPerchChoice,
@@ -22,6 +27,7 @@ function setup(overrides: Partial<PerchControllerDeps> = {}) {
   const timers = new Map<number, { at: number; every?: number; callback: () => void }>();
   const log: string[] = [];
   const sent: string[] = [];
+  const flights: { phase: string; dx: number }[] = [];
   const positions: { x: number; y: number }[] = [];
   const settled: { x: number; y: number }[] = [];
   let position = { x: 450, y: 350 };
@@ -52,7 +58,10 @@ function setup(overrides: Partial<PerchControllerDeps> = {}) {
     cursor: () => ({ x: -9999, y: -9999 }),
     home: () => undefined,
     ignoreMouse: () => sent.push('mouse-ignored'),
-    send: (phase) => sent.push(phase),
+    send: (flight) => {
+      sent.push(flight.phase);
+      flights.push(flight);
+    },
     settle: (next) => settled.push(next),
     ...overrides,
   };
@@ -73,7 +82,18 @@ function setup(overrides: Partial<PerchControllerDeps> = {}) {
     }
     now = end;
   }
-  return { deps, advance, sent, positions, settled, state, log, timers, at: () => position };
+  return {
+    deps,
+    advance,
+    sent,
+    flights,
+    positions,
+    settled,
+    state,
+    log,
+    timers,
+    at: () => position,
+  };
 }
 
 const FIRST_DELAY = MIN_FLIGHT_DELAY_MS; // random() = 0
@@ -122,6 +142,44 @@ describe('createPerchController', () => {
     expect(t.sent).toEqual(['mouse-ignored', 'takeoff', 'fly', 'land', 'end']);
     expect(t.settled).toEqual([landed]);
     expect(controller.flying).toBe(false);
+  });
+
+  it('tells every stage of a flight to the left that it goes left', () => {
+    const t = setup(); // from x 450 to the first perch at x 16
+    const controller = createPerchController(t.deps);
+    controller.refresh();
+    t.advance(FIRST_DELAY + TAKEOFF_MS + MAX_FLIGHT_MS + FLIGHT_FRAME_MS + LANDING_MS);
+
+    expect(t.flights.map((flight) => flight.phase)).toEqual(['takeoff', 'fly', 'land', 'end']);
+    expect(t.flights.map((flight) => flight.dx)).toEqual([-434, -434, -434, -434]);
+  });
+
+  it('tells every stage of a flight to the right that it goes right', () => {
+    // From the left edge, with a perch picked far to the right of it.
+    const t = setup({ getPosition: () => ({ x: 16, y: 600 }), random: () => 0.9 });
+    const controller = createPerchController(t.deps);
+    controller.refresh();
+    t.advance(MAX_FLIGHT_DELAY_MS + TAKEOFF_MS + MAX_FLIGHT_MS + FLIGHT_FRAME_MS + LANDING_MS);
+
+    const { dx } = t.flights[0] ?? { dx: 0 };
+    expect(dx).toBeGreaterThan(0);
+    expect(t.flights.length).toBeGreaterThanOrEqual(4);
+    expect(new Set(t.flights.slice(0, 4).map((flight) => flight.dx))).toEqual(new Set([dx]));
+  });
+
+  it('is no longer flying when it sends the end, so the overlay may be asked to take the mouse', () => {
+    // Main drops the page's mouse requests while flying; the page asks right after 'end'.
+    let flyingAtEnd: boolean | undefined;
+    let controller: ReturnType<typeof createPerchController> | undefined;
+    const t = setup({
+      send: (flight) => {
+        if (flight.phase === 'end') flyingAtEnd = controller?.flying;
+      },
+    });
+    controller = createPerchController(t.deps);
+    controller.refresh();
+    t.advance(FIRST_DELAY + TAKEOFF_MS + MAX_FLIGHT_MS + FLIGHT_FRAME_MS + LANDING_MS);
+    expect(flyingAtEnd).toBe(false);
   });
 
   it('plans the next flight after landing', () => {

@@ -2,6 +2,7 @@
   "schemaVersion": 1,
   "name": "Mocha (placeholder)",
   "image": "sprite.png",
+  "facing": "left",
   "frameSize": {
     "width": 48,
     "height": 48

@@ -30,6 +30,7 @@ describe('loadDefaultLook', () => {
 
     expect(look.animations.idle.frames.length).toBeGreaterThan(0);
     expect(look.animations).not.toBe(PLACEHOLDER_ANIMATIONS);
+    expect(look.facing).toBe('left'); // the bundled art faces left
     expect(report).not.toHaveBeenCalled();
   });
 
@@ -39,6 +40,7 @@ describe('loadDefaultLook', () => {
     const look = await loadDefaultLook(() => Promise.reject(new Error('offline')), report);
 
     expect(look.animations).toBe(PLACEHOLDER_ANIMATIONS);
+    expect(look.facing).toBe('left');
     expect(report).toHaveBeenCalledWith(expect.stringContaining('using the placeholder'));
   });
 });

@@ -17,7 +17,11 @@ describe('loadSkin', () => {
 
     const result = await loadSkin(MANIFEST, loadImage);
 
-    expect(result).toEqual({ ok: true, skin: { manifest: MANIFEST, image: image(96) } });
+    // The parsed manifest has the defaults filled in: the art faces left.
+    expect(result).toEqual({
+      ok: true,
+      skin: { manifest: { ...MANIFEST, facing: 'left' }, image: image(96) },
+    });
     expect(loadImage).toHaveBeenCalledWith('sprite.png');
   });
 

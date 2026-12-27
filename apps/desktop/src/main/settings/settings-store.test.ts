@@ -54,6 +54,35 @@ describe('createSettingsStore', () => {
       });
     });
 
+    describe('the chat week switch (ADR-0013)', () => {
+      const load = async (features: unknown) => {
+        const { files } = memoryFiles(JSON.stringify({ ai: { provider: 'local', features } }));
+        return (await createSettingsStore(PATH, files, logger).load()).ai?.features;
+      };
+
+      it('stays off in a file written before the switch existed', async () => {
+        await expect(load({ chat: true, chatBrowsing: true })).resolves.toMatchObject({
+          chat: true,
+          chatBrowsing: true,
+          chatWeek: false,
+        });
+      });
+
+      it('reads it when it is on', async () => {
+        await expect(load({ chat: true, chatWeek: true })).resolves.toMatchObject({
+          chatWeek: true,
+        });
+      });
+
+      it('treats junk as off and keeps the other switches', async () => {
+        await expect(load({ chat: true, chatWeek: 'yes' })).resolves.toMatchObject({
+          chat: true,
+          chatWeek: false,
+        });
+        await expect(load('junk')).resolves.toMatchObject({ chat: false, chatWeek: false });
+      });
+    });
+
     it('drops only invalid preferences and keeps the rest', async () => {
       const { files } = memoryFiles(
         JSON.stringify({

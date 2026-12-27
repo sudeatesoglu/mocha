@@ -1,6 +1,7 @@
 import { DatabaseSync } from 'node:sqlite';
 import {
   CONVERSATION_IDLE_MS,
+  type DayNumbers,
   MESSAGE_RETENTION_DAYS,
   NO_BROWSER_CAPABILITIES,
   type Prompt,
@@ -11,7 +12,7 @@ import type { AiProblem } from '../../shared/ai.ts';
 import { createMemoryRepository, type MemoryRepository } from '../db/memory-repository.ts';
 import { MIGRATIONS, runMigrations } from '../db/migrations.ts';
 import type { AiProvider, AiResult } from './ai-provider.ts';
-import { createChatService, recentPages, toPastChat } from './chat-service.ts';
+import { CHAT_BUDGET_TOKENS, createChatService, recentPages, toPastChat } from './chat-service.ts';
 
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
@@ -31,7 +32,7 @@ function setup() {
     aiOff: false,
   };
   const prompts: Prompt[] = [];
-  const holder: { browsing?: RecentPage[] | undefined } = {};
+  const holder: { browsing?: RecentPage[] | undefined; week?: DayNumbers[] | undefined } = {};
   const provider: AiProvider = {
     answer: vi.fn(async (prompt: Prompt, options?: { onText?: (piece: string) => void }) => {
       prompts.push(prompt);
@@ -46,6 +47,7 @@ function setup() {
     provider: () => (world.aiOff ? undefined : (world.problem ?? provider)),
     context: () => ({
       ...(holder.browsing && { browsing: holder.browsing }),
+      ...(holder.week && { week: holder.week }),
       today: {
         day: 'today',
         minutesWorked: 200,
@@ -68,6 +70,9 @@ function setup() {
     },
     set browsing(pages: RecentPage[] | undefined) {
       holder.browsing = pages;
+    },
+    set week(days: DayNumbers[] | undefined) {
+      holder.week = days;
     },
   };
 }
@@ -106,6 +111,28 @@ describe('createChatService', () => {
       { when: '2 minutes ago', kind: 'video', site: 'youtube.com' },
     ]);
     expect(dataOf(s.prompts[1] as Prompt)).not.toHaveProperty('pagesLately');
+  });
+
+  it('keeps the prompt budget at 3000 tokens, with or without the week', () => {
+    expect(CHAT_BUDGET_TOKENS).toBe(3_000);
+  });
+
+  it('passes the week only when the context has it, and says which day is today', async () => {
+    const day = (name: string, minutesWorked: number) => ({
+      day: name,
+      minutesWorked,
+      breaksTaken: 1,
+      longestWorkWithoutBreakMinutes: 30,
+    });
+    s.week = [day('Mon', 0), day('Tue', 120)];
+    await s.chat.send('How was my week?');
+    s.week = undefined;
+    await s.chat.send('And now?');
+
+    const first = dataOf(s.prompts[0] as Prompt);
+    expect(first.week).toEqual([day('Mon', 0), day('Tue', 120)]);
+    expect(String(first.weekNote)).toContain('Today is Wed');
+    expect(dataOf(s.prompts[1] as Prompt)).not.toHaveProperty('week');
   });
 
   it('keeps the conversation and sends it with the next message', async () => {

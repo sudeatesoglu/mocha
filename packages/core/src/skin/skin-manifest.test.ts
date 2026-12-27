@@ -58,6 +58,18 @@ describe('parseSkinManifest', () => {
     expect(parseSkinManifest(manifest({ animations, author: 'Test Artist' })).ok).toBe(true);
   });
 
+  it('says the art faces left unless the manifest says otherwise', () => {
+    const plain = parseSkinManifest(manifest());
+    const right = parseSkinManifest(manifest({ facing: 'right' }));
+
+    expect(plain.ok && plain.value.facing).toBe('left');
+    expect(right.ok && right.value.facing).toBe('right');
+  });
+
+  it('rejects a facing that is not left or right', () => {
+    expect(errorsOf(manifest({ facing: 'up' })).join()).toContain('facing');
+  });
+
   it('requires an idle animation, which every other state falls back to', () => {
     expect(errorsOf(manifest({ animations: {} })).join()).toContain('animations.idle');
   });

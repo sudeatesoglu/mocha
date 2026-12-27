@@ -4,8 +4,11 @@ import {
   createGameLoop,
   createPetAnimator,
   createReactionDetector,
+  type Facing,
+  facingAfter,
   type Gaze,
   gazeOffset,
+  isMirrored,
   type Look,
   type Reaction,
   type RitualPose,
@@ -15,6 +18,7 @@ import { drawAccessories } from './accessories.ts';
 import { createBrowserScheduler } from './browser-scheduler.ts';
 import { loadDefaultLook } from './default-skin.ts';
 import { createEffects } from './effects.ts';
+import { canvasPoint, facingTransform } from './facing-view.ts';
 import { isOpaqueAt, type Point } from './hit-test.ts';
 import { loadImage } from './load-image.ts';
 import { createPressGesture } from './press-gesture.ts';
@@ -45,9 +49,24 @@ const context = canvas.getContext('2d', { willReadFrequently: true });
 if (!context) throw new Error('2D canvas context is unavailable');
 
 // A broken skin is reported, and Mocha appears as the placeholder.
-const { appearance, animations } = await loadDefaultLook(loadImage, (message) =>
-  window.mocha.reportError({ message }),
-);
+const {
+  appearance,
+  animations,
+  facing: nativeFacing,
+} = await loadDefaultLook(loadImage, (message) => window.mocha.reportError({ message }));
+
+// Which way Mocha looks. A flight turns it to face the way it goes, by
+// mirroring the whole canvas: the art, the pupil, what Mocha wears, the
+// shadow and the effects turn together. It stays turned after landing.
+const view: HTMLCanvasElement = canvas; // narrowed: `canvas` is not inside functions
+let facing: Facing = nativeFacing;
+let mirrored = false;
+
+function turn(next: Facing): void {
+  facing = next;
+  mirrored = isMirrored(next, nativeFacing);
+  view.style.transform = facingTransform(facing, nativeFacing);
+}
 
 // Clicks pass through the window except where Mocha is drawn. The main
 // process is told only when the state changes, not on every mouse move.
@@ -70,7 +89,10 @@ function refreshHitTest(): void {
   // Stay interactive while pressed: becoming click-through mid-drag would
   // lose the release, and the drag would never end.
   if (press.pressed) return;
-  setInteractive(pointer !== undefined && isOpaqueAt(pixels, pointer, OVERLAY_SCALE));
+  setInteractive(
+    pointer !== undefined &&
+      isOpaqueAt(pixels, canvasPoint(pointer, OVERLAY_SIZE, mirrored), OVERLAY_SCALE),
+  );
 }
 
 // Picks the frame to show: idle, with a blink now and then.
@@ -120,7 +142,9 @@ let gaze: Gaze = { x: 0, y: 0 };
 function updateGaze(): boolean {
   const eye = appearance.eyeCenter(animator.frame);
   if (!cursor || !eye) return false; // closed eye or no cursor yet: keep looking
-  const next = gazeOffset(eye, { x: cursor.x / OVERLAY_SCALE, y: cursor.y / OVERLAY_SCALE });
+  // The canvas holds the art unmirrored, so the cursor is mirrored to match.
+  const target = canvasPoint(cursor, OVERLAY_SIZE, mirrored);
+  const next = gazeOffset(eye, { x: target.x / OVERLAY_SCALE, y: target.y / OVERLAY_SCALE });
   if (next.x === gaze.x && next.y === gaze.y) return false;
   gaze = next;
   return true;
@@ -253,7 +277,8 @@ window.mocha.onRestingChange((next) => {
 
 // A flight to a new perch: a hop, the flight, a hop, then back to rest.
 // Main moves the window; a skin without `fly` shows idle for the flight.
-window.mocha.onFlightChange((phase) => {
+window.mocha.onFlightChange(({ phase, dx }) => {
+  turn(facingAfter(facing, dx));
   effects.clear();
   if (phase === 'takeoff' || phase === 'land') animator.play('hop');
   else if (phase === 'fly') animator.play('fly');

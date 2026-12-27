@@ -1174,8 +1174,8 @@ if (!app.requestSingleInstanceLock()) {
       cursor: () => screen.getCursorScreenPoint(),
       home: () => perchHome,
       ignoreMouse: () => window.setIgnoreMouseEvents(true, { forward: true }),
-      send: (phase) => {
-        if (!window.isDestroyed()) window.webContents.send(IpcChannel.OverlayFlight, phase);
+      send: (flight) => {
+        if (!window.isDestroyed()) window.webContents.send(IpcChannel.OverlayFlight, flight);
       },
       settle,
       ...(devPerchMs > 0 && Number.isFinite(devPerchMs) ? { delayMs: devPerchMs } : {}),

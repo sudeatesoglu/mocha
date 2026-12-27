@@ -30,6 +30,7 @@ const MANIFEST: SkinManifest = {
   schemaVersion: 1,
   name: 'Test',
   image: 'sprite.png',
+  facing: 'left',
   frameSize: { width: 48, height: 48 },
   animations: {
     idle: {

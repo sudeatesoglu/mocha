@@ -1,7 +1,7 @@
 import type { BrowsingPose, Look, RitualPose } from '@mocha/core';
 import { contextBridge, ipcRenderer } from 'electron';
 import { IpcChannel, type MochaBridge } from '../shared/ipc-channels.ts';
-import type { FlightPhase } from '../shared/overlay.ts';
+import type { FlightChange } from '../shared/overlay.ts';
 import type { SoundKind } from '../shared/sounds.ts';
 
 // Expose a small, explicit API instead of ipcRenderer itself, so a page can
@@ -33,7 +33,7 @@ const bridge: MochaBridge = {
     return () => ipcRenderer.removeListener(IpcChannel.OverlayResting, listener);
   },
   onFlightChange: (callback) => {
-    const listener = (_event: unknown, phase: FlightPhase) => callback(phase);
+    const listener = (_event: unknown, flight: FlightChange) => callback(flight);
     ipcRenderer.on(IpcChannel.OverlayFlight, listener);
     return () => ipcRenderer.removeListener(IpcChannel.OverlayFlight, listener);
   },

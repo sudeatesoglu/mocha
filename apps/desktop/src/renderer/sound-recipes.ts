@@ -1,4 +1,5 @@
 import type { SoundKind } from '../shared/sounds.ts';
+import cawUrl from './sounds/caw.wav?url';
 
 /** One tone of a sound: its pitch, when it starts and how long it lasts, in seconds. */
 export interface Tone {
@@ -6,14 +7,6 @@ export interface Tone {
   at: number;
   duration: number;
   wave: 'sine' | 'triangle' | 'square' | 'sawtooth';
-  /** The pitch glides to this, in Hz, by the end of the tone. */
-  endFrequency?: number;
-  /** The loudest level of the tone; the quiet default fits the soft waves. */
-  volume?: number;
-  /** The tone goes through a band-pass filter around this pitch, in Hz. */
-  filter?: number;
-  /** The loudness pulses at this rate, in Hz: a rattle. */
-  rattle?: number;
 }
 
 // Pitches of the notes used, in Hz.
@@ -26,10 +19,10 @@ const E6 = 1318.51;
 const G6 = 1567.98;
 
 /**
- * Mocha's sounds as data: short, quiet chiptune phrases made from tones,
- * synthesized at play time, so the app ships no audio files.
+ * Mocha's chiptune sounds as data: short, quiet phrases made from tones,
+ * synthesized at play time. The caw is the one recording, in SAMPLES below.
  */
-export const SOUNDS: Readonly<Record<SoundKind, readonly Tone[]>> = {
+export const SOUNDS: Readonly<Record<Exclude<SoundKind, 'caw'>, readonly Tone[]>> = {
   // Two quick rising chirps.
   pet: [
     { frequency: A5, at: 0, duration: 0.06, wave: 'triangle' },
@@ -57,28 +50,21 @@ export const SOUNDS: Readonly<Record<SoundKind, readonly Tone[]>> = {
     { frequency: G6, at: 0.09, duration: 0.08, wave: 'sine' },
     { frequency: E6, at: 0.18, duration: 0.14, wave: 'sine' },
   ],
-  // One rough "kraa", falling: two slightly detuned sawtooth voices sliding
-  // down through a band-pass, with a fast pulse for the rattle.
-  caw: [
-    {
-      frequency: 520,
-      endFrequency: 260,
-      at: 0,
-      duration: 0.24,
-      wave: 'sawtooth',
-      volume: 0.1,
-      filter: 1200,
-      rattle: 70,
-    },
-    {
-      frequency: 529,
-      endFrequency: 264,
-      at: 0,
-      duration: 0.24,
-      wave: 'sawtooth',
-      volume: 0.1,
-      filter: 1200,
-      rattle: 70,
-    },
-  ],
+};
+
+/** A sound that is a recorded clip, not synthesized tones. */
+export interface Sample {
+  /** Where the built app serves the clip from: a file of the app, never a data: URL. */
+  url: string;
+  /**
+   * How loud the clip plays, 0 to 1. The clip is normalised to -3 dBFS, so this
+   * one number sets its loudness: 0.087 puts its RMS where the old synthesized
+   * caw had it. Change only this to make the caw louder or softer.
+   */
+  gain: number;
+}
+
+/** The sounds played from a recording; the raven call (see docs/skins.md, Credits). */
+export const SAMPLES: Readonly<Partial<Record<SoundKind, Sample>>> = {
+  caw: { url: cawUrl, gain: 0.087 },
 };

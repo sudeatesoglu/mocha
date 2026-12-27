@@ -109,7 +109,10 @@ const animator = createPetAnimator(animations, { random: Math.random });
 const reactions = createReactionDetector();
 const effects = createEffects();
 // Sounds, while the user has them on; main says so and when to play.
-const sounds = createSoundPlayer(() => new AudioContext());
+const sounds = createSoundPlayer(
+  () => new AudioContext(),
+  async (url) => (await fetch(url)).arrayBuffer(),
+);
 // A pointer that rests on Mocha asks main for a caw; main decides. It
 // replaces the chirp that hovering used to play.
 const dwell = createHoverDwell(CAW_DWELL_MS, () => window.mocha.requestCaw());

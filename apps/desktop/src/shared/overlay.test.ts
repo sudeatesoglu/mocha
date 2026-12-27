@@ -1,5 +1,6 @@
+import { STROKES } from '@mocha/core';
 import { describe, expect, it } from 'vitest';
-import { parseFlightChange } from './overlay.ts';
+import { FLIGHT_STROKES, parseFlightChange } from './overlay.ts';
 
 describe('parseFlightChange', () => {
   it('accepts a phase with the move, with or without a stroke', () => {
@@ -31,5 +32,11 @@ describe('parseFlightChange', () => {
     ['a stroke that is not a string', { phase: 'fly', dx: 1, stroke: 3 }],
   ])('drops %s', (_case, value) => {
     expect(parseFlightChange(value)).toBeUndefined();
+  });
+});
+
+describe('FLIGHT_STROKES', () => {
+  it('is the same list as core, which the preload cannot import as a value', () => {
+    expect([...FLIGHT_STROKES]).toEqual([...STROKES]);
   });
 });

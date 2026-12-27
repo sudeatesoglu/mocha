@@ -66,6 +66,7 @@ import { createTodayStats } from './activity/today-stats.ts';
 import { createAiAccess } from './ai/ai-access.ts';
 import { type AiSettings, DEFAULT_AI, providerFor, readerFor, tryAi } from './ai/ai-settings.ts';
 import { createChatService, recentPages, toPastChat } from './ai/chat-service.ts';
+import { createChatWeek } from './ai/chat-week.ts';
 import { writeComment } from './ai/comment-writer.ts';
 import { createInsightService } from './ai/insight-service.ts';
 import { createKeyStore } from './ai/key-store.ts';
@@ -792,6 +793,7 @@ if (!app.requestSingleInstanceLock()) {
     // Mocha's memory and chat (ADR-0013), when the database opened.
     const memory = database ? createMemoryRepository(database) : undefined;
     const chatOn = () => ai.provider !== 'off' && ai.features.chat;
+    const chatWeek = sessions ? createChatWeek(() => ai, sessions, console) : () => undefined;
     const chatService = memory
       ? createChatService({
           memory,
@@ -800,8 +802,10 @@ if (!app.requestSingleInstanceLock()) {
             providerFor(ai, { fetch: aiFetch, claudeKey: () => keys.open(ai.claudeKey) }),
           context: () => {
             const today = todayStats(Date.now());
+            const week = chatWeek(Date.now());
             return {
               ...(today && { today: dayNumbers('today', today) }),
+              ...(week && { week }),
               ...(chatSeesBrowsing(ai) && {
                 browsing: recentPages(awareness.recent(), browser.capabilities, Date.now()),
               }),

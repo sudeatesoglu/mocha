@@ -52,7 +52,7 @@ The memory is robust by construction:
 - triggers that keep the search index in step
 - a cap on the number of memories, dropping the least used first
 
-Browser data never enters the memory. "Forget everything" in the Tower and in Settings deletes the conversations, summaries and memories. With `secure_delete` on, the WAL emptied and the file vacuumed, nothing is left in the file. A weekly insight is kept until the next one replaces it. Comments are never stored. Prompts and answers are never logged.
+Browser data never enters the memory. **New chat** in the Tower ends the chat going on without deleting it: the next message starts a fresh one, the old turns leave the prompt, and the old chat is summed up soon after, so its summary and memories still count (and chats can be listed later). An answer still being written is stopped and kept nowhere. "Forget everything" in the Tower and in Settings deletes the conversations, ended ones included, and the summaries and memories. With `secure_delete` on, the WAL emptied and the file vacuumed, nothing is left in the file. A weekly insight is kept until the next one replaces it. Comments are never stored. Prompts and answers are never logged.
 
 **The persona is shared.** One system prompt in `@mocha/core` describes Mocha for every feature: playful like its comments (#176), never hurtful, never guilt, short, honest that it is a raven in a computer and not a person or a doctor. It is unit-tested for what it must always say, and so is the code that builds each prompt from only the allowed data.
 

@@ -29,8 +29,10 @@ import {
   type ChatSendState,
   chatView,
   dropsBubbles,
+  freshChat,
   inputAfterFailure,
   inputAfterRetry,
+  NEW_CHAT_FAILED_TEXT,
   nextChatState,
   pendingBubbles,
   rememberedAfter,
@@ -282,6 +284,7 @@ const chatInput = element('chat-input', HTMLTextAreaElement);
 const chatSend = chatForm.querySelector('button') as HTMLButtonElement;
 const chatRetry = element('chat-retry', HTMLButtonElement);
 const memoriesButton = element('chat-memories', HTMLButtonElement);
+const chatNew = element('chat-new', HTMLButtonElement);
 const memoriesBack = element('memories-back', HTMLButtonElement);
 const memoryList = element('memory-list', HTMLUListElement);
 const memoriesEmpty = element('memories-empty', HTMLElement);
@@ -297,9 +300,14 @@ function bubble(from: ChatEntry['from'], text: string): HTMLLIElement {
   return item;
 }
 
+// Whether the chat could be used when last asked, to go back to if a new chat fails.
+let chatAvailable = false;
+
 function setChatAvailable(available: boolean): void {
+  chatAvailable = available;
   chatInput.disabled = !available;
   chatSend.disabled = !available;
+  chatNew.disabled = !available;
   chatStatus.textContent = available ? '' : CHAT_PROBLEM_TEXTS.off;
 }
 
@@ -378,8 +386,11 @@ async function askMocha(): Promise<void> {
     drawChat();
   });
   if (reply.ok) {
-    // The kept answer is the cleaned one: show that, not the raw pieces.
-    chatState = nextChatState(chatState, { type: 'answered', token, text: reply.text });
+    // The kept answer is the cleaned one: show that, not the raw pieces. After a new chat
+    // the state has moved on and this old answer is ignored.
+    const before = chatState;
+    chatState = nextChatState(before, { type: 'answered', token, text: reply.text });
+    if (!applied(before, chatState)) return;
     drawChat();
     chatInput.focus();
     return;
@@ -406,6 +417,33 @@ function settleChat(before: ChatSendState): void {
   drawChat();
   if (chatState.phase === 'failed' && chatState.problem === 'off') setChatAvailable(false);
   else chatInput.focus();
+}
+
+/**
+ * Ends the chat going on and shows an empty one. The state is reset first, with a new token,
+ * so the answer main is aborting (or any late piece of it) never draws into the new log.
+ */
+async function startNewChat(): Promise<void> {
+  chatState = nextChatState(chatState, { type: 'reset' });
+  userBubble = undefined;
+  answerBubble = undefined;
+  chatLog.replaceChildren();
+  drawChat();
+  // Locked until main has ended the old chat, so a message cannot reach it.
+  chatInput.disabled = true;
+  chatNew.disabled = true;
+  const view = freshChat(await window.tower.newChat().catch(() => undefined));
+  if (!view) {
+    // Nothing is known about the old chat: leave the log empty, unlock the page as it was,
+    // and say so.
+    setChatAvailable(chatAvailable);
+    chatStatus.textContent = NEW_CHAT_FAILED_TEXT;
+    return;
+  }
+  drawRemembered(view.learned);
+  for (const { from, text } of view.entries) bubble(from, text);
+  setChatAvailable(view.available);
+  if (view.available) chatInput.focus();
 }
 
 async function stopAnswer(): Promise<void> {
@@ -523,6 +561,7 @@ forgetAll.addEventListener('click', async () => {
 
 talkButton.addEventListener('click', () => void openChat());
 chatBack.addEventListener('click', () => showView('main', talkButton));
+chatNew.addEventListener('click', () => void startNewChat());
 memoriesButton.addEventListener('click', async () => {
   confirmForget = false;
   forgetAll.textContent = 'Forget everything';

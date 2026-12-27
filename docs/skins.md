@@ -104,6 +104,11 @@ The placeholder uses an eight-color ink palette. Skins may use any colors, but s
 | `bob` | While music plays on a music site in the browser: bobbing to it, for example | No |
 | `shiny` | While the user is on a shopping site in the browser: shiny eyes, for example | No |
 | `scribble` | While the user types a lot on a page in the browser (on average at least a key a second over half a minute), whatever the site | No |
+| `stare` | Mocha turns to look at the user, now and then when idle or after a flight. One-shot (`"loop": false`); the app holds the last frame for 1.5 to 3 s. Draw it front-on and symmetric, with two eyes; leave out the `eye` anchor, so no pupil or gaze is drawn on top. Give its frames `neck` and `head` anchors, so a worn hat and scarf stay on | No |
+| `startle` | Mocha is startled by a cursor that rests close to it. One-shot, drawn front-on like `stare`, with the same anchors | No |
+| `gape` | The beak open while Mocha caws. One-shot, about 0.5 s, front-on like `stare`, with the same anchors | No |
+
+`stare`, `startle` and `gape` are one-shots: a skin without them shows its base pose instead, and nothing breaks. The Baby skin has none of them; the Adult skin will.
 
 The browser animations need the Mocha browser extension, and play only for what the user lets Mocha know about their browsing ([ADR-0012](adr/0012-what-mocha-may-know-about-browsing.md)). Like `tired`, each one is held instead of `idle` and other animations return to it. A focus session and a tired Mocha come first, and breaks, rituals and pausing win over all of them. They look at the screen or a page rather than at the cursor, so draw the pupil in the sprite and omit the eye anchor.
 

@@ -22,6 +22,7 @@ const aiSchema = z.object({
     .object({
       chat: z.boolean().catch(false),
       chatBrowsing: z.boolean().catch(false),
+      chatWeek: z.boolean().catch(false),
       insights: z.boolean().catch(false),
       comments: z.boolean().catch(false),
     })

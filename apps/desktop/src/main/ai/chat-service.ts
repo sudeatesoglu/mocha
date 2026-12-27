@@ -62,10 +62,16 @@ export interface ChatDeps {
   /** The model to ask, why there is none, or undefined while AI is off. */
   provider(): AiProvider | AiProblem | undefined;
   /**
-   * What Mocha may know besides the chat (ADR-0013): numbers, and the last
-   * half hour of browsing only when the user allows it.
+   * What Mocha may know besides the chat (ADR-0013): today's numbers, the
+   * past week's numbers and the last half hour of browsing only when the
+   * user allows each.
    */
-  context(): { today?: DayNumbers; feelings?: MochaFeelings; browsing?: RecentPage[] };
+  context(): {
+    today?: DayNumbers;
+    week?: readonly DayNumbers[];
+    feelings?: MochaFeelings;
+    browsing?: RecentPage[];
+  };
   now(): number;
 }
 

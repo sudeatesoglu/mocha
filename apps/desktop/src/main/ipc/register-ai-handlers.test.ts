@@ -21,7 +21,7 @@ const VIEW: AiView = {
   readerModel: null,
   claudeModel: 'claude-haiku-5-5',
   hasClaudeKey: false,
-  features: { chat: false, chatBrowsing: false, insights: false, comments: false },
+  features: { chat: false, chatBrowsing: false, chatWeek: false, insights: false, comments: false },
 };
 
 describe('registerAiHandlers', () => {

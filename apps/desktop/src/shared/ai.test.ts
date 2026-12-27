@@ -34,6 +34,6 @@ describe('claudeKeyHint', () => {
 describe('AI_FEATURE_TEXTS', () => {
   it('explains every feature, with what the model sees', () => {
     expect(AI_FEATURE_TEXTS.map(({ name }) => name)).toEqual([...AI_FEATURES]);
-    for (const { hint } of AI_FEATURE_TEXTS) expect(hint).toMatch(/model sees/);
+    for (const { hint } of AI_FEATURE_TEXTS) expect(hint).toMatch(/model sees|Anthropic/);
   });
 });

@@ -180,6 +180,23 @@ export {
 export { type AnimationPlayer, createAnimationPlayer } from './pet/animation-player.ts';
 export { type BlinkTimer, type BlinkTimerOptions, createBlinkTimer } from './pet/blink-timer.ts';
 export { type Facing, facingAfter, isMirrored } from './pet/facing.ts';
+export {
+  BOB_PX,
+  BURST_BEATS,
+  FLARE_BEAT_MS,
+  type FlightWing,
+  GLIDE_MS,
+  LANDING_GLIDE_MS,
+  RAMP_MS,
+  STROKES,
+  type Stroke,
+  SWAY_PERIOD_MS,
+  SWAY_PX,
+  strokeFramePosition,
+  TAKEOFF_BEAT_MS,
+  WING_BEAT_MS,
+  wingAt,
+} from './pet/flight-motion.ts';
 export { type Gaze, type GazeOptions, gazeOffset } from './pet/gaze.ts';
 export {
   DEFAULT_NEEDS_CONFIG,

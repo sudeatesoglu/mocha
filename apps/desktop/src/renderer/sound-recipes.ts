@@ -5,7 +5,15 @@ export interface Tone {
   frequency: number;
   at: number;
   duration: number;
-  wave: 'sine' | 'triangle' | 'square';
+  wave: 'sine' | 'triangle' | 'square' | 'sawtooth';
+  /** The pitch glides to this, in Hz, by the end of the tone. */
+  endFrequency?: number;
+  /** The loudest level of the tone; the quiet default fits the soft waves. */
+  volume?: number;
+  /** The tone goes through a band-pass filter around this pitch, in Hz. */
+  filter?: number;
+  /** The loudness pulses at this rate, in Hz: a rattle. */
+  rattle?: number;
 }
 
 // Pitches of the notes used, in Hz.
@@ -48,5 +56,29 @@ export const SOUNDS: Readonly<Record<SoundKind, readonly Tone[]>> = {
     { frequency: C6, at: 0, duration: 0.08, wave: 'sine' },
     { frequency: G6, at: 0.09, duration: 0.08, wave: 'sine' },
     { frequency: E6, at: 0.18, duration: 0.14, wave: 'sine' },
+  ],
+  // One rough "kraa", falling: two slightly detuned sawtooth voices sliding
+  // down through a band-pass, with a fast pulse for the rattle.
+  caw: [
+    {
+      frequency: 520,
+      endFrequency: 260,
+      at: 0,
+      duration: 0.24,
+      wave: 'sawtooth',
+      volume: 0.1,
+      filter: 1200,
+      rattle: 70,
+    },
+    {
+      frequency: 529,
+      endFrequency: 264,
+      at: 0,
+      duration: 0.24,
+      wave: 'sawtooth',
+      volume: 0.1,
+      filter: 1200,
+      rattle: 70,
+    },
   ],
 };

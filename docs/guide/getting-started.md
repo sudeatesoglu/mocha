@@ -8,7 +8,7 @@ Mocha lives in the corner of your screen on macOS.
 
 ## Around Mocha
 
-- **Pet it** by moving your cursor onto it. Four quick clicks make it dizzy.
+- **Pet it** by moving your cursor onto it. Four quick clicks make it dizzy. With sounds on, rest the cursor on it for a moment and it caws, at most once in 20 seconds and never while it keeps quiet.
 - **Drag it** anywhere; it remembers the spot. Clicks pass through everywhere except Mocha itself.
 - **Double-click it**, or choose **Open Tower**, to visit its room. If you have turned on the chat, **Talk** has **New chat**, **Past chats** and **What Mocha remembers** (see [Mocha with AI](./ai)).
 - **Focus with Mocha** from the menu bar for a 25, 40 or 50-minute session: Mocha reads next to you, and a break starts when the time is up.

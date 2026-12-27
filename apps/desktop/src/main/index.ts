@@ -63,15 +63,8 @@ import { createBreakController } from './activity/break-controller.ts';
 import { createChangeReporter } from './activity/change-reporter.ts';
 import { createSessionRecorder, SESSION_HEARTBEAT_MS } from './activity/session-recorder.ts';
 import { createTodayStats } from './activity/today-stats.ts';
-import {
-  type AiSettings,
-  aiView,
-  applyAiChange,
-  DEFAULT_AI,
-  providerFor,
-  readerFor,
-  tryAi,
-} from './ai/ai-settings.ts';
+import { createAiAccess } from './ai/ai-access.ts';
+import { type AiSettings, DEFAULT_AI, providerFor, readerFor, tryAi } from './ai/ai-settings.ts';
 import { createChatService, recentPages } from './ai/chat-service.ts';
 import { writeComment } from './ai/comment-writer.ts';
 import { createInsightService } from './ai/insight-service.ts';
@@ -91,7 +84,7 @@ import { createMemoryRepository } from './db/memory-repository.ts';
 import { createNeedsRepository } from './db/needs-repository.ts';
 import { openDatabase } from './db/open-database.ts';
 import { createSessionRepository } from './db/session-repository.ts';
-import { type AiAccess, registerAiHandlers } from './ipc/register-ai-handlers.ts';
+import { registerAiHandlers } from './ipc/register-ai-handlers.ts';
 import { type ChatAccess, registerChatHandlers } from './ipc/register-chat-handlers.ts';
 import { registerIpcHandlers } from './ipc/register-ipc-handlers.ts';
 import { registerOverlayHandlers } from './ipc/register-overlay-handlers.ts';
@@ -787,28 +780,15 @@ if (!app.requestSingleInstanceLock()) {
       awareness.keepRecent(chatSeesBrowsing(ai));
       void settings.update({ ai });
     };
-    const canStoreKey = () => safeStorage.isEncryptionAvailable();
-    const aiAccess: AiAccess = {
-      view: async () => aiView(ai, await ollamaModels(aiFetch), canStoreKey()),
-      async change(change) {
-        const models = await ollamaModels(aiFetch);
-        setAi(applyAiChange(ai, change, models));
-        return aiView(ai, models, canStoreKey());
-      },
-      async saveKey(key) {
-        const sealed = keys.seal(key);
-        if (sealed) setAi({ ...ai, claudeKey: sealed });
-        return aiAccess.view();
-      },
-      async forgetKey() {
-        const { claudeKey: _, ...rest } = ai;
-        setAi(rest);
-        return aiAccess.view();
-      },
+    const aiAccess = createAiAccess({
+      ai: () => ai,
+      setAi,
+      keys,
+      localModels: () => ollamaModels(aiFetch),
       tryIt: () =>
         tryAi(providerFor(ai, { fetch: aiFetch, claudeKey: () => keys.open(ai.claudeKey) })),
       forgetEverything: () => memory?.forgetEverything(),
-    };
+    });
     // Mocha's memory and chat (ADR-0013), when the database opened.
     const memory = database ? createMemoryRepository(database) : undefined;
     const chatOn = () => ai.provider !== 'off' && ai.features.chat;

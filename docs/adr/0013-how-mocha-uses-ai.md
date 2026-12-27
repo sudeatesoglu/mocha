@@ -23,7 +23,7 @@ We will make every AI feature opt-in, local first, and limited to what the user 
 
 **Where the model runs.** The user picks one:
 - **On this computer (the default choice):** a model served by [Ollama](https://ollama.com) on `127.0.0.1`. Nothing leaves the computer. The user installs Ollama and a model; Settings lists the models it finds and says what to do when there are none.
-- **Claude, with the user's own API key:** for better answers. Settings says plainly, before the key is saved, that the messages and the data listed below go to Anthropic under the user's own account. The key is encrypted with the operating system's keychain (Electron's `safeStorage`), never kept in `settings.json` in plain text, and never logged.
+- **Claude, with the user's own API key:** for better answers. Settings says plainly, before the key is saved, that the messages and the data listed below go to Anthropic under the user's own account. The key is encrypted with the operating system's keychain (Electron's `safeStorage`), never kept in `settings.json` in plain text, and never logged. Mocha asks the keychain for access only when a key is saved or a saved key is used.
 
 Mocha has no server and no key of its own. Only the main process talks to a model, and only to `127.0.0.1` or `api.anthropic.com`. The windows' content security policy stays as it is.
 

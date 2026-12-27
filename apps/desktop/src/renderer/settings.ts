@@ -287,7 +287,6 @@ function showAi(view: AiView): void {
   localHint.textContent = localModelHint(view.localModels);
   keyHint.textContent = claudeKeyHint(view);
   forgetKey.hidden = !view.hasClaudeKey;
-  keyInput.disabled = !view.canStoreKey;
   claudeModel.value = view.claudeModel;
   // The reader: Mocha's own model, or one of Ollama's (ADR-0014).
   readerSection.hidden = view.provider === 'off';
@@ -351,7 +350,6 @@ element('ai-key-form', HTMLFormElement).addEventListener('submit', async (event)
   if (!key) return;
   const view = await window.settings.saveClaudeKey(key);
   showAi(view);
-  if (!view.hasClaudeKey) keyHint.textContent = 'That doesn’t look like a Claude API key.';
 });
 forgetKey.addEventListener('click', async () => {
   showAi(await window.settings.forgetClaudeKey());

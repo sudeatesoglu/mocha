@@ -22,7 +22,7 @@ export const DEFAULT_AI: AiSettings = {
 };
 
 /** The AI section as Settings shows it: never the key, only whether there is one. */
-export function aiView(ai: AiSettings, localModels: string[] | null, canStoreKey: boolean): AiView {
+export function aiView(ai: AiSettings, localModels: string[] | null): AiView {
   return {
     provider: ai.provider,
     localModels,
@@ -30,7 +30,6 @@ export function aiView(ai: AiSettings, localModels: string[] | null, canStoreKey
     readerModel: ai.readerModel ?? null,
     claudeModel: ai.claudeModel,
     hasClaudeKey: ai.claudeKey !== undefined,
-    canStoreKey,
     features: ai.features,
   };
 }

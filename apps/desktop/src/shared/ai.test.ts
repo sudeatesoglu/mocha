@@ -21,9 +21,13 @@ describe('readerHint', () => {
 
 describe('claudeKeyHint', () => {
   it('says whether the key is kept, and why not', () => {
-    expect(claudeKeyHint({ hasClaudeKey: true, canStoreKey: true })).toMatch(/saved/);
-    expect(claudeKeyHint({ hasClaudeKey: false, canStoreKey: false })).toMatch(/would not be kept/);
-    expect(claudeKeyHint({ hasClaudeKey: false, canStoreKey: true })).toMatch(/encrypted/);
+    expect(claudeKeyHint({ hasClaudeKey: true })).toMatch(/saved/);
+    expect(claudeKeyHint({ hasClaudeKey: false, keyProblem: 'invalid' })).toMatch(/doesn’t look/);
+    expect(claudeKeyHint({ hasClaudeKey: true, keyProblem: 'invalid' })).toMatch(/doesn’t look/);
+    expect(claudeKeyHint({ hasClaudeKey: false, keyProblem: 'cannot-encrypt' })).toMatch(
+      /would not be kept/,
+    );
+    expect(claudeKeyHint({ hasClaudeKey: false })).toMatch(/encrypted/);
   });
 });
 

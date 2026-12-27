@@ -53,4 +53,19 @@ describe('createInteractivity', () => {
     expect(state.set(false)).toBe(false);
     expect(sent).toEqual([true]); // only the original request
   });
+
+  it('follows the stages of a flight: nothing is asked in the air, the cursor is tested at the end', () => {
+    const { sent, state } = setup();
+    state.set(true); // hovering Mocha as the flight starts
+    expect(state.flight('takeoff')).toBe(false);
+    expect(state.interactive).toBe(false);
+    expect(state.set(true)).toBe(false); // a forwarded mouse move in the air
+    expect(state.flight('fly')).toBe(false);
+    expect(state.flight('land')).toBe(false);
+    expect(state.flying).toBe(true); // still click-through while landing
+    expect(state.flight('end')).toBe(true); // the caller must test the cursor now
+    expect(state.flying).toBe(false);
+    expect(state.set(true)).toBe(true); // cursor over Mocha: asked again, so it is clickable
+    expect(sent).toEqual([true, true]);
+  });
 });

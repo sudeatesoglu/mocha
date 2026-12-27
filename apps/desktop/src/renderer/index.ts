@@ -281,6 +281,13 @@ window.mocha.onRestingChange((next) => {
 // Main moves the window; a skin without `fly` shows idle for the flight.
 window.mocha.onFlightChange(({ phase, dx }) => {
   turn(facingAfter(facing, dx));
+  // Main makes the window click-through at take-off and ignores our requests
+  // until the end; at the end the cursor is tested again (the window moved
+  // under it, and the last position from main is fresher than our last mouse move).
+  if (access.flight(phase)) {
+    if (cursor) pointer = cursor;
+    refreshHitTest();
+  }
   effects.clear();
   if (phase === 'takeoff' || phase === 'land') animator.play('hop');
   else if (phase === 'fly') animator.play('fly');

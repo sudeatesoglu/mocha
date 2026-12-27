@@ -29,6 +29,24 @@ export const CHAT_PROBLEM_TEXTS: Readonly<Record<ChatProblem, string>> = {
   stopped: 'Stopped.',
 };
 
+/** A conversation as the Tower lists it among the past chats (ADR-0013). */
+export interface PastChat {
+  id: number;
+  startedAt: number;
+  /** When the user ended it on purpose; null if it simply went quiet. */
+  endedAt: number | null;
+  /** The chat going on now: it cannot be deleted from the list. */
+  open: boolean;
+  summary: string | null;
+  /** Turns still stored; 0 once retention has pruned them. */
+  turns: number;
+  /** The first thing the user said, only for a chat with no summary yet. */
+  opening: string | null;
+}
+
+/** What deleting a past chat did. */
+export type DeleteChatResult = 'deleted' | 'open' | 'missing';
+
 /** A memory as the Tower lists it. */
 export interface MemoryView {
   id: number;

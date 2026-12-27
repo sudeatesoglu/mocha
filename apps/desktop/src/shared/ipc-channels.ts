@@ -10,7 +10,15 @@ import type {
 } from '@mocha/core';
 import type { AiChange, AiTry, AiView } from './ai.ts';
 import type { BrowserView } from './browser.ts';
-import type { ChatReply, ChatView, InsightReply, InsightView, MemoryView } from './chat.ts';
+import type {
+  ChatReply,
+  ChatView,
+  DeleteChatResult,
+  InsightReply,
+  InsightView,
+  MemoryView,
+  PastChat,
+} from './chat.ts';
 import type { CommentShow } from './comment.ts';
 import type { LoginItem } from './login-item.ts';
 import type { FlightPhase } from './overlay.ts';
@@ -135,6 +143,10 @@ export const IpcChannel = {
   TowerChatStop: 'tower:chat-stop',
   /** Tower → main (invoke, no data): ends the chat going on and gives the fresh view. */
   TowerChatNew: 'tower:chat-new',
+  /** Tower → main (invoke, no data): the past chats, newest first, with their summaries. */
+  TowerChatPast: 'tower:chat-past',
+  /** Tower → main (invoke, a chat id): deletes one past chat; its memories stay. */
+  TowerChatDelete: 'tower:chat-delete',
   /** Main → Tower: a piece of Mocha's answer as it arrives. */
   TowerChatText: 'tower:chat-text',
   TowerMemories: 'tower:memories',
@@ -267,6 +279,10 @@ export interface TowerBridge {
   stopChat(): Promise<boolean>;
   /** Ends the chat going on (it is kept, and summed up later) and gives the fresh, empty chat. */
   newChat(): Promise<ChatView>;
+  /** The past chats, newest first, with their summaries. */
+  pastChats(): Promise<PastChat[]>;
+  /** Deletes one past chat (never the one going on); the memories Mocha kept from it stay. */
+  deleteChat(id: number): Promise<DeleteChatResult>;
   memories(): Promise<MemoryView[]>;
   /** False when the new text may not be kept; the list is unchanged then. */
   editMemory(id: number, text: string): Promise<boolean>;

@@ -65,7 +65,7 @@ import { createSessionRecorder, SESSION_HEARTBEAT_MS } from './activity/session-
 import { createTodayStats } from './activity/today-stats.ts';
 import { createAiAccess } from './ai/ai-access.ts';
 import { type AiSettings, DEFAULT_AI, providerFor, readerFor, tryAi } from './ai/ai-settings.ts';
-import { createChatService, recentPages } from './ai/chat-service.ts';
+import { createChatService, recentPages, toPastChat } from './ai/chat-service.ts';
 import { writeComment } from './ai/comment-writer.ts';
 import { createInsightService } from './ai/insight-service.ts';
 import { createKeyStore } from './ai/key-store.ts';
@@ -952,6 +952,8 @@ if (!app.requestSingleInstanceLock()) {
         chatService?.newChat();
         return chatAccess.view();
       },
+      past: () => chatService?.pastChats().map(toPastChat) ?? [],
+      remove: (id) => chatService?.deleteChat(id) ?? 'missing',
       memories: memoryViews,
       edit(id, text) {
         const clean = cleanMemory(text);

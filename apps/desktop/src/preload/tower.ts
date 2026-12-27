@@ -28,6 +28,8 @@ const bridge: TowerBridge = {
   },
   stopChat: () => ipcRenderer.invoke(IpcChannel.TowerChatStop),
   newChat: () => ipcRenderer.invoke(IpcChannel.TowerChatNew),
+  pastChats: () => ipcRenderer.invoke(IpcChannel.TowerChatPast),
+  deleteChat: (id) => ipcRenderer.invoke(IpcChannel.TowerChatDelete, id),
   memories: () => ipcRenderer.invoke(IpcChannel.TowerMemories),
   editMemory: (id, text) => ipcRenderer.invoke(IpcChannel.TowerEditMemory, { id, text }),
   pinMemory: (id, pinned) => ipcRenderer.invoke(IpcChannel.TowerPinMemory, { id, pinned }),

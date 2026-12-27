@@ -45,6 +45,16 @@ import { loadDefaultLook } from './default-skin.ts';
 import { createEffects } from './effects.ts';
 import { createFlicker } from './flicker.ts';
 import { loadImage } from './load-image.ts';
+import {
+  DELETE_CONFIRM_TEXT,
+  deleteNote,
+  focusAfterDelete,
+  NO_PAST_CHATS_TEXT,
+  PAST_CHATS_FAILED_TEXT,
+  type PastChatRow,
+  pastChatList,
+  pastChatRow,
+} from './past-chats.ts';
 import { towerControls } from './tower-controls.ts';
 import { drawRoom, MOCHA_SPOT, ROOM_HEIGHT, ROOM_WIDTH } from './tower-room.ts';
 
@@ -237,7 +247,9 @@ function showList<S extends AccessorySlot | DecorSlot>(
 const chatSection = element('chat', HTMLElement);
 const memoriesSection = element('memories', HTMLElement);
 const insightSection = element('insight', HTMLElement);
+const pastSection = element('past-chats', HTMLElement);
 const VIEWS = {
+  past: pastSection,
   main,
   collection,
   chat: chatSection,
@@ -569,6 +581,112 @@ memoriesButton.addEventListener('click', async () => {
   showView('memories', memoriesBack);
 });
 memoriesBack.addEventListener('click', () => void openChat());
+
+// The past chats (ADR-0013): a read-only list, with the summary of each and a way to delete one.
+// Everything from a model is drawn as text, never as HTML.
+const pastButton = element('chat-past', HTMLButtonElement);
+const pastBack = element('past-back', HTMLButtonElement);
+const pastList = element('past-list', HTMLUListElement);
+const pastEmpty = element('past-empty', HTMLElement);
+const pastStatus = element('past-status', HTMLElement);
+
+let pastRows: PastChatRow[] = [];
+let confirmingDelete: number | undefined;
+
+function pastText(tag: 'span' | 'p', className: string, text: string): HTMLElement {
+  const node = document.createElement(tag);
+  node.className = className;
+  node.textContent = text;
+  return node;
+}
+
+function pastButtonFor(label: string, ariaLabel: string, danger: boolean): HTMLButtonElement {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = danger ? 'small danger' : 'small';
+  button.textContent = label;
+  button.setAttribute('aria-label', ariaLabel);
+  return button;
+}
+
+/** Draws the rows; the buttons come back so focus can be put where it belongs. */
+function drawPastChats(rows: PastChatRow[]): Map<number, HTMLButtonElement> {
+  pastRows = rows;
+  pastEmpty.hidden = rows.length > 0;
+  pastEmpty.textContent = NO_PAST_CHATS_TEXT;
+  const focusable = new Map<number, HTMLButtonElement>();
+  pastList.replaceChildren(
+    ...rows.map((row) => {
+      const item = document.createElement('li');
+      const meta = pastText('span', 'meta', '');
+      meta.append(pastText('span', 'date', row.date));
+      if (row.status) meta.append(pastText('span', 'status', row.status));
+      if (row.turns) meta.append(pastText('span', 'turns', row.turns));
+      item.append(meta, pastText('p', row.grey ? 'summary grey' : 'summary', row.text));
+      if (row.note) item.append(pastText('p', 'note', row.note));
+      if (!row.deletable) return item;
+      const actions = document.createElement('div');
+      actions.className = 'actions';
+      if (confirmingDelete === row.id) {
+        // The safe choice gets the focus.
+        const keep = pastButtonFor('Keep', `Keep chat from ${row.date}`, false);
+        const yes = pastButtonFor('Delete', row.confirmLabel, true);
+        keep.addEventListener('click', () => {
+          confirmingDelete = undefined;
+          drawPastChats(pastRows).get(row.id)?.focus();
+        });
+        yes.addEventListener('click', () => void deletePastChat(row.id));
+        actions.append(yes, keep);
+        item.append(pastText('p', 'confirm', DELETE_CONFIRM_TEXT), actions);
+        focusable.set(row.id, keep);
+        return item;
+      }
+      const del = pastButtonFor('Delete', row.deleteLabel, false);
+      del.addEventListener('click', () => {
+        confirmingDelete = row.id;
+        pastStatus.textContent = '';
+        drawPastChats(pastRows).get(row.id)?.focus();
+      });
+      actions.append(del);
+      item.append(actions);
+      focusable.set(row.id, del);
+      return item;
+    }),
+  );
+  return focusable;
+}
+
+/** Reads the list again from main; false (with a line saying so) when that failed. */
+async function refreshPastChats(): Promise<Map<number, HTMLButtonElement> | undefined> {
+  const list = pastChatList(await window.tower.pastChats().catch(() => undefined));
+  if (!list) {
+    pastStatus.textContent = PAST_CHATS_FAILED_TEXT;
+    return undefined;
+  }
+  return drawPastChats(list.map(pastChatRow));
+}
+
+async function deletePastChat(id: number): Promise<void> {
+  const place = pastRows.filter((row) => row.deletable).findIndex((row) => row.id === id);
+  confirmingDelete = undefined;
+  const result = await window.tower.deleteChat(id).catch(() => undefined);
+  // Whatever happened, the list is read again: it is what main says it is now.
+  const drawn = await refreshPastChats();
+  if (!drawn) return;
+  pastStatus.textContent = deleteNote(result);
+  const left = pastRows.filter((row) => row.deletable);
+  const next = focusAfterDelete(place, left.length);
+  const target = next === undefined ? undefined : drawn.get(left[next]?.id ?? 0);
+  (target ?? pastBack).focus();
+}
+
+pastButton.addEventListener('click', async () => {
+  confirmingDelete = undefined;
+  pastStatus.textContent = '';
+  await refreshPastChats();
+  showView('past', pastBack);
+});
+pastBack.addEventListener('click', () => void openChat());
 
 // The weekly insight (ADR-0013), plain text like the chat.
 const weekButton = element('week', HTMLButtonElement);

@@ -36,6 +36,11 @@ export const ANIMATION_NAMES = [
   'bob',
   'shiny',
   'scribble',
+  // Looking at the user, front-on (see pet/stare.ts), and the beak open
+  // while Mocha caws. One-shots: a skin without them shows its base pose.
+  'stare',
+  'startle',
+  'gape',
 ] as const;
 export type AnimationName = (typeof ANIMATION_NAMES)[number];
 
@@ -126,6 +131,10 @@ const manifestSchema = z
       bob: animationSchema.optional(),
       shiny: animationSchema.optional(),
       scribble: animationSchema.optional(),
+      /** Turning to look at the user, front-on, and the beak open for a caw. */
+      stare: animationSchema.optional(),
+      startle: animationSchema.optional(),
+      gape: animationSchema.optional(),
     }),
   })
   .superRefine((manifest, context) => {

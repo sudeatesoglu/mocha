@@ -3,10 +3,12 @@ import { z } from 'zod';
 import {
   type ChatReply,
   type ChatView,
+  type DeleteChatResult,
   type InsightReply,
   type InsightView,
   MAX_CHAT_MESSAGE,
   type MemoryView,
+  type PastChat,
 } from '../../shared/chat.ts';
 import { IpcChannel } from '../../shared/ipc-channels.ts';
 import { type IpcLogger, isTrustedSenderUrl, senderUrl, validated } from './validate.ts';
@@ -20,6 +22,10 @@ export interface ChatAccess {
   stop(): boolean;
   /** Ends the chat going on, stopping an answer on its way; the fresh view. */
   newChat(): ChatView;
+  /** The past chats, newest first. */
+  past(): PastChat[];
+  /** Deletes one past chat; the chat going on is refused, and its memories stay. */
+  remove(id: number): DeleteChatResult;
   memories(): MemoryView[];
   /** False when the text may not be kept as a memory. */
   edit(id: number, text: string): boolean;
@@ -103,6 +109,8 @@ export function registerChatHandlers(
     },
     undefined,
   );
+  handle(IpcChannel.TowerChatPast, z.undefined(), () => chat.past(), undefined);
+  handle(IpcChannel.TowerChatDelete, id, (chatId) => chat.remove(chatId), undefined);
   handle(IpcChannel.TowerMemories, z.undefined(), () => chat.memories(), undefined);
   handle(
     IpcChannel.TowerEditMemory,

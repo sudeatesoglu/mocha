@@ -1,5 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { type ChatTurn, CONVERSATION_IDLE_MS, MAX_MEMORIES } from '@mocha/core';
+import type { DeleteChatResult } from '../../shared/chat.ts';
 
 /** A memory as the Tower lists it. */
 export interface Memory {
@@ -24,8 +25,7 @@ export interface PastConversation {
   opening: string | undefined;
 }
 
-/** What deleting a past chat did. */
-export type DeleteChatResult = 'deleted' | 'open' | 'missing';
+export type { DeleteChatResult };
 
 const DAY_MS = 24 * 60 * 60_000;
 const OPENING_CHARS = 120;

@@ -21,6 +21,7 @@ describe('registerSettingsHandlers', () => {
   const ON = { ...OFF, openAtLogin: true };
   const loginItem = { get: vi.fn(() => OFF), set: vi.fn(() => ON) };
   const sounds = { get: vi.fn(() => false), set: vi.fn((enabled: boolean) => enabled) };
+  const perch = { get: vi.fn(() => false), set: vi.fn((enabled: boolean) => enabled) };
   const VIEW = {
     allowed: true,
     pairingCode: '47213-ABCDEFGHIJKLMNOPQRSTUVWXYZ',
@@ -45,7 +46,7 @@ describe('registerSettingsHandlers', () => {
     current = settingsContents;
     registerSettingsHandlers(
       () => current,
-      { preferences: access, loginItem, sounds, browser },
+      { preferences: access, loginItem, sounds, perch, browser },
       [TRUSTED],
       logger,
     );
@@ -119,6 +120,34 @@ describe('registerSettingsHandlers', () => {
         expect(invoke(channel, { id: 1 }, true)).toBeUndefined();
         expect(loginItem.get).not.toHaveBeenCalled();
         expect(loginItem.set).not.toHaveBeenCalled();
+      },
+    );
+  });
+
+  describe('perch', () => {
+    it('reads whether perch flights are on', () => {
+      expect(invoke(IpcChannel.SettingsPerch, settingsContents)).toBe(false);
+    });
+
+    it('turns them on or off and answers with the new state', () => {
+      expect(invoke(IpcChannel.SettingsSetPerch, settingsContents, true)).toBe(true);
+      expect(perch.set).toHaveBeenCalledWith(true);
+    });
+
+    it.each(['yes', 1, 0, null, undefined, {}, ['true']])(
+      'refuses %j, answering with the unchanged state',
+      (payload) => {
+        expect(invoke(IpcChannel.SettingsSetPerch, settingsContents, payload)).toBe(false);
+        expect(perch.set).not.toHaveBeenCalled();
+      },
+    );
+
+    it.each([IpcChannel.SettingsPerch, IpcChannel.SettingsSetPerch])(
+      'answers %s only to the open settings window',
+      (channel) => {
+        expect(invoke(channel, { id: 1 }, true)).toBeUndefined();
+        expect(perch.get).not.toHaveBeenCalled();
+        expect(perch.set).not.toHaveBeenCalled();
       },
     );
   });

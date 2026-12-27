@@ -83,6 +83,7 @@ The placeholder uses an eight-color ink palette. Skins may use any colors, but s
 | `hop` | When petted: the cursor arrives on Mocha (at most every 1.5 s) | No |
 | `sleep` | While the user is away | No |
 | `dizzy` | After four quick clicks on Mocha (within 1.5 s) | No |
+| `fly` | While Mocha flies to a new perch (only if the user turned that on): about two seconds per loop of slow wing beats with a glide between them. Draw the wings spread, the legs tucked and the body lifted. A skin without it shows `idle` for the flight | No |
 | `slip` | When the user switches Spaces on macOS: the floor moves under Mocha (at most every 1.5 s) | No |
 | `tired` | Instead of `idle` while Mocha's energy is low; other animations return to it. Mocha does not blink in it, so give it its own slow blinks. Change the silhouette, not just the eye: at 48 px a half-closed eye alone does not read as tired | No |
 | `breathe` | During the breathing ritual. Loop it on a 12-second rhythm (in 3 s, hold 3 s, out 3 s, hold 3 s): it starts with the ritual and stays in step with it | No |

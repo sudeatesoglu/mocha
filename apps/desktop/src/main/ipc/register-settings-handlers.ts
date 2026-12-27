@@ -36,6 +36,12 @@ export interface SoundsAccess {
   set(enabled: boolean): boolean;
 }
 
+export interface PerchAccess {
+  get(): boolean;
+  /** Turns perch flights on or off, keeps the choice and returns it. */
+  set(enabled: boolean): boolean;
+}
+
 /**
  * Lets the settings window read and change the preferences. Only the open
  * settings window (`currentSender`) on its own page may call these, and a
@@ -47,11 +53,13 @@ export function registerSettingsHandlers(
     preferences,
     loginItem,
     sounds,
+    perch,
     browser,
   }: {
     preferences: PreferencesAccess;
     loginItem: LoginItemAccess;
     sounds: SoundsAccess;
+    perch: PerchAccess;
     browser: BrowserAccess;
   },
   trustedUrls: readonly string[],
@@ -110,6 +118,19 @@ export function registerSettingsHandlers(
     if (!fromSettings(IpcChannel.SettingsSetSounds, event)) return undefined;
     const result = setSounds(senderUrl(event), payload);
     return result.ok ? result.value : sounds.get();
+  });
+
+  ipcMain.handle(IpcChannel.SettingsPerch, (event) =>
+    fromSettings(IpcChannel.SettingsPerch, event) ? perch.get() : undefined,
+  );
+  const setPerch = validated(IpcChannel.SettingsSetPerch, z.boolean(), perch.set, {
+    isTrusted,
+    logger,
+  });
+  ipcMain.handle(IpcChannel.SettingsSetPerch, (event, payload: unknown) => {
+    if (!fromSettings(IpcChannel.SettingsSetPerch, event)) return undefined;
+    const result = setPerch(senderUrl(event), payload);
+    return result.ok ? result.value : perch.get();
   });
 
   // The browser companion (ADR-0011, ADR-0012): only booleans, a known

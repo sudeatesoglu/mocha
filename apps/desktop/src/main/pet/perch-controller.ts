@@ -61,6 +61,16 @@ export interface PerchController {
 }
 
 /**
+ * Applies the user's choice at once, with no restart: off lands a flight
+ * under way and stops the waiting (the controller no longer schedules once
+ * `enabled()` says no); on starts the wait.
+ */
+export function applyPerchChoice(controller: PerchController, enabled: boolean): void {
+  if (!enabled) controller.interrupt();
+  controller.refresh();
+}
+
+/**
  * Makes Mocha change its perch now and then. All the rules (where, how far,
  * how long) are the pure functions in core; this only keeps time and moves
  * the window. A flight takes off only while nothing says Mocha must be quiet,

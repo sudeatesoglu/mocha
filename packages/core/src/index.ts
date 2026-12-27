@@ -183,14 +183,17 @@ export { type Facing, facingAfter, isMirrored } from './pet/facing.ts';
 export {
   BOB_PX,
   BURST_BEATS,
+  FLARE_BEAT_MS,
   type FlightWing,
   GLIDE_MS,
   LANDING_GLIDE_MS,
+  RAMP_MS,
   STROKES,
   type Stroke,
   SWAY_PERIOD_MS,
   SWAY_PX,
   strokeFramePosition,
+  TAKEOFF_BEAT_MS,
   WING_BEAT_MS,
   wingAt,
 } from './pet/flight-motion.ts';

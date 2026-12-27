@@ -29,8 +29,9 @@ export const HOME_CHANCE = 1 / 4;
 export const MIN_FLIGHT_DELAY_MS = 20 * 60_000;
 export const MAX_FLIGHT_DELAY_MS = 40 * 60_000;
 
-// Slow on purpose: a flight is a glide with a few wing beats, not a dash.
-export const MIN_FLIGHT_MS = 1_500;
+// Slow on purpose: a flight is a glide with a few wing beats, not a dash. Even the
+// shortest one is long enough for the first burst of beats and the landing glide.
+export const MIN_FLIGHT_MS = 1_800;
 export const MAX_FLIGHT_MS = 5_000;
 /** Time added per pixel of distance, on top of the minimum. */
 export const FLIGHT_MS_PER_PX = 2;

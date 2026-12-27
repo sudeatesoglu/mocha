@@ -178,7 +178,7 @@ describe('createPerchController', () => {
 
     const strokes = t.flights.filter((flight) => flight.stroke);
     expect(strokes.length).toBeGreaterThan(4);
-    expect(strokes[0]?.stroke).toBe('down'); // flapping starts at take-off
+    expect(strokes[0]?.stroke).toBe('up'); // flapping starts at take-off, wing up first
     expect(strokes.every((flight) => flight.phase === 'fly')).toBe(true);
     // Never the same stroke twice in a row.
     strokes.forEach((flight, index) => {
@@ -188,7 +188,7 @@ describe('createPerchController', () => {
     const order = t.flights.map((flight) => (flight.stroke ? 'stroke' : flight.phase));
     expect(order.indexOf('land')).toBeGreaterThan(order.lastIndexOf('stroke'));
     expect(order.indexOf('fly')).toBeLessThan(order.indexOf('stroke'));
-    expect(strokes.at(-1)?.stroke).toBe('glide'); // into the landing
+    expect(strokes.at(-1)?.stroke).toBe('level'); // the flare ends level, into the landing
   });
 
   it('is no longer flying when it sends the end, so the overlay may be asked to take the mouse', () => {

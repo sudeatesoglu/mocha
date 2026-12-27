@@ -38,7 +38,7 @@ export interface FlightChange {
  * preload bundle takes core's types only, since a value import would pull
  * the whole core library into it. A test keeps this equal to core's STROKES.
  */
-export const FLIGHT_STROKES = ['down', 'up', 'glide'] as const satisfies readonly Stroke[];
+export const FLIGHT_STROKES = ['down', 'up', 'level', 'glide'] as const satisfies readonly Stroke[];
 
 /**
  * Reads what arrived from main as a FlightChange, keeping only known values:

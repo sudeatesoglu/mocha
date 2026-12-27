@@ -218,7 +218,7 @@ describe('flightFrame', () => {
   it('starts at the origin, not landed', () => {
     expect(flightFrame(from, to, 0, area, SIZE)).toEqual({
       position: from,
-      stroke: 'down',
+      stroke: 'up',
       landed: false,
     });
   });
@@ -301,7 +301,7 @@ describe('flightFrame', () => {
   it('shows the wing the flight motion asks for', () => {
     const duration = flightDuration(from, to);
     expect(flightFrame(from, to, 50, area, SIZE).stroke).toBe(wingAt(50, duration).stroke);
-    expect(flightFrame(from, to, duration - 10, area, SIZE).stroke).toBe('glide');
+    expect(flightFrame(from, to, duration - 10, area, SIZE).stroke).toBe('level');
   });
 
   it('does not sway when there is nowhere to fly', () => {

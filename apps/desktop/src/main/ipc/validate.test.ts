@@ -36,6 +36,12 @@ describe('isTrustedSenderUrl', () => {
     expect(isTrustedSenderUrl('not a url', [PROD_URL])).toBe(false);
   });
 
+  it('never trusts any other scheme, even for the same URL', () => {
+    expect(isTrustedSenderUrl('foo://a/x', ['foo://a/x'])).toBe(false);
+    expect(isTrustedSenderUrl('foo://b/y', ['foo://a/x'])).toBe(false);
+    expect(isTrustedSenderUrl('ftp://a/x', ['ftp://a/x'])).toBe(false);
+  });
+
   describe('app: pages', () => {
     it('accepts the exact page, ignoring query and fragment', () => {
       expect(isTrustedSenderUrl(APP_URL, [APP_URL])).toBe(true);

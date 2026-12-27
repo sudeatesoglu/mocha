@@ -4,6 +4,7 @@ import {
   nextFlightDelay,
   type PerchArea,
   type PerchPoint,
+  type Stroke,
 } from '@mocha/core';
 import type { FlightChange } from '../../shared/overlay.ts';
 
@@ -83,7 +84,8 @@ export function createPerchController(deps: PerchControllerDeps): PerchControlle
   /** Horizontal move of the flight under way, sent with every stage. */
   let dx = 0;
 
-  const send = (phase: FlightChange['phase']) => deps.send({ phase, dx });
+  const send = (phase: FlightChange['phase'], stroke?: Stroke) =>
+    deps.send(stroke ? { phase, dx, stroke } : { phase, dx });
 
   const clearTimer = () => {
     cancelTimer?.();
@@ -132,10 +134,17 @@ export function createPerchController(deps: PerchControllerDeps): PerchControlle
     cancelTimer = undefined;
     send('fly');
     const start = deps.now();
+    let stroke: Stroke | undefined;
     cancelFrames = deps.every(FLIGHT_FRAME_MS, () => {
       const frame = flightFrame(from, to, deps.now() - start, deps.workArea(), deps.size);
       deps.setPosition(frame.position);
-      if (frame.landed) land(frame.position);
+      if (frame.landed) {
+        land(frame.position);
+      } else if (frame.stroke !== stroke) {
+        // One clock moves the window and picks the wing, so the bob follows the wing.
+        stroke = frame.stroke;
+        send('fly', stroke);
+      }
     });
   }
 

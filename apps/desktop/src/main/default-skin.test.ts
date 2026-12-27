@@ -39,8 +39,8 @@ describe('default skin', () => {
 
   it('provides every animation, so no state falls back to idle', () => {
     if (!parsed.ok) throw new Error('manifest is invalid');
-    // The front-on frames come with the raven art (#270); until then the
-    // one-shots fall back to the base pose.
+    // Baby has no front-on frames; stare, startle and gape come with the
+    // Adult skin (#270, #275), and a skin without them shows its base pose.
     const awaitingArt = ['stare', 'startle', 'gape'];
     const expected = ANIMATION_NAMES.filter((name) => !awaitingArt.includes(name));
 

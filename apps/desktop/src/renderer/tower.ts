@@ -33,7 +33,10 @@ import {
   inputAfterRetry,
   nextChatState,
   pendingBubbles,
+  rememberedAfter,
+  rememberedNote,
   reopenedChatState,
+  sendsOnKey,
   startedSend,
 } from './chat-send.ts';
 import { loadDefaultLook } from './default-skin.ts';
@@ -275,7 +278,7 @@ const chatLog = element('chat-log', HTMLOListElement);
 const chatLearned = element('chat-learned', HTMLElement);
 const chatStatus = element('chat-status', HTMLElement);
 const chatForm = element('chat-form', HTMLFormElement);
-const chatInput = element('chat-input', HTMLInputElement);
+const chatInput = element('chat-input', HTMLTextAreaElement);
 const chatSend = chatForm.querySelector('button') as HTMLButtonElement;
 const chatRetry = element('chat-retry', HTMLButtonElement);
 const memoriesButton = element('chat-memories', HTMLButtonElement);
@@ -300,12 +303,26 @@ function setChatAvailable(available: boolean): void {
   chatStatus.textContent = available ? '' : CHAT_PROBLEM_TEXTS.off;
 }
 
+// Main reports a memory only the first time the chat is read, so the note keeps what it showed.
+let remembered: string[] = [];
+
+function drawRemembered(fresh: readonly string[]): void {
+  remembered = rememberedAfter(remembered, fresh);
+  const note = rememberedNote(remembered);
+  chatLearned.hidden = note === undefined;
+  chatLearned.textContent = note ?? '';
+}
+
+// The box grows with its text in CSS (field-sizing), so nothing is measured per key.
+function setChatInput(text: string): void {
+  chatInput.value = text;
+}
+
 async function openChat(): Promise<void> {
   const view = await window.tower.chat();
   chatLog.replaceChildren();
   for (const { from, text } of view.entries) bubble(from, text);
-  chatLearned.hidden = view.learned.length === 0;
-  chatLearned.textContent = `Mocha remembered: ${view.learned.join('; ')}`;
+  drawRemembered(view.learned);
   // An answer still on its way keeps its state: its bubbles are drawn again
   // (the stored history does not hold the message yet) and the input stays locked.
   chatState = reopenedChatState(chatState);
@@ -384,7 +401,7 @@ function settleChat(before: ChatSendState): void {
     // sent again. A stopped partial answer stays in the log.
     userBubble?.remove();
     answerBubble?.remove();
-    chatInput.value = inputAfterFailure(chatState, chatInput.value);
+    setChatInput(inputAfterFailure(chatState, chatInput.value));
   }
   drawChat();
   if (chatState.phase === 'failed' && chatState.problem === 'off') setChatAvailable(false);
@@ -409,8 +426,15 @@ chatForm.addEventListener('submit', (event) => {
   const before = chatState;
   chatState = nextChatState(before, { type: 'send', message: chatInput.value });
   if (!startedSend(before, chatState)) return;
-  chatInput.value = '';
+  setChatInput('');
   void askMocha();
+});
+
+// Enter sends, Shift+Enter is a new line. Enter that confirms an IME composition is left alone.
+chatInput.addEventListener('keydown', (event) => {
+  if (!sendsOnKey(event)) return;
+  event.preventDefault();
+  chatForm.requestSubmit();
 });
 
 chatRetry.addEventListener('click', () => {
@@ -418,7 +442,7 @@ chatRetry.addEventListener('click', () => {
   chatState = nextChatState(failed, { type: 'retry' });
   if (failed.phase !== 'failed' && failed.phase !== 'stopped') return;
   if (!startedSend(failed, chatState)) return;
-  chatInput.value = inputAfterRetry(failed.message, chatInput.value);
+  setChatInput(inputAfterRetry(failed.message, chatInput.value));
   void askMocha();
 });
 

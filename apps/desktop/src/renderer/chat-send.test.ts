@@ -11,7 +11,10 @@ import {
   inputAfterRetry,
   nextChatState,
   pendingBubbles,
+  rememberedAfter,
+  rememberedNote,
   reopenedChatState,
+  sendsOnKey,
   startedSend,
   THINKING_TEXT,
 } from './chat-send.ts';
@@ -449,5 +452,53 @@ describe('after a stop: the input, reopening, bubbles', () => {
 
   it('is not a new send for startedSend', () => {
     expect(startedSend(thinking, nextChatState(thinking, { type: 'stop', token: 1 }))).toBe(false);
+  });
+});
+
+describe('sendsOnKey', () => {
+  const press = { key: 'Enter', shiftKey: false, isComposing: false };
+
+  it('sends on Enter', () => {
+    expect(sendsOnKey(press)).toBe(true);
+  });
+
+  it('adds a new line on Shift+Enter', () => {
+    expect(sendsOnKey({ ...press, shiftKey: true })).toBe(false);
+  });
+
+  it('does not send while an input method is composing', () => {
+    expect(sendsOnKey({ ...press, isComposing: true })).toBe(false);
+    expect(sendsOnKey({ ...press, keyCode: 229 })).toBe(false);
+  });
+
+  it('sends on a plain Enter that has a normal key code', () => {
+    expect(sendsOnKey({ ...press, keyCode: 13 })).toBe(true);
+  });
+
+  it('ignores other keys', () => {
+    expect(sendsOnKey({ ...press, key: 'a' })).toBe(false);
+    expect(sendsOnKey({ ...press, key: 'Tab' })).toBe(false);
+  });
+});
+
+describe('the remembered note', () => {
+  it('adds what a later open reports and keeps what was shown', () => {
+    const first = rememberedAfter([], ['likes tea']);
+    expect(rememberedAfter(first, [])).toEqual(['likes tea']);
+    expect(rememberedAfter(first, ['has a dog'])).toEqual(['likes tea', 'has a dog']);
+  });
+
+  it('does not repeat a memory', () => {
+    expect(rememberedAfter(['likes tea'], ['likes tea', 'has a dog'])).toEqual([
+      'likes tea',
+      'has a dog',
+    ]);
+  });
+
+  it('is empty until something is remembered', () => {
+    expect(rememberedNote([])).toBeUndefined();
+    expect(rememberedNote(['likes tea', 'has a dog'])).toBe(
+      'Mocha remembered: likes tea; has a dog',
+    );
   });
 });

@@ -5,9 +5,9 @@ export function canStare(animations: SkinManifest['animations']): boolean {
   return animations.stare !== undefined || animations.startle !== undefined;
 }
 
-const REACTIONS: readonly AnimationName[] = ['hop', 'dizzy', 'slip'];
+const REACTIONS: readonly AnimationName[] = ['hop', 'dizzy', 'slip', 'gape'];
 
-/** Whether the animation is one of Mocha's reactions to the pointer (a pet, a spell, a slip). */
+/** Whether the animation is one of Mocha's reactions to the pointer (a pet, a spell, a slip, a caw). */
 export function isReaction(name: AnimationName): boolean {
   return REACTIONS.includes(name);
 }

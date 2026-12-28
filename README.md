@@ -70,7 +70,7 @@ Mocha is a small desktop pet that sits on your screen and nudges you to take bre
         <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/stretch-dark.png">
         <img src="docs/assets/readme/stretch-light.png" width="144" alt="Mocha rolls its shoulders, reaches up high and leans to each side">
       </picture>
-      <br><b>Stretch with it</b><br>It does every step with you.
+      <br><b>Stretch with it</b><br>It does every step with you. Move gently and only as far as feels comfortable. Skip any step that hurts or doesn't suit your body.
     </td>
     <td align="center" width="25%">
       <picture>

@@ -7,10 +7,11 @@ export const LOOKS = ['baby', 'adult'] as const;
 export type LookName = (typeof LOOKS)[number];
 
 /**
- * The looks that can be chosen and shown in this build. Adult is listed in
- * LOOKS (a new install saves it) but is not here until its art ships (#270).
+ * The looks that can be chosen and shown in this build: both ship their art
+ * (#270). A look in LOOKS but not here is saved but shown as Baby until its
+ * art ships.
  */
-export const AVAILABLE_LOOKS: readonly LookName[] = ['baby'];
+export const AVAILABLE_LOOKS: readonly LookName[] = ['baby', 'adult'];
 
 export const LOOK_TITLES: Readonly<Record<LookName, string>> = {
   baby: 'Baby Mocha',
@@ -33,7 +34,7 @@ export function lookFromSearch(search: string): LookName | undefined {
   return parseLookName(new URLSearchParams(search).get('look'));
 }
 
-/** The look to draw: the saved choice, or Baby while that one is not available. */
+/** The look to draw: the saved choice, or Baby when there is none or it is not available. */
 export function shownLook(saved: LookName | undefined): LookName {
   return saved !== undefined && AVAILABLE_LOOKS.includes(saved) ? saved : 'baby';
 }

@@ -5,6 +5,8 @@ import { PLACEHOLDER_ANIMATIONS } from './placeholder-sprite.ts';
 
 /** The sprite sheet's real size: 61 frames of 48x48. */
 const sheet = { width: 61 * 48, height: 48 };
+/** The Adult sheet's real size: nine frames of 64x64. */
+const adultSheet = { width: 9 * 64, height: 64 };
 
 describe('loadBundledFile', () => {
   it('loads a file the skin lists, by its bundled URL', async () => {
@@ -28,6 +30,7 @@ describe('loadBundledFile', () => {
 describe('BUNDLED_LOOKS', () => {
   it('has every look that can be shown, and only names the looks list knows', () => {
     for (const look of AVAILABLE_LOOKS) expect(BUNDLED_LOOKS[look]).toBeDefined();
+    expect(AVAILABLE_LOOKS).toContain('adult');
   });
 
   it('never serves names that only exist on Object.prototype', async () => {
@@ -51,14 +54,34 @@ describe('loadLook', () => {
     expect(report).not.toHaveBeenCalled();
   });
 
-  it('shows baby for a look that is not available or not given', async () => {
+  it('loads the 64 px adult sheet, facing right', async () => {
     const report = vi.fn();
 
-    for (const look of ['adult', undefined] as const) {
-      const shown = await loadLook(look, async () => sheet, report);
-      expect(shown.spriteSize).toBe(48);
-      expect(shown.animations).not.toBe(PLACEHOLDER_ANIMATIONS);
-    }
+    const look = await loadLook('adult', async () => adultSheet, report);
+
+    expect(look.animations).not.toBe(PLACEHOLDER_ANIMATIONS);
+    expect(look.animations.idle.frames.length).toBeGreaterThan(0);
+    expect(look.facing).toBe('right');
+    expect(look.spriteSize).toBe(64);
+    expect(report).not.toHaveBeenCalled();
+  });
+
+  it('refuses the baby sheet for adult, whose frames are 64 px', async () => {
+    const report = vi.fn();
+
+    const look = await loadLook('adult', async () => sheet, report);
+
+    expect(look.animations).toBe(PLACEHOLDER_ANIMATIONS);
+    expect(report).toHaveBeenCalledWith(expect.stringContaining('adult skin is invalid'));
+  });
+
+  it('shows baby when no look is given', async () => {
+    const report = vi.fn();
+
+    const shown = await loadLook(undefined, async () => sheet, report);
+
+    expect(shown.spriteSize).toBe(48);
+    expect(shown.animations).not.toBe(PLACEHOLDER_ANIMATIONS);
     expect(report).not.toHaveBeenCalled();
   });
 

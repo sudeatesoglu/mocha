@@ -29,6 +29,7 @@ import { createInteractivity } from './interactivity.ts';
 import { loadImage } from './load-image.ts';
 import { createPressGesture } from './press-gesture.ts';
 import { createSoundPlayer } from './sound-player.ts';
+import { soundReaction } from './sound-reaction.ts';
 import { canStare, createStareHold, isReaction } from './stare-hold.ts';
 import { wingFrame } from './wing-frame.ts';
 
@@ -406,7 +407,22 @@ window.mocha.onFound(() => {
 });
 
 window.mocha.onSoundsChange((enabled) => sounds.setEnabled(enabled));
-window.mocha.onSound((kind) => sounds.play(kind));
+window.mocha.onSound((kind) => {
+  sounds.play(kind);
+  // A caw opens the beak, when the skin has the art; the one-shot ends by itself.
+  const reaction = soundReaction(kind, {
+    animations,
+    current: animator.current,
+    flying,
+    ritualPose: ritualPose !== null,
+    asleep: paused || resting,
+    staring: stareHold.active,
+  });
+  if (reaction) {
+    animator.play(reaction);
+    loop.invalidate();
+  }
+});
 
 // Low energy: Mocha holds its tired pose instead of idle.
 window.mocha.onTiredChange((tired) => {

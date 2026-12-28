@@ -110,7 +110,7 @@ describe('createStareHold', () => {
 });
 
 describe('isReaction', () => {
-  it.each(['hop', 'dizzy', 'slip'] as const)(
+  it.each(['hop', 'dizzy', 'slip', 'gape'] as const)(
     'is true for %s: a stare end must not cut it short',
     (name) => {
       expect(isReaction(name)).toBe(true);

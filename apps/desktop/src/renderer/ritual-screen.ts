@@ -10,6 +10,8 @@ export type RitualScreen =
       readonly seconds: number;
       /** How far the whole ritual is, from 0 to 1. */
       readonly progress: number;
+      /** A line to show under the title, if the ritual has one. */
+      readonly note: string | undefined;
     }
   | { readonly kind: 'done' };
 
@@ -24,5 +26,6 @@ export function ritualScreen(ritual: Ritual, elapsedMs: number): RitualScreen {
     text: at.step.text,
     seconds: Math.ceil(at.stepLeftMs / 1_000),
     progress: (total - at.totalLeftMs) / total,
+    note: ritual.note,
   };
 }

@@ -160,6 +160,7 @@ export {
   ritualById,
   ritualDuration,
   ritualProgress,
+  STRETCH_CAUTION,
 } from './habits/rituals.ts';
 export { type SessionKind, sessionBoundary, sessionKind } from './habits/session-boundary.ts';
 export {

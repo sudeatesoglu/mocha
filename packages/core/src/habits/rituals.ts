@@ -28,7 +28,13 @@ export interface Ritual {
   /** The button label that starts it. */
   readonly title: string;
   readonly steps: readonly RitualStep[];
+  /** A short line shown with the ritual, before and while it runs. */
+  readonly note?: string;
 }
+
+/** Said with the stretch, in the bubble and in the docs; keep the docs word for word. */
+export const STRETCH_CAUTION =
+  "Move gently and only as far as feels comfortable. Skip any step that hurts or doesn't suit your body.";
 
 const step = (text: string, seconds: number, pose: RitualPose): RitualStep => ({
   text,
@@ -62,6 +68,7 @@ export const RITUALS: readonly Ritual[] = Object.freeze([
   {
     id: 'stretch',
     title: 'Stretch',
+    note: STRETCH_CAUTION,
     // Mocha faces left, so its left and right are the screen's.
     steps: [
       step('Roll your shoulders back', 10, 'shoulderRoll'),

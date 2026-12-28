@@ -31,7 +31,7 @@ function setup(overrides: Partial<PerchControllerDeps> = {}) {
   const positions: { x: number; y: number }[] = [];
   const settled: { x: number; y: number }[] = [];
   let position = { x: 450, y: 350 };
-  const state = { enabled: true, quiet: false };
+  const state = { enabled: true, quiet: false, size: SIZE };
 
   const deps: PerchControllerDeps = {
     enabled: () => state.enabled,
@@ -48,7 +48,7 @@ function setup(overrides: Partial<PerchControllerDeps> = {}) {
       timers.set(id, { at: now + ms, every: ms, callback });
       return () => timers.delete(id);
     },
-    size: SIZE,
+    size: () => state.size,
     workArea: () => ({ x: 0, y: 0, width: 1000, height: 800 }),
     getPosition: () => position,
     setPosition: (next) => {
@@ -224,6 +224,17 @@ describe('createPerchController', () => {
     for (const { x, y } of t.positions) {
       expect(Number.isInteger(x) && Number.isInteger(y)).toBe(true);
       expect(x >= 0 && y >= 0 && x + SIZE <= 1000 && y + SIZE <= 800).toBe(true);
+    }
+  });
+
+  it('reads the size again for each flight, so a new look is respected', () => {
+    const t = setup();
+    t.state.size = 300;
+    createPerchController(t.deps).refresh();
+    t.advance(FIRST_DELAY + TAKEOFF_MS + MAX_FLIGHT_MS + FLIGHT_FRAME_MS);
+    expect(t.positions.length).toBeGreaterThan(5);
+    for (const { x, y } of t.positions) {
+      expect(x >= 0 && y >= 0 && x + 300 <= 1000 && y + 300 <= 800).toBe(true);
     }
   });
 

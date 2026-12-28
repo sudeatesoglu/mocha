@@ -1,7 +1,9 @@
 import { ITEMS, type ItemId, NO_BROWSER_CAPABILITIES } from '@mocha/core';
 import { z } from 'zod';
 import { AI_PROVIDERS, CLAUDE_MODELS, NO_AI_FEATURES } from '../../shared/ai.ts';
+import { LOOKS } from '../../shared/looks.ts';
 import { preferencesSchema } from '../../shared/preferences.ts';
+import { migrateSettings } from './migrate-settings.ts';
 
 const MAX_COORDINATE = 100_000; // far beyond any real desktop
 
@@ -54,6 +56,12 @@ const browserSchema = z.object({
     .catch(NO_BROWSER_CAPABILITIES),
 });
 
+/** What Mocha wears with one look. An id this version does not know is dropped. */
+const accessoriesSchema = z.object({
+  neck: itemIdSchema.nullable().catch(null),
+  hat: itemIdSchema.nullable().catch(null),
+});
+
 const pointSchema = z.object({
   x: z.int().min(-MAX_COORDINATE).max(MAX_COORDINATE),
   y: z.int().min(-MAX_COORDINATE).max(MAX_COORDINATE),
@@ -72,11 +80,20 @@ const settingsSchema = z.object({
    */
   preferences: preferencesSchema.optional().catch(undefined),
   /**
-   * What Mocha wears. An id this version does not know is dropped; main
-   * also drops what Mocha has not found.
+   * Which look Mocha has, Baby or Adult (#275). Unset until the first start
+   * decides it (shared/looks.ts `initialLook`); never anything but a name.
    */
-  look: z
-    .object({ neck: itemIdSchema.nullable().catch(null), hat: itemIdSchema.nullable().catch(null) })
+  look: z.enum(LOOKS).optional().catch(undefined),
+  /**
+   * What Mocha wears, for each look. An id this version does not know is
+   * dropped; main also drops what Mocha has not found. Files from before
+   * the looks kept one set under `look`; migrateSettings moves it to Baby.
+   */
+  accessories: z
+    .object({
+      baby: accessoriesSchema.optional().catch(undefined),
+      adult: accessoriesSchema.optional().catch(undefined),
+    })
     .optional()
     .catch(undefined),
   /** The browser companion (ADR-0011, ADR-0012); everything off unless turned on. */
@@ -162,7 +179,7 @@ export function createSettingsStore(
         return current;
       }
 
-      const parsed = settingsSchema.safeParse(json);
+      const parsed = settingsSchema.safeParse(migrateSettings(json));
       if (!parsed.success) {
         logger.warn('[settings] file is invalid, using defaults', parsed.error.issues);
         current = {};

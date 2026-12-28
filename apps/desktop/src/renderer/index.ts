@@ -15,11 +15,12 @@ import {
   type RitualPose,
   type SkinFrame,
 } from '@mocha/core';
+import { lookFromSearch } from '../shared/looks.ts';
 import { OVERLAY_SCALE, overlaySize } from '../shared/overlay.ts';
 import { drawAccessories } from './accessories.ts';
 import { createBrowserScheduler } from './browser-scheduler.ts';
 import { clipBytes } from './clip-bytes.ts';
-import { loadDefaultLook } from './default-skin.ts';
+import { loadLook } from './default-skin.ts';
 import { createEffects } from './effects.ts';
 import { canvasPoint, facingTransform } from './facing-view.ts';
 import { isOpaqueAt, type Point } from './hit-test.ts';
@@ -48,13 +49,17 @@ if (!(canvas instanceof HTMLCanvasElement)) throw new Error('#mocha canvas is mi
 const context = canvas.getContext('2d', { willReadFrequently: true });
 if (!context) throw new Error('2D canvas context is unavailable');
 
+// Main loads this page with the look in the query (?look=baby) and loads it
+// again when the look changes. Only a name from the list counts.
 // A broken skin is reported, and Mocha appears as the placeholder.
 const {
   appearance,
   animations,
   facing: nativeFacing,
   spriteSize,
-} = await loadDefaultLook(loadImage, (message) => window.mocha.reportError({ message }));
+} = await loadLook(lookFromSearch(location.search), loadImage, (message) =>
+  window.mocha.reportError({ message }),
+);
 
 // The backing store stays at sprite resolution (the skin's frame size); CSS
 // scales it to the window, which main sizes the same way.

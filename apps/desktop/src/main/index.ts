@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs';
 import { readFile, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -53,7 +54,14 @@ import {
   type CommentShow,
 } from '../shared/comment.ts';
 import { IpcChannel } from '../shared/ipc-channels.ts';
-import { overlaySize, SPRITE_SIZE } from '../shared/overlay.ts';
+import {
+  AVAILABLE_LOOKS,
+  initialLook,
+  LOOK_SPRITE_SIZES,
+  type LookName,
+  shownLook,
+} from '../shared/looks.ts';
+import { overlaySize } from '../shared/overlay.ts';
 import { DEFAULT_PREFERENCES, type Preferences, toBreakConfig } from '../shared/preferences.ts';
 import { REMINDER_HEIGHT, REMINDER_WIDTH, type ReminderShow } from '../shared/reminder.ts';
 import { RITUAL_HEIGHT, RITUAL_WIDTH, type RitualShow } from '../shared/ritual.ts';
@@ -111,6 +119,7 @@ import { followRitualPoses } from './ritual/ritual-poses.ts';
 import { createRitualTracker } from './ritual/ritual-tracker.ts';
 import { ritualTransition } from './ritual/ritual-transition.ts';
 import { loginItemView } from './settings/login-item.ts';
+import { chooseLook } from './settings/look-choice.ts';
 import { createSettingsStore, type Settings } from './settings/settings-store.ts';
 import { watchSpaceChanges } from './space/space-watcher.ts';
 import { keepQuiet } from './talk/keep-quiet.ts';
@@ -121,7 +130,11 @@ import { createBubbleWindow } from './windows/create-bubble-window.ts';
 import { createOverlayWindow } from './windows/create-overlay-window.ts';
 import { createSettingsWindow } from './windows/create-settings-window.ts';
 import { createTowerWindow } from './windows/create-tower-window.ts';
-import { initialOverlayPosition, placeOnDisplays } from './windows/overlay-placement.ts';
+import {
+  initialOverlayPosition,
+  placeOnDisplays,
+  resizedPosition,
+} from './windows/overlay-placement.ts';
 import { singleWindow } from './windows/single-window.ts';
 import { createWindowDragger } from './windows/window-dragger.ts';
 
@@ -129,10 +142,6 @@ import { createWindowDragger } from './windows/window-dragger.ts';
 // the imported modules, which are unit-tested; this file stays thin.
 
 const preloadPath = join(import.meta.dirname, '../preload/index.cjs');
-// The overlay window's side, from the bundled skin's sprite size (a test keeps
-// that equal to its manifest). It is a value, so a skin of another size only
-// changes this line.
-const overlayPx = overlaySize(SPRITE_SIZE);
 const rendererFile = join(import.meta.dirname, '../renderer/index.html');
 // Set by electron-vite in development only.
 const devServerUrl = app.isPackaged ? undefined : process.env['ELECTRON_RENDERER_URL'];
@@ -143,8 +152,21 @@ const pagePreload = (page: Page) => join(import.meta.dirname, `../preload/${page
 const pageFile = (page: Page) => join(import.meta.dirname, `../renderer/${page}.html`);
 const pageUrl = (page: Page) =>
   devServerUrl ? new URL(`${page}.html`, devServerUrl).href : pathToFileURL(pageFile(page)).href;
-const loadPage = (target: BrowserWindow, page: Page) =>
-  devServerUrl ? target.loadURL(pageUrl(page)) : target.loadFile(pageFile(page));
+// A page that draws Mocha learns its look from the query (?look=baby); the
+// name comes from the looks list, never from a file or a page. The sender
+// check ignores the query.
+const loadPage = (target: BrowserWindow, page: Page, look?: LookName) => {
+  if (look === undefined) {
+    return devServerUrl ? target.loadURL(pageUrl(page)) : target.loadFile(pageFile(page));
+  }
+  return devServerUrl
+    ? target.loadURL(`${pageUrl(page)}?look=${look}`)
+    : target.loadFile(pageFile(page), { query: { look } });
+};
+const loadOverlay = (target: BrowserWindow, look: LookName) =>
+  devServerUrl
+    ? target.loadURL(`${devServerUrl}?look=${look}`)
+    : target.loadFile(rendererFile, { query: { look } });
 
 const every = (ms: number, callback: () => void) => {
   const id = setInterval(callback, ms);
@@ -190,8 +212,12 @@ if (!app.requestSingleInstanceLock()) {
     const trustedUrls = [devServerUrl ?? pathToFileURL(rendererFile).href];
     registerIpcHandlers(trustedUrls, console);
 
+    const settingsPath = join(app.getPath('userData'), 'settings.json');
+    // Before anything is created: a start with no settings and no database is a new install.
+    const hadSettings = existsSync(settingsPath);
+    const hadDatabase = existsSync(join(app.getPath('userData'), 'mocha.db'));
     const settings = createSettingsStore(
-      join(app.getPath('userData'), 'settings.json'),
+      settingsPath,
       {
         read: (path) => readFile(path, 'utf8'),
         write: (path, data) => writeFile(path, data, 'utf8'),
@@ -200,6 +226,15 @@ if (!app.requestSingleInstanceLock()) {
       console,
     );
     const saved = await settings.load();
+
+    // Which look Mocha has: decided once, at the first start, and saved at
+    // once so it never flips later. An existing install keeps Baby; a new one
+    // gets Adult, which shows as Baby until its art ships.
+    let lookName: LookName = saved.look ?? initialLook({ hadSettings, hadDatabase });
+    if (saved.look === undefined) void settings.update({ look: lookName });
+    let shown = shownLook(lookName);
+    // The overlay window's side follows the look shown; it changes with a switch.
+    let overlayPx = overlaySize(LOOK_SPRITE_SIZES[shown]);
 
     // Undefined if it cannot be opened: Mocha then runs without history.
     const database = openDatabase(join(app.getPath('userData'), 'mocha.db'), console);
@@ -606,10 +641,12 @@ if (!app.requestSingleInstanceLock()) {
     });
 
     // What Mocha wears: only found accessories, each in its slot, saved in
-    // the settings. A look edited by hand loses what Mocha may not wear.
-    let look = validLook(saved.look ?? BARE_LOOK, finds.state);
+    // the settings for each look. A file edited by hand loses what Mocha may
+    // not wear.
+    let accessories = saved.accessories ?? {};
+    let worn = validLook(accessories[shown] ?? BARE_LOOK, finds.state);
     function sendLook() {
-      if (!window.isDestroyed()) window.webContents.send(IpcChannel.OverlayLook, look);
+      if (!window.isDestroyed()) window.webContents.send(IpcChannel.OverlayLook, worn);
     }
     // What stands in Mocha's room, checked and saved the same way.
     let room = validRoom(saved.room ?? EMPTY_ROOM, finds.state);
@@ -725,6 +762,34 @@ if (!app.requestSingleInstanceLock()) {
           },
         },
         browser: browserAccess,
+        appearance: {
+          get: () => ({ look: shown, available: AVAILABLE_LOOKS, busy: false }),
+          set: (next) => {
+            const choice = chooseLook({
+              shown,
+              next,
+              available: AVAILABLE_LOOKS,
+              flying: perch?.flying === true,
+            });
+            if (choice.kind === 'change') {
+              const from = overlayPx;
+              lookName = next;
+              shown = next;
+              void settings.update({ look: lookName });
+              overlayPx = overlaySize(LOOK_SPRITE_SIZES[shown]);
+              // The feet stay where they are; the window grows or shrinks around them.
+              const placed = resizedPosition(windowPosition(), from, overlayPx, workAreas());
+              window.setBounds({ ...placed, width: overlayPx, height: overlayPx });
+              settle(placed);
+              // Each look has its own hat and scarf. The pages load again with the new look
+              // and ask for the state (ready), which sends what is worn.
+              worn = validLook(accessories[shown] ?? BARE_LOOK, finds.state);
+              loadOverlay(window, shown);
+              if (towerWindow.current) loadPage(towerWindow.current, 'tower', shown);
+            }
+            return { look: shown, available: AVAILABLE_LOOKS, busy: choice.kind === 'busy' };
+          },
+        },
         perch: {
           get: () => perchOn,
           set: (enabled) => {
@@ -880,7 +945,7 @@ if (!app.requestSingleInstanceLock()) {
       const target = towerWindow.current;
       if (!target) return;
       const view = towerView(
-        { needs: needs.state, breaks: breaks.state, finds: finds.state, look, room },
+        { needs: needs.state, breaks: breaks.state, finds: finds.state, look: worn, room },
         Date.now(),
       );
       const key = JSON.stringify(view);
@@ -890,7 +955,7 @@ if (!app.requestSingleInstanceLock()) {
     };
     const towerWindow = singleWindow(() => {
       const opened = createTowerWindow(pagePreload('tower'));
-      loadPage(opened, 'tower');
+      loadPage(opened, 'tower', shown);
       return opened;
     });
     function openTower() {
@@ -915,10 +980,11 @@ if (!app.requestSingleInstanceLock()) {
         focus: (minutes) => (minutes === null ? endFocus() : startFocus(minutes)),
         // Main decides: only found accessories, in their own slot.
         wear: ({ slot, id }) => {
-          const next = wear(look, finds.state, slot, id);
-          if (next === look) return;
-          look = next;
-          void settings.update({ look });
+          const next = wear(worn, finds.state, slot, id);
+          if (next === worn) return;
+          worn = next;
+          accessories = { ...accessories, [shown]: worn };
+          void settings.update({ accessories });
           sendLook();
           sendTowerView(false);
         },
@@ -1183,7 +1249,7 @@ if (!app.requestSingleInstanceLock()) {
       random: Math.random,
       after,
       every,
-      size: overlayPx,
+      size: () => overlayPx,
       workArea: () => screen.getDisplayMatching(window.getBounds()).workArea,
       getPosition: windowPosition,
       setPosition: ({ x, y }) => window.setPosition(x, y),
@@ -1352,11 +1418,7 @@ if (!app.requestSingleInstanceLock()) {
       screen.off('display-metrics-changed', onDisplaysChanged);
     });
 
-    if (devServerUrl) {
-      window.loadURL(devServerUrl);
-    } else {
-      window.loadFile(rendererFile);
-    }
+    loadOverlay(window, shown);
   });
 
   app.on('window-all-closed', () => app.quit());

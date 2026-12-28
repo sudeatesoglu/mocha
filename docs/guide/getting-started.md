@@ -12,7 +12,14 @@ Mocha lives in the corner of your screen on macOS.
 - **Drag it** anywhere; it remembers the spot. Clicks pass through everywhere except Mocha itself.
 - **Double-click it**, or choose **Open Tower**, to visit its room. If you have turned on the chat, **Talk** has **New chat**, **Past chats** and **What Mocha remembers** (see [Mocha with AI](./ai)).
 - **Focus with Mocha** from the menu bar for a 25, 40 or 50-minute session: Mocha reads next to you, and a break starts when the time is up.
-- **Settings** hold the lengths of work and breaks, quiet hours, opening at login, sounds, the browser extension and AI.
+- **Settings** hold the lengths of work and breaks, quiet hours, opening at login, sounds, how Mocha looks, the browser extension and AI.
+
+## Appearance
+
+Mocha has two looks: **Baby Mocha** and **Adult Mocha**. Choose between them in **Settings → Appearance**; the change applies at once, and Mocha stays where its feet were. If Mocha is flying to a new perch, the change waits: try again when it has landed.
+
+- **Existing installs keep Baby Mocha.** A new install starts as Adult Mocha. Until the Adult art ships, the Appearance section offers only Baby, and an install that has chosen Adult shows Baby.
+- **Each look keeps its own hat and scarf.** What Mocha wears is set in the Tower, for the look that is shown. Your earlier choices belong to Baby Mocha.
 
 Want Mocha to keep you company in the browser too? See [the browser extension](./browser-extension).
 

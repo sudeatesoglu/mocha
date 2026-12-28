@@ -33,7 +33,8 @@ export interface PerchControllerDeps {
   after(ms: number, callback: () => void): () => void;
   /** Runs `callback` every `ms` until the returned function is called. */
   every(ms: number, callback: () => void): () => void;
-  size: number;
+  /** The window's side now; it changes when the look does, between flights. */
+  size(): number;
   /** The work area of the display Mocha is on. */
   workArea(): PerchArea;
   getPosition(): PerchPoint;
@@ -108,7 +109,7 @@ export function createPerchController(deps: PerchControllerDeps): PerchControlle
     const from = deps.getPosition();
     const to = choosePerch(
       deps.workArea(),
-      deps.size,
+      deps.size(),
       from,
       deps.cursor(),
       deps.home(),
@@ -136,7 +137,7 @@ export function createPerchController(deps: PerchControllerDeps): PerchControlle
     const start = deps.now();
     let stroke: Stroke | undefined;
     cancelFrames = deps.every(FLIGHT_FRAME_MS, () => {
-      const frame = flightFrame(from, to, deps.now() - start, deps.workArea(), deps.size);
+      const frame = flightFrame(from, to, deps.now() - start, deps.workArea(), deps.size());
       deps.setPosition(frame.position);
       if (frame.landed) {
         land(frame.position);

@@ -21,6 +21,7 @@ import type {
 } from './chat.ts';
 import type { CommentShow } from './comment.ts';
 import type { LoginItem } from './login-item.ts';
+import type { AppearanceView, LookName } from './looks.ts';
 import type { FlightChange } from './overlay.ts';
 import type { Preferences } from './preferences.ts';
 import type { ReminderChoice, ReminderShow } from './reminder.ts';
@@ -118,6 +119,8 @@ export const IpcChannel = {
   /** Settings → main (invoke, no data): whether Mocha changes its perch now and then. */
   SettingsPerch: 'settings:perch',
   /** Settings → main (invoke): turn perch flights on or off; resolves to the new state. */
+  SettingsAppearance: 'settings:appearance',
+  SettingsSetLook: 'settings:set-look',
   SettingsSetPerch: 'settings:set-perch',
   /** Settings → main (invoke, no data): the browser companion's state. */
   SettingsBrowser: 'settings:browser',
@@ -242,6 +245,10 @@ export interface SettingsBridge {
   perch(): Promise<boolean>;
   /** Turns perch flights on or off; resolves to the new state. */
   setPerch(enabled: boolean): Promise<boolean>;
+  /** Which look Mocha shows and which are offered (Appearance). */
+  appearance(): Promise<AppearanceView>;
+  /** Asks for another look; resolves to what is shown after (busy when Mocha was flying). */
+  setLook(look: LookName): Promise<AppearanceView>;
   /** The browser companion: allowed, pairing code and capabilities. */
   browser(): Promise<BrowserView>;
   allowBrowser(allowed: boolean): Promise<BrowserView>;

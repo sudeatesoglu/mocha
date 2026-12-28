@@ -15,7 +15,13 @@ export type OverlayTarget = Pick<BrowserWindow, 'webContents' | 'setIgnoreMouseE
 export function registerOverlayHandlers(
   overlay: OverlayTarget,
   dragger: Pick<WindowDragger, 'start' | 'end'>,
-  requests: { ready(): void; openTower(): void; petted(): void; caw(): void },
+  requests: {
+    ready(): void;
+    openTower(): void;
+    petted(): void;
+    caw(): void;
+    stareCapable(capable: boolean): void;
+  },
   trustedUrls: readonly string[],
   logger: IpcLogger,
 ): void {
@@ -77,5 +83,16 @@ export function registerOverlayHandlers(
   fromOverlay(
     IpcChannel.OverlayCaw,
     validated(IpcChannel.OverlayCaw, z.undefined(), () => requests.caw(), options),
+  );
+
+  // A boolean only: whether the skin has the art. Main decides everything else.
+  fromOverlay(
+    IpcChannel.OverlayStareCapable,
+    validated(
+      IpcChannel.OverlayStareCapable,
+      z.boolean(),
+      (capable) => requests.stareCapable(capable),
+      options,
+    ),
   );
 }

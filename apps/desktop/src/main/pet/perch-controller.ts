@@ -48,6 +48,8 @@ export interface PerchControllerDeps {
   send(flight: FlightChange): void;
   /** Where Mocha ended up (landed or stopped): keep it on screen and remember it. */
   settle(position: PerchPoint): void;
+  /** The flight is over (landed, or cut short and landed where it was); the overlay got its end. */
+  onLand?(): void;
   /** Development only: a fixed wait between flights instead of 20 to 40 minutes. */
   delayMs?: number;
 }
@@ -162,6 +164,7 @@ export function createPerchController(deps: PerchControllerDeps): PerchControlle
     send('end');
     deps.settle(position);
     schedule();
+    deps.onLand?.();
   }
 
   return {

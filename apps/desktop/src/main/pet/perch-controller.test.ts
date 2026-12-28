@@ -4,7 +4,7 @@ import {
   MAX_FLIGHT_MS,
   MIN_FLIGHT_DELAY_MS,
 } from '@mocha/core';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   applyPerchChoice,
   createPerchController,
@@ -143,6 +143,36 @@ describe('createPerchController', () => {
     expect(t.sent).toEqual(['mouse-ignored', 'takeoff', 'fly', 'land', 'end']);
     expect(t.settled).toEqual([landed]);
     expect(controller.flying).toBe(false);
+  });
+
+  it('tells main once the flight is over, after the end, and not a moment before', () => {
+    const t = setup();
+    const landed = vi.fn(() => t.sent.at(-1));
+    const controller = createPerchController({ ...t.deps, onLand: landed });
+    controller.refresh();
+    t.advance(FIRST_DELAY + TAKEOFF_MS);
+    for (let step = 0; step < MAX_FLIGHT_MS / FLIGHT_FRAME_MS && !t.sent.includes('land'); step++) {
+      t.advance(FLIGHT_FRAME_MS);
+    }
+    expect(landed).not.toHaveBeenCalled(); // landing is not over yet
+
+    t.advance(LANDING_MS);
+
+    expect(landed).toHaveBeenCalledOnce();
+    expect(landed).toHaveReturnedWith('end'); // the overlay had its end first
+    expect(t.settled).toHaveLength(1); // and the window was settled
+  });
+
+  it('also tells main when a flight is cut short and lands where it is', () => {
+    const t = setup();
+    const landed = vi.fn();
+    const controller = createPerchController({ ...t.deps, onLand: landed });
+    controller.refresh();
+    t.advance(FIRST_DELAY + TAKEOFF_MS + 500);
+
+    controller.interrupt();
+
+    expect(landed).toHaveBeenCalledOnce();
   });
 
   it('tells every stage of a flight to the left that it goes left', () => {

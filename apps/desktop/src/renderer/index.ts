@@ -29,6 +29,7 @@ import { createInteractivity } from './interactivity.ts';
 import { loadImage } from './load-image.ts';
 import { createPressGesture } from './press-gesture.ts';
 import { createSoundPlayer } from './sound-player.ts';
+import { canStare, createStareHold } from './stare-hold.ts';
 import { wingFrame } from './wing-frame.ts';
 
 // Synchronous exceptions fire 'error'; rejected promises fire
@@ -171,7 +172,9 @@ function updateGaze(): boolean {
 // so the wing and the bob of the window stay in step. Otherwise the animator's
 // own frame shows.
 let wing: SkinFrame | undefined;
-const shownFrame = (): SkinFrame => wing ?? animator.frame;
+// A stare holds its last frame until main says it is over (see stare-hold.ts).
+const stareHold = createStareHold(animations);
+const shownFrame = (): SkinFrame => wing ?? stareHold.frame ?? animator.frame;
 
 // What Mocha wears, from main.
 let look: Look = BARE_LOOK;
@@ -206,6 +209,8 @@ const loop = createGameLoop({
     react(reactions.update(stepMs));
     // Advance both every step; `||` would skip effects when the animator changed.
     const animated = animator.update(stepMs);
+    // The one-shot of a stare is over: hold its last frame instead of the base pose.
+    if (stareHold.active) stareHold.settle(animator.current);
     const affected = effects.update(stepMs);
     return animated || affected;
   },
@@ -307,8 +312,11 @@ window.mocha.onRestingChange((next) => {
 
 // A flight to a new perch: a hop, the flight, a hop, then back to rest.
 // Main moves the window; a skin without `fly` shows idle for the flight.
+let flying = false;
 window.mocha.onFlightChange(({ phase, dx, stroke }) => {
   dwell.cancel(); // no caw in flight
+  flying = phase !== 'end';
+  stareHold.end(); // main ends a stare before take-off; this is a belt to the braces
   turn(facingAfter(facing, dx));
   // Main makes the window click-through at take-off and ignores our requests
   // until the end; at the end the cursor is tested again (the window moved
@@ -344,6 +352,23 @@ window.mocha.onRitualChange((pose) => {
   } else if (previous && animator.current === previous) {
     animator.play(resting ? 'sleep' : 'idle');
   }
+  loop.invalidate();
+});
+
+// Mocha turns to look at the user: the one-shot plays and its last frame is
+// held until main ends it (docs/skins.md promises 1.5 to 3 seconds). Facing
+// is left alone: the art is symmetric. Flying and a ritual pose come first.
+window.mocha.onStareChange(({ kind, instant }) => {
+  if (kind === 'end') {
+    if (!stareHold.active) return;
+    stareHold.end();
+    if (!(flying || ritualPose)) animator.play(paused || resting ? 'sleep' : 'idle');
+    loop.invalidate();
+    return;
+  }
+  if (paused || resting || flying || ritualPose) return;
+  const clip = stareHold.start(kind, instant === true);
+  if (clip) animator.play(clip);
   loop.invalidate();
 });
 
@@ -385,5 +410,7 @@ window.mocha.onBrowsingChange((pose) => {
 document.addEventListener('visibilitychange', syncLoop);
 
 loop.start();
+// Tell main whether this skin can stare, now and at every load (a look switch loads again).
+window.mocha.stareCapable(canStare(animations));
 // Every listener is in place: ask main for the current state.
 window.mocha.ready();

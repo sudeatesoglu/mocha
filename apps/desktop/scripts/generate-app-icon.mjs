@@ -11,7 +11,7 @@ import { crc32, deflateSync, inflateSync } from 'node:zlib';
 import { parseSkinManifest } from '@mocha/core';
 import { skinAppearance } from '../src/renderer/appearance.ts';
 
-const SKIN_DIR = join(import.meta.dirname, '../src/renderer/skins/default');
+const SKIN_DIR = join(import.meta.dirname, '../src/renderer/skins/baby');
 const OUT_FILE = join(import.meta.dirname, '../resources/icon.png');
 const SIZE = 1024;
 // The macOS icon grid: an 824px rounded square centered on a 1024px canvas.

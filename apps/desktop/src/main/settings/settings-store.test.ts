@@ -96,17 +96,84 @@ describe('createSettingsStore', () => {
       });
     });
 
-    it('reads what Mocha wears, dropping ids this version does not know', async () => {
+    it('reads what Mocha wears for each look, dropping ids this version does not know', async () => {
       const { files } = memoryFiles(
         JSON.stringify({
-          look: { neck: 'redScarf', hat: 'crown' },
+          accessories: { baby: { neck: 'redScarf', hat: 'crown' }, adult: { neck: 'redScarf' } },
           overlayPosition: { x: 1, y: 2 },
         }),
       );
 
       await expect(createSettingsStore(PATH, files, logger).load()).resolves.toEqual({
-        look: { neck: 'redScarf', hat: null },
+        accessories: {
+          baby: { neck: 'redScarf', hat: null },
+          adult: { neck: 'redScarf', hat: null },
+        },
         overlayPosition: { x: 1, y: 2 },
+      });
+    });
+
+    it('reads which look Mocha has, and drops a name that is not one', async () => {
+      const adult = memoryFiles(JSON.stringify({ look: 'adult' }));
+      const odd = memoryFiles(JSON.stringify({ look: '../adult', sounds: true }));
+
+      await expect(createSettingsStore(PATH, adult.files, logger).load()).resolves.toEqual({
+        look: 'adult',
+      });
+      await expect(createSettingsStore(PATH, odd.files, logger).load()).resolves.toEqual({
+        sounds: true,
+      });
+    });
+
+    describe('a file from before the looks', () => {
+      it('moves the old accessories to Baby and leaves the look unset', async () => {
+        const { files } = memoryFiles(
+          JSON.stringify({
+            look: { neck: 'redScarf', hat: 'crown' },
+            overlayPosition: { x: 1, y: 2 },
+          }),
+        );
+
+        await expect(createSettingsStore(PATH, files, logger).load()).resolves.toEqual({
+          accessories: { baby: { neck: 'redScarf', hat: null } },
+          overlayPosition: { x: 1, y: 2 },
+        });
+      });
+
+      it('writes the new shape when it saves, so the old one is gone', async () => {
+        const { files, disk } = memoryFiles(
+          JSON.stringify({ look: { neck: 'redScarf', hat: null } }),
+        );
+        const store = createSettingsStore(PATH, files, logger);
+        await store.load();
+
+        await store.update({ look: 'baby' });
+
+        expect(JSON.parse(disk.get(PATH) ?? '')).toEqual({
+          look: 'baby',
+          accessories: { baby: { neck: 'redScarf', hat: null } },
+        });
+      });
+
+      it('reads a file already in the new shape unchanged', async () => {
+        const { files } = memoryFiles(
+          JSON.stringify({ look: 'baby', accessories: { baby: { neck: null, hat: null } } }),
+        );
+
+        await expect(createSettingsStore(PATH, files, logger).load()).resolves.toEqual({
+          look: 'baby',
+          accessories: { baby: { neck: null, hat: null } },
+        });
+      });
+
+      it('falls back to defaults for a broken file, as before', async () => {
+        const broken = memoryFiles('{"look":{"neck":');
+        const notObject = memoryFiles('["look"]');
+
+        await expect(createSettingsStore(PATH, broken.files, logger).load()).resolves.toEqual({});
+        await expect(createSettingsStore(PATH, notObject.files, logger).load()).resolves.toEqual(
+          {},
+        );
       });
     });
 
@@ -212,7 +279,7 @@ describe('createSettingsStore', () => {
       expect(loaded.browser?.allowed).toBe(true);
     });
 
-    it('drops a look that is not an object and keeps the rest', async () => {
+    it('drops a look name it does not know and keeps the rest', async () => {
       const { files } = memoryFiles(
         JSON.stringify({ look: 'fancy', overlayPosition: { x: 1, y: 2 } }),
       );

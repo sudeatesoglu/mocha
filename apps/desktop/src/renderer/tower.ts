@@ -20,6 +20,7 @@ import {
   insightDate,
   type MemoryView,
 } from '../shared/chat.ts';
+import { lookFromSearch } from '../shared/looks.ts';
 import { FOCUS_MINUTES, type TowerAction, type TowerView } from '../shared/tower.ts';
 import { drawAccessories } from './accessories.ts';
 import { createBrowserScheduler } from './browser-scheduler.ts';
@@ -41,7 +42,7 @@ import {
   sendsOnKey,
   startedSend,
 } from './chat-send.ts';
-import { loadDefaultLook } from './default-skin.ts';
+import { loadLook } from './default-skin.ts';
 import { createEffects } from './effects.ts';
 import { createFlicker } from './flicker.ts';
 import { loadImage } from './load-image.ts';
@@ -75,8 +76,11 @@ const context = canvas.getContext('2d');
 if (!context) throw new Error('2D canvas context is unavailable');
 
 // The Tower has no error channel of its own: a broken skin only logs here.
-const { appearance, animations } = await loadDefaultLook(loadImage, (message) =>
-  console.warn(message),
+// Main loads this page with the look in the query and again when it changes.
+const { appearance, animations } = await loadLook(
+  lookFromSearch(location.search),
+  loadImage,
+  (message) => console.warn(message),
 );
 const animator = createPetAnimator(animations, { random: Math.random });
 const effects = createEffects();

@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { crc32, deflateSync } from 'node:zlib';
 
 const SIZE = 48;
-const OUT_DIR = join(import.meta.dirname, '../src/renderer/skins/default');
+const OUT_DIR = join(import.meta.dirname, '../src/renderer/skins/baby');
 
 // Ink palette (see docs/skins.md).
 const PALETTE = {

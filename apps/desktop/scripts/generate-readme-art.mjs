@@ -11,7 +11,7 @@ import { drawAccessories } from '../src/renderer/accessories.ts';
 import { skinAppearance } from '../src/renderer/appearance.ts';
 import { createEffects } from '../src/renderer/effects.ts';
 
-const SKIN_DIR = join(import.meta.dirname, '../src/renderer/skins/default');
+const SKIN_DIR = join(import.meta.dirname, '../src/renderer/skins/baby');
 const OUT_DIR = join(import.meta.dirname, '../../../docs/assets/readme');
 const SIZE = 48;
 const STEP_MS = 50; // the same step as the app's game loop

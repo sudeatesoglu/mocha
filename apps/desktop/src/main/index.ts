@@ -377,6 +377,9 @@ if (!app.requestSingleInstanceLock()) {
     // Focus sessions ("Focus with Mocha") go through the break rules
     // (ADR-0009). In development, MOCHA_DEV_FOCUS_MS shortens every session.
     const devFocusMs = devServerUrl ? Number(process.env['MOCHA_DEV_FOCUS_MS']) : Number.NaN;
+    // MOCHA_DEV_STARE_MS shortens the idle stare and the pause between stares, so each
+    // trigger can be seen. Only in development; packaged builds ignore it.
+    const devStareMs = devServerUrl ? Number(process.env['MOCHA_DEV_STARE_MS']) : Number.NaN;
     const startFocus = (minutes: FocusMinutes) =>
       breaks.dispatch({
         type: 'startFocus',
@@ -1345,6 +1348,9 @@ if (!app.requestSingleInstanceLock()) {
       random: Math.random,
       after,
       every,
+      ...(devStareMs > 0 && Number.isFinite(devStareMs)
+        ? { idleDelayMs: devStareMs, cooldownMs: devStareMs }
+        : {}),
       cursor: () => {
         const origin = window.getContentBounds();
         const point = screen.getCursorScreenPoint();

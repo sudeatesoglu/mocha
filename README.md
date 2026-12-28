@@ -263,7 +263,7 @@ pnpm install
 pnpm dev
 ```
 
-Built with Electron, TypeScript and a small hand-written Canvas 2D engine. `pnpm lint && pnpm typecheck && pnpm test:coverage && pnpm build` runs every check, and `pnpm --filter @mocha/desktop generate:skin`, `generate:readme-art` and `generate:icon` redraw the placeholder skin, the README art and the app icon. Run them on Node 24: other versions compress the same pixels into different PNG bytes. In development, `MOCHA_DEV_WORK_MS=60000 pnpm dev` shortens the work stretch and `MOCHA_DEV_FOCUS_MS=60000` every focus session, so reminders and breaks can be tried without waiting. Development keeps its data in `~/Library/Application Support/Mocha Dev`, apart from the installed app's.
+Built with Electron, TypeScript and a small hand-written Canvas 2D engine. `pnpm lint && pnpm typecheck && pnpm test:coverage && pnpm build` runs every check, and `pnpm --filter @mocha/desktop generate:skin`, `generate:readme-art` and `generate:icon` redraw the placeholder skin, the README art and the app icon. Run them on Node 24: other versions compress the same pixels into different PNG bytes. In development, `MOCHA_DEV_WORK_MS=60000 pnpm dev` shortens the work stretch and `MOCHA_DEV_FOCUS_MS=60000` every focus session, so reminders and breaks can be tried without waiting. `MOCHA_DEV_STARE_MS=20000` makes the idle stare come after 20 s and cuts the pause between stares to 20 s, so each trigger can be seen. Development keeps its data in `~/Library/Application Support/Mocha Dev`, apart from the installed app's.
 
 The browser extension lives in `apps/extension`: `pnpm build` puts it in `apps/extension/dist`, which Chrome loads unpacked. `pnpm docs:dev` serves the documentation site from `docs/`.
 

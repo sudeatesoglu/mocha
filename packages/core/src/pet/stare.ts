@@ -121,12 +121,19 @@ export interface StareGate {
 
 /**
  * Decides when Mocha may stare. It refuses while Mocha keeps quiet, within
- * NO_STARE_AFTER_KEY_MS of a key, within the cooldown, past the hourly cap,
+ * NO_STARE_AFTER_KEY_MS of a key, within the cooldown (STARE_COOLDOWN_MS unless given), past the hourly cap,
  * and with Reduce motion on: any startle, and an idle stare within
  * REDUCED_IDLE_GAP_MS of the last. Only allowed stares are recorded, so a
  * refused request never starts a cooldown.
  */
-export function createStareGate({ now }: { now: () => number }): StareGate {
+export function createStareGate({
+  now,
+  cooldownMs = STARE_COOLDOWN_MS,
+}: {
+  now: () => number;
+  /** The least time between two stares; only development shortens it. */
+  cooldownMs?: number;
+}): StareGate {
   let last: number | undefined;
   let hour: number[] = [];
 
@@ -137,7 +144,7 @@ export function createStareGate({ now }: { now: () => number }): StareGate {
       const at = now();
       hour = hour.filter((time) => at - time < HOUR_MS);
       if (last !== undefined) {
-        if (at - last < STARE_COOLDOWN_MS) return false;
+        if (at - last < cooldownMs) return false;
         if (reducedMotion && at - last < REDUCED_IDLE_GAP_MS) return false;
       }
       if (hour.length >= STARE_HOURLY_CAP) return false;

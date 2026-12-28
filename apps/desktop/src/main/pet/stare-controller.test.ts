@@ -471,3 +471,74 @@ describe('start and stop', () => {
     expect(timers.size).toBe(2);
   });
 });
+
+describe('the development overrides', () => {
+  const NEAR = { x: -50, y: 100 };
+
+  it('stares after the given delay instead of 15 to 30 minutes', () => {
+    const { controller, state, sent, advance } = setup({ idleDelayMs: 5_000 });
+    state.random = 0.999;
+    controller.start();
+
+    advance(4_999);
+    expect(sent).toEqual([]);
+    advance(1);
+
+    expect(kinds(sent)).toEqual(['stare']);
+  });
+
+  it('looks again after the given delay, not after a minute, when a stare was refused', () => {
+    const { controller, state, sent, advance } = setup({ idleDelayMs: 5_000 });
+    state.quiet = true;
+    controller.start();
+    advance(5_000);
+    expect(sent).toEqual([]);
+
+    state.quiet = false;
+    advance(5_000);
+
+    expect(kinds(sent)).toEqual(['stare']);
+  });
+
+  it('plans the next idle stare after the given delay too', () => {
+    const { controller, sent, advance } = setup({ idleDelayMs: 10_000, cooldownMs: 10_000 });
+    controller.start();
+    advance(10_000);
+    advance(STARE_HOLD_MIN_MS);
+    expect(kinds(sent)).toEqual(['stare', 'end']);
+
+    advance(10_000 - STARE_HOLD_MIN_MS);
+
+    expect(kinds(sent)).toEqual(['stare', 'end', 'stare']);
+  });
+
+  it('allows a second trigger once the given cooldown is up, and not before', () => {
+    const { controller, state, sent, advance } = setup({
+      idleDelayMs: 10_000,
+      cooldownMs: 4_000,
+    });
+    controller.start();
+    advance(10_000); // the idle stare, at 10 s
+    advance(STARE_HOLD_MIN_MS); // over at 11.5 s
+    state.cursor = NEAR;
+    advance(NEAR_REST_MS); // rested near at 13.5 s: only 3.5 s since the stare
+    expect(kinds(sent)).toEqual(['stare', 'end']);
+
+    controller.disturb();
+    advance(NEAR_REST_MS); // rested again at 15.5 s: 5.5 s since the stare
+
+    expect(kinds(sent)).toEqual(['stare', 'end', 'startle']);
+  });
+
+  it('keeps the five-minute cooldown when none is given', () => {
+    const { controller, state, sent, advance } = setup({ idleDelayMs: 5_000 });
+    controller.start();
+    advance(5_000);
+    advance(STARE_HOLD_MAX_MS);
+    state.cursor = NEAR;
+    advance(NEAR_REST_MS + 100);
+
+    expect(kinds(sent)).toEqual(['stare', 'end']);
+    expect(STARE_COOLDOWN_MS).toBe(5 * MINUTE);
+  });
+});

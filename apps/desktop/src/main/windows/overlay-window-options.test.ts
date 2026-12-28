@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { OVERLAY_SIZE } from '../../shared/overlay.ts';
 import { bottomRightPosition, overlayWindowOptions } from './overlay-window-options.ts';
 
 describe('bottomRightPosition', () => {
@@ -27,11 +26,11 @@ describe('overlayWindowOptions', () => {
   const position = { x: 10, y: 20 };
 
   it('creates a transparent, frameless square at the given position', () => {
-    expect(overlayWindowOptions('darwin', position)).toMatchObject({
+    expect(overlayWindowOptions('darwin', position, 144)).toMatchObject({
       x: 10,
       y: 20,
-      width: OVERLAY_SIZE,
-      height: OVERLAY_SIZE,
+      width: 144,
+      height: 144,
       transparent: true,
       frame: false,
       hasShadow: false,
@@ -40,21 +39,28 @@ describe('overlayWindowOptions', () => {
     });
   });
 
+  it('takes its side from the size it is given', () => {
+    expect(overlayWindowOptions('darwin', position, 192)).toMatchObject({
+      width: 192,
+      height: 192,
+    });
+  });
+
   it('never takes keyboard focus, but still receives the first click', () => {
-    expect(overlayWindowOptions('darwin', position)).toMatchObject({
+    expect(overlayWindowOptions('darwin', position, 144)).toMatchObject({
       focusable: false,
       acceptFirstMouse: true,
     });
   });
 
   it('uses a floating panel on macOS', () => {
-    expect(overlayWindowOptions('darwin', position).type).toBe('panel');
+    expect(overlayWindowOptions('darwin', position, 144).type).toBe('panel');
   });
 
   it.each(['win32', 'linux'] as const)(
     'does not use the macOS-only panel type on %s',
     (platform) => {
-      expect(overlayWindowOptions(platform, position)).not.toHaveProperty('type');
+      expect(overlayWindowOptions(platform, position, 144)).not.toHaveProperty('type');
     },
   );
 });

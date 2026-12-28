@@ -1,4 +1,3 @@
-import { OVERLAY_SIZE } from '../../shared/overlay.ts';
 import type { SafeWindowOptions } from './secure-window-options.ts';
 
 export interface Rect {
@@ -28,11 +27,12 @@ export function bottomRightPosition(workArea: Rect, size: number, margin: number
 export function overlayWindowOptions(
   platform: NodeJS.Platform,
   position: Point,
+  size: number,
 ): SafeWindowOptions {
   return {
     ...position,
-    width: OVERLAY_SIZE,
-    height: OVERLAY_SIZE,
+    width: size,
+    height: size,
     transparent: true, // only Mocha's own pixels are visible
     frame: false,
     hasShadow: false, // macOS would draw a shadow around the whole square

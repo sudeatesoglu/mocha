@@ -121,7 +121,7 @@ The placeholder uses an eight-color ink palette. Skins may use any colors, but s
 | `scribble` | While the user types a lot on a page in the browser (on average at least a key a second over half a minute), whatever the site | No |
 | `stare` | Mocha turns to look at the user, now and then when idle or after a flight. One-shot (`"loop": false`); the app holds the last frame for 1.5 to 3 s. Draw it front-on and symmetric, with two eyes; leave out the `eye` anchor, so no pupil or gaze is drawn on top. Give its frames `neck` and `head` anchors, so a worn hat and scarf stay on | No |
 | `startle` | Mocha is startled by a cursor that rests close to it. One-shot, drawn front-on like `stare`, with the same anchors | No |
-| `gape` | The beak open while Mocha caws. One-shot, about 0.5 s, front-on like `stare`, with the same anchors | No |
+| `gape` | The beak open while Mocha caws: it plays each time the caw sounds. One-shot, about 0.5 s, front-on like `stare`, with the same anchors | No |
 
 `stare`, `startle` and `gape` are one-shots: a skin without them shows its base pose instead, and nothing breaks. The Baby skin has none of them; the Adult skin will.
 

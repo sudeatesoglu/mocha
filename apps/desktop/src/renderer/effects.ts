@@ -1,7 +1,7 @@
 import type { PixelPainter } from './placeholder-sprite.ts';
 
 /** Short-lived decorations drawn on top of Mocha, attached to an anchor. */
-export type EffectKind = 'heart' | 'stars' | 'dust' | 'sparkle';
+export type EffectKind = 'heart' | 'stars' | 'dust' | 'sparkle' | 'breath';
 
 export interface Point {
   x: number;
@@ -12,6 +12,8 @@ export interface Point {
 export interface EffectAnchors {
   head?: Point | undefined;
   feet?: Point | undefined;
+  /** Tip of the beak, for art that faces right (the cloud drifts to the right of it). */
+  beak?: Point | undefined;
 }
 
 interface EffectSpec {
@@ -19,8 +21,9 @@ interface EffectSpec {
   durationMs: number;
   /** How often the effect's look changes; redraws happen only then. */
   frameMs: number;
-  /** Pixels to paint for animation frame `n`, relative to the anchor. */
-  pixels(n: number): readonly (readonly [dx: number, dy: number])[];
+  /** Pixels to paint for animation frame `n`, relative to the anchor; a pixel may have its own colour. */
+  pixels(n: number): readonly (readonly [dx: number, dy: number, color?: string])[];
+  /** The colour of pixels that name none. */
   color: string;
 }
 
@@ -70,6 +73,41 @@ const station = (i: number) =>
   // The modulo keeps the index in range; TypeScript cannot see that.
   ORBIT[i % ORBIT.length] as (typeof ORBIT)[number];
 
+/** The two tones of the breath: a near-white core and a pale blue rim, so it reads on dark and light. */
+const BREATH_CORE = '#eef6ff';
+const BREATH_RIM = '#a9c8e8';
+
+/**
+ * The out-breath as a cloud, one grid per 100 ms: it starts as a small bright
+ * blob at the beak, grows to 5x4 while it rises, then shrinks and dissolves.
+ * W is core, B is rim; each grid is [dx, dy, rows] from the beak anchor, and
+ * none reaches further than 6 px to the right of it.
+ */
+// biome-ignore format: laid out as the pixel grids they draw
+const BREATH_STEPS = [
+  [1, -2, ['WWW', 'WWW', 'WWW']],
+  [1, -3, ['BWWB', 'WWWW', 'WWWW', 'BWWB']],
+  [2, -4, ['.BWWB', 'BWWWW', 'WWWWB', 'BWWB.']],
+  [2, -5, ['.BWWB', 'BWWWW', 'WWWWB', 'BWWB.']],
+  [2, -6, ['BWWWB', 'WWWWW', '.BWWB', '..B..']],
+  [2, -6, ['BWWB.', 'WWWWB', '.BWB.']],
+  [3, -7, ['BWB', 'WWB', '.B.']],
+  [3, -7, ['B.B', '.WB', 'B..']],
+  [4, -8, ['B.', '.B']],
+  [4, -8, ['B']],
+] as const;
+
+/** The cloud of step `n` as pixels. */
+const breathPixels = (n: number) => {
+  // An effect ends before its tenth step; TypeScript cannot see that.
+  const [ox, oy, rows] = BREATH_STEPS[n] as (typeof BREATH_STEPS)[number];
+  return rows.flatMap((row, y) =>
+    [...row].flatMap((cell, x) =>
+      cell === '.' ? [] : [[ox + x, oy + y, cell === 'W' ? BREATH_CORE : BREATH_RIM] as const],
+    ),
+  );
+};
+
 const offset = (shape: readonly (readonly [number, number])[], ox: number, oy: number) =>
   shape.map(([x, y]) => [x + ox, y + oy] as const);
 
@@ -108,6 +146,15 @@ const EFFECTS: Record<EffectKind, EffectSpec> = {
         const size = TWINKLE_GROWTH[n - i * 3];
         return size === undefined ? [] : offset(TWINKLE_SHAPES[size], x, y);
       }),
+  },
+  // The out-breath of the Breathe ritual: a small pale cloud leaves the beak,
+  // drifts up and away, and dissolves.
+  breath: {
+    anchor: 'beak',
+    durationMs: 1_000,
+    frameMs: 100,
+    color: BREATH_CORE,
+    pixels: breathPixels,
   },
   // Two puffs kicked up at the feet, drifting outward and upward.
   dust: {
@@ -166,8 +213,8 @@ export function createEffects(): Effects {
         const spec = EFFECTS[kind];
         const at = anchors[spec.anchor];
         if (!at) continue;
-        painter.fillStyle = spec.color;
-        for (const [dx, dy] of spec.pixels(Math.floor(age / spec.frameMs))) {
+        for (const [dx, dy, color] of spec.pixels(Math.floor(age / spec.frameMs))) {
+          painter.fillStyle = color ?? spec.color;
           painter.fillRect(at.x + dx, at.y + dy, 1, 1);
         }
       }

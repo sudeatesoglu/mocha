@@ -11,13 +11,13 @@ import { describe, expect, it } from 'vitest';
 const SKIN_DIR = join(import.meta.dirname, '../renderer/skins/adult');
 const FRONT = ['stare', 'startle', 'gape'] as const;
 /** The frames of the sheet where the eye is open and a pupil follows the cursor. */
-const OPEN_EYE_FRAMES = [0, 2, 3, 4, 5, 10, 11, 13, 14, 15, 16, 17, 18, 19];
+const OPEN_EYE_FRAMES = [0, 2, 3, 4, 5, 10, 11, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24];
 /**
  * Standing blink, sit with the eye shut (sleep), the front-on frames and the head turned back
  * (lookFar): their pupils are in the art or the eye is shut.
  */
 const NO_EYE_ANCHOR_FRAMES = [1, 6, 7, 8, 9, 12];
-const FRAME_COUNT = 20;
+const FRAME_COUNT = 25;
 const FRAME = 64;
 
 /** Reads a PNG the sheet generator wrote (8-bit RGBA, filter 0): alpha and red of each pixel. */
@@ -42,7 +42,7 @@ function readPixels(png: Buffer): { width: number; at: (x: number, y: number) =>
  * The sha-256 of sprite.png. A change to the sheet must be deliberate: update
  * this with the new art, and say so in the pull request.
  */
-const SPRITE_SHA256 = 'acb1ea0f3ca981cb621439e31036139e6974335284123b95390cdd632cf51003';
+const SPRITE_SHA256 = '533cae3b8746cd0bc04c2673a367b4a0faab37d30c4be7b51a2f29801e36bcda';
 
 describe('adult skin', () => {
   const parsed = parseSkinManifest(
@@ -141,6 +141,55 @@ describe('adult skin', () => {
 
     expect(hop?.loop).toBe(false);
     expect(hop?.frames.map((frame) => frame.index)).toEqual([15, 16, 17]);
+  });
+
+  it('shows the Stretch ritual its own poses, not the standing frame', () => {
+    const indexes = (name: 'shoulderRoll' | 'reachUp' | 'leanLeft' | 'leanRight') =>
+      manifest.animations[name]?.frames.map((frame) => frame.index);
+
+    expect(indexes('shoulderRoll')).toEqual([0, 20, 21, 20, 0]);
+    expect(indexes('reachUp')).toEqual([0, 22]);
+    expect(indexes('leanLeft')).toEqual([0, 23, 0]);
+    expect(indexes('leanRight')).toEqual([0, 24, 0]);
+  });
+
+  it('tilts for 1.8 s and comes back to the neutral head for 1.2 s, each way', () => {
+    for (const [name, tilt] of [
+      ['tiltLeft', 14],
+      ['tiltRight', 13],
+    ] as const) {
+      const animation = manifest.animations[name];
+
+      expect(animation?.loop).toBe(true);
+      expect(animation?.frames.map((frame) => [frame.index, frame.durationMs])).toEqual([
+        [tilt, 1800],
+        [0, 1200],
+      ]);
+    }
+  });
+
+  it('leans the body by moving the head anchors with it', () => {
+    const head = (index: number) =>
+      frames.find((frame) => frame.index === index)?.anchors?.head?.x ?? 0;
+
+    expect(head(23)).toBeLessThan(head(0));
+    expect(head(24)).toBeGreaterThan(head(0));
+  });
+
+  it('keeps every head anchor at least 3 px below the top of the frame, so the hat fits above the crown', () => {
+    for (const frame of frames) expect(frame.anchors?.head?.y).toBeGreaterThanOrEqual(3);
+  });
+
+  it('raises ragged feathers above the crown of the standing frame, without moving the head anchor', () => {
+    const { at } = readPixels(sprite);
+    const crown = manifest.animations.idle.frames[0]?.anchors?.head;
+    const rows = [0, 1, 2].map((y) =>
+      Array.from({ length: FRAME }, (_, x) => at(x, y)[3]).filter((alpha) => alpha === 255),
+    );
+
+    expect(crown?.y).toBe(3);
+    expect(rows.every((row) => row.length > 0)).toBe(true);
+    expect(rows[0]?.length).toBeLessThan(rows[2]?.length ?? 0);
   });
 
   it('has the sprite sheet it was made with', () => {

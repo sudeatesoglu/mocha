@@ -88,6 +88,9 @@ describe('skinAppearance', () => {
     const withNeck = { index: 0, durationMs: 100, anchors: { neck: { x: 16, y: 25 } } };
     expect(appearance.neck(withNeck)).toEqual({ x: 16, y: 25 });
     expect(appearance.neck(OPEN)).toBeUndefined();
+    const withBeak = { index: 0, durationMs: 100, anchors: { beak: { x: 57, y: 12 } } };
+    expect(appearance.beak(withBeak)).toEqual({ x: 57, y: 12 });
+    expect(appearance.beak(OPEN)).toBeUndefined();
   });
 
   it('reports the eye center for open eyes only', () => {
@@ -191,6 +194,7 @@ describe('placeholderAppearance', () => {
     expect(appearance.head(bobbed ?? still)).toEqual({ x: 24, y: 9 });
     expect(appearance.feet(still)).toEqual({ x: 23, y: 40 });
     expect(appearance.neck(still)).toBeUndefined();
+    expect(appearance.beak(still)).toBeUndefined();
   });
 
   it('draws the blocky placeholder, bobbing with the frame index', () => {

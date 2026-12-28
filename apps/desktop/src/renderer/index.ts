@@ -18,6 +18,7 @@ import {
 import { lookFromSearch } from '../shared/looks.ts';
 import { OVERLAY_SCALE, overlaySize } from '../shared/overlay.ts';
 import { drawAccessories } from './accessories.ts';
+import { createBreathPuff } from './breath-puff.ts';
 import { createBrowserScheduler } from './browser-scheduler.ts';
 import { clipBytes } from './clip-bytes.ts';
 import { loadLook } from './default-skin.ts';
@@ -119,6 +120,8 @@ const animator = createPetAnimator(animations, { random: Math.random });
 // animation and an effect.
 const reactions = createReactionDetector();
 const effects = createEffects();
+// The cloud of the out-breath, once per breathe cycle.
+const breathPuff = createBreathPuff(animations);
 // Sounds, while the user has them on; main says so and when to play.
 const sounds = createSoundPlayer(() => new AudioContext(), clipBytes);
 // A pointer that rests on Mocha asks main for a caw; main decides. It
@@ -209,6 +212,8 @@ const render = (): void => {
   effects.draw(context, {
     head: appearance.head(frame),
     feet: appearance.feet(frame),
+    // The cloud drifts to the right of the beak, so only art that faces right has it.
+    beak: nativeFacing === 'right' ? appearance.beak(frame) : undefined,
   });
   // Mocha may have moved under a still cursor.
   refreshHitTest();
@@ -229,8 +234,11 @@ const loop = createGameLoop({
     if (gape) animated = animator.play(gape) || animated;
     // The one-shot of a stare is over: hold its last frame instead of the base pose.
     if (stareHold.active) stareHold.settle(animator.current);
+    // Breathing out: a small cloud leaves the beak.
+    const breathedOut = breathPuff.update(animator.current, stepMs);
+    if (breathedOut) effects.add('breath');
     const affected = effects.update(stepMs);
-    return animated || affected;
+    return animated || affected || breathedOut;
   },
   render,
 });

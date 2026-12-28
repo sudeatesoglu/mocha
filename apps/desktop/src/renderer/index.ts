@@ -29,7 +29,7 @@ import { createInteractivity } from './interactivity.ts';
 import { loadImage } from './load-image.ts';
 import { createPressGesture } from './press-gesture.ts';
 import { createSoundPlayer } from './sound-player.ts';
-import { canStare, createStareHold } from './stare-hold.ts';
+import { canStare, createStareHold, isReaction } from './stare-hold.ts';
 import { wingFrame } from './wing-frame.ts';
 
 // Synchronous exceptions fire 'error'; rejected promises fire
@@ -134,15 +134,18 @@ function react(reaction: Reaction | undefined): void {
   // A dizzy spell outlasts the petting cooldown; do not cut it short.
   if (reaction === 'pet' && animator.current === 'dizzy') return;
   if (reaction === 'pet') {
+    stareHold.end(); // the reaction shows at once, not behind a held stare frame
     animator.play('hop');
     effects.add('heart');
     window.mocha.petted(); // lifts Mocha's mood, within its cap
   } else if (reaction === 'dizzy') {
+    stareHold.end();
     animator.play('dizzy');
     effects.add('stars');
   } else if (reaction === 'slip') {
     // A dizzy Mocha is already off balance; let that play out.
     if (animator.current === 'dizzy') return;
+    stareHold.end();
     animator.play('slip');
     effects.add('dust');
   } else {
@@ -362,7 +365,11 @@ window.mocha.onStareChange(({ kind, instant }) => {
   if (kind === 'end') {
     if (!stareHold.active) return;
     stareHold.end();
-    if (!(flying || ritualPose)) animator.play(paused || resting ? 'sleep' : 'idle');
+    // Back to the base pose, unless a reaction (a pet's hop) already took over: main's end
+    // comes a round trip after the hover, and must not cut it short.
+    if (!(flying || ritualPose || isReaction(animator.current))) {
+      animator.play(paused || resting ? 'sleep' : 'idle');
+    }
     loop.invalidate();
     return;
   }

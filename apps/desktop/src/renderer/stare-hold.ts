@@ -5,6 +5,13 @@ export function canStare(animations: SkinManifest['animations']): boolean {
   return animations.stare !== undefined || animations.startle !== undefined;
 }
 
+const REACTIONS: readonly AnimationName[] = ['hop', 'dizzy', 'slip'];
+
+/** Whether the animation is one of Mocha's reactions to the pointer (a pet, a spell, a slip). */
+export function isReaction(name: AnimationName): boolean {
+  return REACTIONS.includes(name);
+}
+
 export interface StareHold {
   /** The frame to hold while a stare shows, or undefined when none does. */
   readonly frame: SkinFrame | undefined;

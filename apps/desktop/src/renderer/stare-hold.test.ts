@@ -1,6 +1,6 @@
 import type { SkinFrame, SkinManifest } from '@mocha/core';
 import { describe, expect, it } from 'vitest';
-import { canStare, createStareHold } from './stare-hold.ts';
+import { canStare, createStareHold, isReaction } from './stare-hold.ts';
 
 const frame = (index: number): SkinFrame => ({ index, durationMs: 100 }) as SkinFrame;
 const clip = (...indexes: number[]) => ({ loop: false, frames: indexes.map(frame) });
@@ -106,5 +106,18 @@ describe('createStareHold', () => {
     hold.start('startle', false);
 
     expect(hold.frame).toBeUndefined();
+  });
+});
+
+describe('isReaction', () => {
+  it.each(['hop', 'dizzy', 'slip'] as const)(
+    'is true for %s: a stare end must not cut it short',
+    (name) => {
+      expect(isReaction(name)).toBe(true);
+    },
+  );
+
+  it.each(['idle', 'sleep', 'stare', 'startle', 'tired'] as const)('is false for %s', (name) => {
+    expect(isReaction(name)).toBe(false);
   });
 });

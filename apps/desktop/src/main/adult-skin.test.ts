@@ -56,7 +56,7 @@ describe('adult skin', () => {
     }
   });
 
-  it('gives the front frames no eye anchor, so no pupil is drawn on the art', () => {
+  it('gives no frame an eye anchor, so no pupil is drawn on the art', () => {
     const frames = Object.values(manifest.animations).flatMap(
       (animation) => animation?.frames ?? [],
     );

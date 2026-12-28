@@ -10,7 +10,7 @@ vi.mock('electron', () => ({
   },
 }));
 
-const TRUSTED = 'file:///app/out/renderer/tower.html';
+const TRUSTED = 'app://mocha/tower.html';
 const PAST = [
   {
     id: 3,

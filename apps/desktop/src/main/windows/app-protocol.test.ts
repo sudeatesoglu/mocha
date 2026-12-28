@@ -1,4 +1,12 @@
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import {
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { readFile, realpath } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve, sep } from 'node:path';
@@ -7,10 +15,12 @@ import {
   APP_HOST,
   APP_PRIVILEGES,
   APP_SCHEME,
+  appPageUrl,
   containedPath,
   createAppProtocolHandler,
   isInsideRealRoot,
   MIME_TYPES,
+  RENDERER_PAGES,
   resolveRendererPath,
 } from './app-protocol.ts';
 
@@ -319,5 +329,31 @@ describe('with real files and a symbolic link', () => {
     symlinkSync(root, alias);
     const handler = real({ root: alias, readFile, realpath });
     expect((await handler(new Request('app://mocha/index.html'))).status).toBe(200);
+  });
+});
+
+describe('appPageUrl', () => {
+  it('is app://mocha/<page>.html', () => {
+    expect(appPageUrl('tower')).toBe('app://mocha/tower.html');
+    expect(appPageUrl('index')).toBe('app://mocha/index.html');
+  });
+
+  it.each(RENDERER_PAGES)('maps %s to its own html file below the root', (page) => {
+    expect(resolveRendererPath(ROOT, appPageUrl(page))).toBe(ok(`${page}.html`));
+  });
+
+  it('lists exactly the pages the build makes and the folder holds', () => {
+    const config = readFileSync(
+      resolve(import.meta.dirname, '../../../electron.vite.config.ts'),
+      'utf8',
+    );
+    const inputs = [...config.matchAll(/resolve\('src\/renderer\/(\w+)\.html'\)/g)].map(
+      (m) => m[1],
+    );
+    const onDisk = readdirSync(resolve(import.meta.dirname, '../../renderer'))
+      .filter((name) => name.endsWith('.html'))
+      .map((name) => name.slice(0, -'.html'.length));
+    expect([...RENDERER_PAGES].sort()).toEqual(inputs.sort());
+    expect([...RENDERER_PAGES].sort()).toEqual(onDisk.sort());
   });
 });

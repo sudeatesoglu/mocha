@@ -13,7 +13,7 @@ vi.mock('electron', () => ({
   },
 }));
 
-const TRUSTED = 'file:///app/out/renderer/index.html';
+const TRUSTED = 'app://mocha/index.html';
 const WINDOW = { id: 1 };
 const fromUrl = (url: string, sender: object = WINDOW) => ({ sender, senderFrame: { url } });
 

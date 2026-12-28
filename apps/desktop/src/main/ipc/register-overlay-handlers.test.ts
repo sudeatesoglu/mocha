@@ -12,7 +12,7 @@ vi.mock('electron', () => ({
   },
 }));
 
-const TRUSTED = 'file:///app/out/renderer/index.html';
+const TRUSTED = 'app://mocha/index.html';
 
 describe('registerOverlayHandlers', () => {
   const overlayContents = { id: 1 };

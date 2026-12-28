@@ -12,7 +12,7 @@ vi.mock('electron', () => ({
   },
 }));
 
-const TRUSTED = 'file:///app/out/renderer/settings.html';
+const TRUSTED = 'app://mocha/settings.html';
 const settingsContents = { id: 3 };
 
 describe('registerSettingsHandlers', () => {

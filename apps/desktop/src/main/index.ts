@@ -8,6 +8,7 @@ import {
   type BrowsingPose,
   browsingPose,
   cleanMemory,
+  createCawGate,
   dayNumbers,
   EMPTY_ROOM,
   EXTENSION_ORIGIN,
@@ -235,6 +236,8 @@ if (!app.requestSingleInstanceLock()) {
     // Off unless the user turns it on in Settings, which can happen at any time.
     let perchOn = saved.perch ?? false;
     let perch: PerchController | undefined;
+    // Set where the pieces it needs exist; the overlay page loads after that.
+    let requestCaw: () => void = () => {};
 
     const dragger = createWindowDragger({
       getCursor: () => screen.getCursorScreenPoint(),
@@ -258,6 +261,7 @@ if (!app.requestSingleInstanceLock()) {
         ready: () => syncOverlay(),
         openTower: () => openTower(),
         petted: () => needs.dispatch({ type: 'pet', now: Date.now() }),
+        caw: () => requestCaw(),
       },
       trustedUrls,
       console,
@@ -1186,6 +1190,29 @@ if (!app.requestSingleInstanceLock()) {
       settle,
       ...(devPerchMs > 0 && Number.isFinite(devPerchMs) ? { delayMs: devPerchMs } : {}),
     });
+    // The pointer rested on Mocha: it caws now and then, never while it keeps
+    // quiet. The overlay only measures the rest; this is the one gate.
+    const cawGate = createCawGate({ now: Date.now });
+    requestCaw = () => {
+      const now = Date.now();
+      const bubble = comment !== undefined || reminder !== undefined;
+      const allowed = cawGate.request({
+        soundsOn,
+        quiet: keepQuiet({
+          now,
+          paused: pause.paused,
+          phase: breaks.state.phase,
+          ritual: ritual !== undefined,
+          bubble,
+          quietHours: isQuietTime(preferences.quietHours, minuteOfDay(now)),
+          hushedUntil,
+        }),
+        flying: perch?.flying === true,
+        paused: pause.paused,
+        bubble,
+      });
+      if (allowed) playSound('caw');
+    };
     // Pausing or a break lands a flight at once, wherever it is.
     pause.onChange((paused) => {
       if (paused) perch?.interrupt();

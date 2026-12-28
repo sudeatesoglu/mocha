@@ -190,7 +190,12 @@ const render = (): void => {
   const frame = shownFrame();
   appearance.draw(context, { frame, hovered: access.interactive, gaze });
   // What Mocha wears is part of Mocha: clicks on it count, effects do not.
-  drawAccessories(context, { head: appearance.head(frame), neck: appearance.neck(frame) }, look);
+  drawAccessories(
+    context,
+    { head: appearance.head(frame), neck: appearance.neck(frame) },
+    look,
+    lookFromSearch(location.search),
+  );
   // Read the pixels once per drawing, not on every mouse move, and before
   // effects: a heart or a star is not part of Mocha's body.
   pixels = context.getImageData(0, 0, spriteSize, spriteSize);

@@ -21,6 +21,11 @@ const COLORS = {
   R: '#c2213a', // blood red
   r: '#7a1020', // dark red
   W: '#f2eee6', // paper white
+  // Adult only, so its five items differ and still show on the dark raven.
+  V: '#b98cf0', // lilac, the bow tie
+  v: '#6a46a8', // dark lilac
+  T: '#3fc7b8', // teal, the feather's vane
+  t: '#1d7d78', // dark teal
 } as const;
 
 interface Art {
@@ -108,7 +113,7 @@ const ADULT_ART: LookArt = {
     anchor: 'neck',
     x: -5,
     y: 0,
-    rows: ['RR.......RR', 'RRRR.r.RRRR', 'RRRRrrrRRRR', 'RRRR.r.RRRR', 'RR.......RR'],
+    rows: ['VV.......VV', 'VVVV.v.VVVV', 'VVVVvvvVVVV', 'VVVV.v.VVVV', 'VV.......VV'],
   },
   // A thin chain down to a crescent moon resting on the chest.
   moonPendant: {
@@ -129,19 +134,21 @@ const ADULT_ART: LookArt = {
       '....WWW....',
     ],
   },
-  // A red feather tucked into the crown, sweeping back.
+  // A teal feather with a pale quill, tucked into the crown and sweeping back.
   hatFeather: {
     anchor: 'head',
-    x: -8,
+    x: -22,
     y: -3,
     rows: [
-      '.RRR.....',
-      'RRRRR....',
-      'RRRRRR...',
-      'rRRRRRR..',
-      '.rRRRRR..',
-      '..rRRRRR.',
-      '...rrRRR.',
+      '.tWWTTT..........',
+      '..tWWTTTT........',
+      '...ttWWTTT.......',
+      '...tttWWTTTT.....',
+      '....ttttWWTTT....',
+      '.....tttttWWT....',
+      '.......ttttWWW...',
+      '.........ttttWWW.',
+      '...............WW',
     ],
   },
   // A flower with a leaf on the crown.

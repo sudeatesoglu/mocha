@@ -23,7 +23,7 @@ Adult Mocha is a pixel-art raven: a sheet of ten frames (idle, blink, sit, wing 
 
 ### Accessories per look
 
-Each look draws its own hat and scarf, at its own scale. Baby's are drawn in code at the 48 px scale, facing left. Adult's are drawn at the 64 px scale: a red scarf, bow tie and moon pendant hang from the `neck` anchor, and the feather and flower rest on the crown at the `head` anchor. They are symmetric, so they sit centred on the side, flight and front-on frames alike. A skin's `neck` anchor is therefore the top of the neck band (the top of the body, just under the head), and its `head` anchor the top of the crown. Frames without an anchor wear nothing.
+Each look draws its own hat and scarf, at its own scale. Baby's are drawn in code at the 48 px scale, facing left. Adult's are drawn at the 64 px scale: a red scarf, bow tie and moon pendant hang from the `neck` anchor, and the feather and flower rest on the crown at the `head` anchor. The five items differ in colour so they read apart on the dark raven: a blood-red scarf (`#c2213a`, shade `#7a1020`), a lilac bow tie (`#b98cf0`, shade `#6a46a8`), a teal feather with a pale quill (`#3fc7b8`, shade `#1d7d78`, quill `#f2eee6`), a pale moon pendant on a grey chain, and a white flower with a warm centre and a green leaf. These colours are used by Adult only; Baby's art is unchanged. The art is symmetric, so it sits centred on the side, flight and front-on frames alike. A skin's `neck` anchor is therefore the top of the neck band (the top of the body, just under the head), and its `head` anchor the top of the crown. Frames without an anchor wear nothing.
 
 ## Sprite sheet
 

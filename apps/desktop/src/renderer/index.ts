@@ -29,7 +29,7 @@ import { createInteractivity } from './interactivity.ts';
 import { loadImage } from './load-image.ts';
 import { createPressGesture } from './press-gesture.ts';
 import { createSoundPlayer } from './sound-player.ts';
-import { soundReaction } from './sound-reaction.ts';
+import { createPendingGape, type SoundMoment, soundReaction } from './sound-reaction.ts';
 import { canStare, createStareHold, isReaction } from './stare-hold.ts';
 import { wingFrame } from './wing-frame.ts';
 
@@ -125,6 +125,9 @@ const sounds = createSoundPlayer(() => new AudioContext(), clipBytes);
 // replaces the chirp that hovering used to play.
 const dwell = createHoverDwell(CAW_DWELL_MS, () => window.mocha.requestCaw());
 
+// A caw that came during the hover hop waits for the hop to end (sound-reaction.ts).
+const pendingGape = createPendingGape();
+
 function react(reaction: Reaction | undefined): void {
   // Opening the Tower is a request to the app, not a reaction of Mocha's.
   if (reaction === 'tower') {
@@ -135,17 +138,20 @@ function react(reaction: Reaction | undefined): void {
   // A dizzy spell outlasts the petting cooldown; do not cut it short.
   if (reaction === 'pet' && animator.current === 'dizzy') return;
   if (reaction === 'pet') {
+    pendingGape.drop();
     stareHold.end(); // the reaction shows at once, not behind a held stare frame
     animator.play('hop');
     effects.add('heart');
     window.mocha.petted(); // lifts Mocha's mood, within its cap
   } else if (reaction === 'dizzy') {
+    pendingGape.drop();
     stareHold.end();
     animator.play('dizzy');
     effects.add('stars');
   } else if (reaction === 'slip') {
     // A dizzy Mocha is already off balance; let that play out.
     if (animator.current === 'dizzy') return;
+    pendingGape.drop();
     stareHold.end();
     animator.play('slip');
     effects.add('dust');
@@ -217,7 +223,10 @@ const loop = createGameLoop({
     // A double click settles here, once no third click followed.
     react(reactions.update(stepMs));
     // Advance both every step; `||` would skip effects when the animator changed.
-    const animated = animator.update(stepMs);
+    let animated = animator.update(stepMs);
+    // The hover hop is over: the caw that waited for it opens the beak now.
+    const gape = pendingGape.settle(soundMoment());
+    if (gape) animated = animator.play(gape) || animated;
     // The one-shot of a stare is over: hold its last frame instead of the base pose.
     if (stareHold.active) stareHold.settle(animator.current);
     const affected = effects.update(stepMs);
@@ -254,6 +263,7 @@ window.addEventListener('mousemove', (event) => {
 canvas.addEventListener('pointerdown', (event) => {
   if (event.button !== 0) return;
   dwell.cancel(); // a press is not a rest
+  pendingGape.drop();
   canvas.setPointerCapture(event.pointerId);
   press.down({ x: event.screenX, y: event.screenY });
 });
@@ -324,6 +334,7 @@ window.mocha.onRestingChange((next) => {
 let flying = false;
 window.mocha.onFlightChange(({ phase, dx, stroke }) => {
   dwell.cancel(); // no caw in flight
+  pendingGape.drop();
   flying = phase !== 'end';
   stareHold.end(); // main ends a stare before take-off; this is a belt to the braces
   turn(facingAfter(facing, dx));
@@ -407,19 +418,21 @@ window.mocha.onFound(() => {
 });
 
 window.mocha.onSoundsChange((enabled) => sounds.setEnabled(enabled));
+const soundMoment = (): SoundMoment => ({
+  animations,
+  current: animator.current,
+  flying,
+  ritualPose: ritualPose !== null,
+  asleep: paused || resting,
+  staring: stareHold.active,
+});
 window.mocha.onSound((kind) => {
   sounds.play(kind);
   // A caw opens the beak, when the skin has the art; the one-shot ends by itself.
-  const reaction = soundReaction(kind, {
-    animations,
-    current: animator.current,
-    flying,
-    ritualPose: ritualPose !== null,
-    asleep: paused || resting,
-    staring: stareHold.active,
-  });
-  if (reaction) {
-    animator.play(reaction);
+  const reaction = soundReaction(kind, soundMoment());
+  if (reaction === 'after-hop') pendingGape.wait();
+  if (reaction === 'now') {
+    animator.play('gape');
     loop.invalidate();
   }
 });

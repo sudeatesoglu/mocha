@@ -21,8 +21,9 @@ describe('looks', () => {
     expect(overlaySize(LOOK_SPRITE_SIZES.adult)).toBe(192);
   });
 
-  it('offers only looks that are in the list', () => {
+  it('offers only looks that are in the list, and both ship', () => {
     expect(AVAILABLE_LOOKS.every((look) => LOOKS.includes(look))).toBe(true);
+    expect([...AVAILABLE_LOOKS]).toEqual(['baby', 'adult']);
   });
 });
 
@@ -52,13 +53,11 @@ describe('lookFromSearch', () => {
 describe('shownLook', () => {
   it('shows an available choice', () => {
     expect(shownLook('baby')).toBe('baby');
+    expect(shownLook('adult')).toBe('adult');
   });
 
-  it('falls back to baby when there is no choice or it is not available', () => {
+  it('falls back to baby when there is no choice', () => {
     expect(shownLook(undefined)).toBe('baby');
-    // Adult is saved by a new install but cannot be shown until it ships.
-    expect(AVAILABLE_LOOKS.includes('adult')).toBe(false);
-    expect(shownLook('adult')).toBe('baby');
   });
 });
 

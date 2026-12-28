@@ -31,7 +31,8 @@ export interface StareControllerDeps {
   every(ms: number, callback: () => void): () => void;
   /** The cursor in window coordinates, from the window's top-left. */
   cursor(): { x: number; y: number };
-  windowSize: { width: number; height: number };
+  /** The overlay's size now; read at every poll, since it follows the skin. */
+  windowSize(): { width: number; height: number };
   /** Whether the cursor is on Mocha itself (not just in its window). */
   onMocha(): boolean;
   /** Tells the overlay a stare begins or ends. */
@@ -109,7 +110,7 @@ export function createStareController(deps: StareControllerDeps): StareControlle
       const at = deps.now();
       const near = nearCursor({
         cursor: deps.cursor(),
-        windowSize: deps.windowSize,
+        windowSize: deps.windowSize(),
         onMocha: deps.onMocha(),
       });
       const rested = nearRest.update({ near, dtMs: at - last });

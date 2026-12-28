@@ -20,7 +20,6 @@ import {
 } from './stare-controller.ts';
 
 const MINUTE = 60_000;
-const WINDOW = { width: 200, height: 200 };
 
 /** A fake clock that runs timers and intervals in order, so a test can "wait". */
 function setup(overrides: Partial<StareControllerDeps> = {}) {
@@ -36,6 +35,7 @@ function setup(overrides: Partial<StareControllerDeps> = {}) {
     random: 0,
     cursor: { x: 900, y: 900 },
     onMocha: false,
+    windowSize: { width: 200, height: 200 },
   };
 
   const deps: StareControllerDeps = {
@@ -56,7 +56,7 @@ function setup(overrides: Partial<StareControllerDeps> = {}) {
       return () => timers.delete(id);
     },
     cursor: () => state.cursor,
-    windowSize: WINDOW,
+    windowSize: () => state.windowSize,
     onMocha: () => state.onMocha,
     send: (change) => sent.push(change),
     ...overrides,
@@ -312,6 +312,21 @@ describe('the startle', () => {
     advance(NEAR_REST_MS * 2);
 
     expect(sent).toEqual([]);
+  });
+
+  it('reads the window size at every poll, since it follows the skin', () => {
+    const { controller, state, sent, advance } = setup();
+    // 250 px right of a 200 px window is 50 px away: near.
+    state.cursor = { x: 250, y: 100 };
+    state.windowSize = { width: 100, height: 200 }; // 150 px away: not near
+    controller.start();
+    advance(NEAR_REST_MS * 2);
+    expect(sent).toEqual([]);
+
+    state.windowSize = { width: 200, height: 200 };
+    advance(NEAR_REST_MS);
+
+    expect(kinds(sent)).toEqual(['startle']);
   });
 
   it('starts the rest over when the cursor leaves', () => {

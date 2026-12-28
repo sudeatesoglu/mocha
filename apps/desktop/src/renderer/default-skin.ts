@@ -6,6 +6,9 @@ import { loadSkin, type SkinImage } from './skin-loader.ts';
 import defaultManifest from './skins/default/manifest.json';
 import defaultSpriteUrl from './skins/default/sprite.png';
 
+// The bundled skin's sprite size, from its manifest: the window follows it.
+const BUNDLED_SPRITE_SIZE = defaultManifest.frameSize.width;
+
 // The bundled skin's files, by the name the manifest uses. A manifest can
 // only reference files listed here.
 const DEFAULT_SKIN_FILES: Readonly<Record<string, string>> = { 'sprite.png': defaultSpriteUrl };
@@ -26,6 +29,8 @@ export interface MochaLook<I> {
   animations: SkinManifest['animations'];
   /** The way the art faces; flights the other way show it mirrored. */
   facing: Facing;
+  /** Pixels per side of one frame; the overlay window is this times the scale. */
+  spriteSize: number;
 }
 
 /**
@@ -38,14 +43,15 @@ export async function loadDefaultLook<I extends SkinImage>(
   report: (message: string) => void,
 ): Promise<MochaLook<I>> {
   const skin = await loadSkin(defaultManifest, (fileName) => loadBundledFile(fileName, loadImage), {
-    width: SPRITE_SIZE,
-    height: SPRITE_SIZE,
+    width: BUNDLED_SPRITE_SIZE,
+    height: BUNDLED_SPRITE_SIZE,
   });
   if (skin.ok) {
     return {
       appearance: skinAppearance(skin.skin),
       animations: skin.skin.manifest.animations,
       facing: skin.skin.manifest.facing,
+      spriteSize: skin.skin.manifest.frameSize.width,
     };
   }
   const message = `Default skin is invalid, using the placeholder: ${skin.errors.join('; ')}`;
@@ -55,5 +61,6 @@ export async function loadDefaultLook<I extends SkinImage>(
     appearance: placeholderAppearance(),
     animations: PLACEHOLDER_ANIMATIONS,
     facing: 'left',
+    spriteSize: SPRITE_SIZE,
   };
 }

@@ -1,0 +1,152 @@
+import {
+  createNearRest,
+  createStareGate,
+  LANDING_STARE_DELAY_MS,
+  landingStares,
+  nearCursor,
+  nextIdleStareDelay,
+  type StareKind,
+  stareHoldMs,
+} from '@mocha/core';
+import type { StareChange } from '../../shared/stare-change.ts';
+
+/** When an idle stare is due but refused (quiet, a key, the cooldown), look again after this long. */
+export const STARE_RETRY_MS = 60_000;
+/** How often the cursor is looked at, for the near trigger. */
+export const CURSOR_POLL_MS = 100;
+
+export interface StareControllerDeps {
+  /** True while Mocha must stay as it is: paused, a break, a bubble, away, dragging... */
+  quiet(): boolean;
+  reducedMotion(): boolean;
+  /** True while Mocha is in a flight. */
+  flying(): boolean;
+  /** Ms since the user's last key; Infinity if there was none. */
+  msSinceKey(): number;
+  now(): number;
+  random(): number;
+  /** Runs `callback` once after `ms`; the returned function cancels it. */
+  after(ms: number, callback: () => void): () => void;
+  /** Runs `callback` every `ms` until the returned function is called. */
+  every(ms: number, callback: () => void): () => void;
+  /** The cursor in window coordinates, from the window's top-left. */
+  cursor(): { x: number; y: number };
+  /** The overlay's size now; read at every poll, since it follows the skin. */
+  windowSize(): { width: number; height: number };
+  /** Whether the cursor is on Mocha itself (not just in its window). */
+  onMocha(): boolean;
+  /** Tells the overlay a stare begins or ends. */
+  send(change: StareChange): void;
+}
+
+export interface StareController {
+  /** Starts the idle timer and the cursor watch. */
+  start(): void;
+  /** Cancels everything, without telling the overlay. */
+  stop(): void;
+  /** Mocha has landed from a flight: it may turn to look, a second later. */
+  onLand(): void;
+  /** A click or a key: a rest of the cursor near Mocha starts over. */
+  disturb(): void;
+  /** Ends the stare on show at once (hover, click, take-off, a pause, a bubble...). */
+  end(): void;
+  /** True while a stare is on show. */
+  readonly showing: boolean;
+}
+
+/**
+ * Makes Mocha turn to look at the user now and then: when idle for a while,
+ * sometimes after landing, and when the cursor rests close by. All the rules
+ * (how long, how often, how many) are the pure functions in core; this only
+ * keeps time. It never starts a stare while flying or while one is showing,
+ * and main ends the one on show after its hold.
+ */
+export function createStareController(deps: StareControllerDeps): StareController {
+  const gate = createStareGate({ now: deps.now });
+  const nearRest = createNearRest();
+  let showing = false;
+  let cancelIdle: (() => void) | undefined;
+  let cancelHold: (() => void) | undefined;
+  let cancelLanding: (() => void) | undefined;
+  let cancelPoll: (() => void) | undefined;
+
+  const change = (kind: StareChange['kind']): StareChange =>
+    deps.reducedMotion() ? { kind, instant: true } : { kind };
+
+  function end(): void {
+    cancelHold?.();
+    cancelHold = undefined;
+    if (!showing) return;
+    showing = false;
+    deps.send(change('end'));
+  }
+
+  /** Starts a stare if the rules allow it now; says whether it did. */
+  function tryStare(kind: StareKind): boolean {
+    if (deps.flying() || showing) return false;
+    const allowed = gate.allow(kind, {
+      quiet: deps.quiet(),
+      reducedMotion: deps.reducedMotion(),
+      msSinceKey: deps.msSinceKey(),
+    });
+    if (!allowed) return false;
+    showing = true;
+    deps.send(change(kind));
+    cancelHold = deps.after(stareHoldMs(deps.random), end);
+    return true;
+  }
+
+  function scheduleIdle(ms: number): void {
+    cancelIdle?.();
+    cancelIdle = deps.after(ms, () => {
+      cancelIdle = undefined;
+      scheduleIdle(tryStare('stare') ? nextIdleStareDelay(deps.random) : STARE_RETRY_MS);
+    });
+  }
+
+  function watchCursor(): void {
+    let last = deps.now();
+    cancelPoll = deps.every(CURSOR_POLL_MS, () => {
+      const at = deps.now();
+      const near = nearCursor({
+        cursor: deps.cursor(),
+        windowSize: deps.windowSize(),
+        onMocha: deps.onMocha(),
+      });
+      const rested = nearRest.update({ near, dtMs: at - last });
+      last = at;
+      if (rested) tryStare('startle');
+    });
+  }
+
+  function stop(): void {
+    for (const cancel of [cancelIdle, cancelHold, cancelLanding, cancelPoll]) cancel?.();
+    cancelIdle = cancelHold = cancelLanding = cancelPoll = undefined;
+    showing = false;
+  }
+
+  return {
+    get showing() {
+      return showing;
+    },
+    start() {
+      stop();
+      scheduleIdle(nextIdleStareDelay(deps.random));
+      watchCursor();
+    },
+    stop,
+    onLand() {
+      if (!landingStares(deps.random)) return;
+      cancelLanding?.();
+      // Checked again when the second is up: Mocha may have been told to keep quiet meanwhile.
+      cancelLanding = deps.after(LANDING_STARE_DELAY_MS, () => {
+        cancelLanding = undefined;
+        tryStare('stare');
+      });
+    },
+    disturb() {
+      nearRest.disturb();
+    },
+    end,
+  };
+}

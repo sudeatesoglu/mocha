@@ -1,13 +1,19 @@
 import type { Stroke } from '@mocha/core';
 
-/** Mocha's sprite is drawn at this resolution (pixels per side). */
+/**
+ * The bundled skin's sprite resolution (pixels per side). A skin's manifest
+ * (`frameSize`) is the source of truth; this is the size of the one that is
+ * bundled today, and a test keeps the two equal.
+ */
 export const SPRITE_SIZE = 48;
 
 /** Integer upscaling keeps pixel art crisp: one sprite pixel = SCALE² screen pixels. */
 export const OVERLAY_SCALE = 3;
 
-/** Side length of the overlay window in screen pixels. */
-export const OVERLAY_SIZE = SPRITE_SIZE * OVERLAY_SCALE;
+/** Side length of the overlay window in screen pixels for a skin of `spriteSize`. */
+export function overlaySize(spriteSize: number): number {
+  return spriteSize * OVERLAY_SCALE;
+}
 
 /** Gap between the overlay and the screen edges on first launch. */
 export const OVERLAY_MARGIN = 24;

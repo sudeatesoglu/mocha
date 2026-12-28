@@ -19,12 +19,14 @@ describe('createOverlayWindow', () => {
   });
 
   it('creates a transparent overlay at the given position without taking focus', () => {
-    createOverlayWindow(PRELOAD, POSITION, 'darwin');
+    createOverlayWindow(PRELOAD, POSITION, 'darwin', 144);
 
     expect(factory.createSecureWindow).toHaveBeenCalledWith(
       expect.objectContaining({
         x: 1272,
         y: 732,
+        width: 144,
+        height: 144,
         transparent: true,
         type: 'panel',
       }),
@@ -34,7 +36,7 @@ describe('createOverlayWindow', () => {
   });
 
   it('floats above other windows on every Space, including fullscreen ones', () => {
-    createOverlayWindow(PRELOAD, POSITION, 'darwin');
+    createOverlayWindow(PRELOAD, POSITION, 'darwin', 144);
 
     expect(fakeWindow.setAlwaysOnTop).toHaveBeenCalledWith(true, 'floating');
     expect(fakeWindow.setVisibleOnAllWorkspaces).toHaveBeenCalledWith(true, {
@@ -43,13 +45,13 @@ describe('createOverlayWindow', () => {
   });
 
   it('starts click-through while still forwarding mouse moves', () => {
-    createOverlayWindow(PRELOAD, POSITION, 'darwin');
+    createOverlayWindow(PRELOAD, POSITION, 'darwin', 144);
 
     expect(fakeWindow.setIgnoreMouseEvents).toHaveBeenCalledWith(true, { forward: true });
   });
 
   it('passes the platform on to the window options', () => {
-    createOverlayWindow(PRELOAD, POSITION, 'linux');
+    createOverlayWindow(PRELOAD, POSITION, 'linux', 144);
 
     expect(factory.createSecureWindow).toHaveBeenCalledWith(
       expect.not.objectContaining({ type: 'panel' }),

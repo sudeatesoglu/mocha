@@ -15,7 +15,7 @@ import {
   type RitualPose,
   type SkinFrame,
 } from '@mocha/core';
-import { OVERLAY_SCALE, OVERLAY_SIZE, SPRITE_SIZE } from '../shared/overlay.ts';
+import { OVERLAY_SCALE, overlaySize } from '../shared/overlay.ts';
 import { drawAccessories } from './accessories.ts';
 import { createBrowserScheduler } from './browser-scheduler.ts';
 import { clipBytes } from './clip-bytes.ts';
@@ -44,12 +44,6 @@ window.addEventListener('unhandledrejection', (event) => {
 const canvas = document.getElementById('mocha');
 if (!(canvas instanceof HTMLCanvasElement)) throw new Error('#mocha canvas is missing');
 
-// The backing store stays at sprite resolution; CSS scales it to the window.
-canvas.width = SPRITE_SIZE;
-canvas.height = SPRITE_SIZE;
-canvas.style.width = `${OVERLAY_SIZE}px`;
-canvas.style.height = `${OVERLAY_SIZE}px`;
-
 // willReadFrequently keeps the pixels in CPU memory for fast getImageData.
 const context = canvas.getContext('2d', { willReadFrequently: true });
 if (!context) throw new Error('2D canvas context is unavailable');
@@ -59,7 +53,16 @@ const {
   appearance,
   animations,
   facing: nativeFacing,
+  spriteSize,
 } = await loadDefaultLook(loadImage, (message) => window.mocha.reportError({ message }));
+
+// The backing store stays at sprite resolution (the skin's frame size); CSS
+// scales it to the window, which main sizes the same way.
+const overlayPx = overlaySize(spriteSize);
+canvas.width = spriteSize;
+canvas.height = spriteSize;
+canvas.style.width = `${overlayPx}px`;
+canvas.style.height = `${overlayPx}px`;
 
 // Which way Mocha looks. A flight turns it to face the way it goes, by
 // mirroring the whole canvas: the art, the pupil, what Mocha wears, the
@@ -81,7 +84,7 @@ function turn(next: Facing): void {
 // process is told only when the state changes, not on every mouse move.
 const access = createInteractivity((next) => window.mocha.setOverlayInteractive(next));
 let pointer: Point | undefined;
-let pixels = context.getImageData(0, 0, SPRITE_SIZE, SPRITE_SIZE);
+let pixels = context.getImageData(0, 0, spriteSize, spriteSize);
 
 function setInteractive(next: boolean): void {
   if (!access.set(next)) return;
@@ -98,7 +101,7 @@ function refreshHitTest(): void {
   if (press.pressed) return;
   setInteractive(
     pointer !== undefined &&
-      isOpaqueAt(pixels, canvasPoint(pointer, OVERLAY_SIZE, mirrored), OVERLAY_SCALE),
+      isOpaqueAt(pixels, canvasPoint(pointer, overlayPx, mirrored), OVERLAY_SCALE),
   );
 }
 
@@ -152,7 +155,7 @@ function updateGaze(): boolean {
   const eye = appearance.eyeCenter(shownFrame());
   if (!cursor || !eye) return false; // closed eye or no cursor yet: keep looking
   // The canvas holds the art unmirrored, so the cursor is mirrored to match.
-  const target = canvasPoint(cursor, OVERLAY_SIZE, mirrored);
+  const target = canvasPoint(cursor, overlayPx, mirrored);
   const next = gazeOffset(eye, { x: target.x / OVERLAY_SCALE, y: target.y / OVERLAY_SCALE });
   if (next.x === gaze.x && next.y === gaze.y) return false;
   gaze = next;
@@ -171,7 +174,7 @@ let look: Look = BARE_LOOK;
 // Draws one frame. Defined as a const so TypeScript keeps `context`
 // narrowed to non-null inside it.
 const render = (): void => {
-  context.clearRect(0, 0, SPRITE_SIZE, SPRITE_SIZE);
+  context.clearRect(0, 0, spriteSize, spriteSize);
   updateGaze(); // the eye may have moved with the frame
   const frame = shownFrame();
   appearance.draw(context, { frame, hovered: access.interactive, gaze });
@@ -179,7 +182,7 @@ const render = (): void => {
   drawAccessories(context, { head: appearance.head(frame), neck: appearance.neck(frame) }, look);
   // Read the pixels once per drawing, not on every mouse move, and before
   // effects: a heart or a star is not part of Mocha's body.
-  pixels = context.getImageData(0, 0, SPRITE_SIZE, SPRITE_SIZE);
+  pixels = context.getImageData(0, 0, spriteSize, spriteSize);
   effects.draw(context, {
     head: appearance.head(frame),
     feet: appearance.feet(frame),

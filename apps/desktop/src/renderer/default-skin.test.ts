@@ -31,6 +31,7 @@ describe('loadDefaultLook', () => {
     expect(look.animations.idle.frames.length).toBeGreaterThan(0);
     expect(look.animations).not.toBe(PLACEHOLDER_ANIMATIONS);
     expect(look.facing).toBe('left'); // the bundled art faces left
+    expect(look.spriteSize).toBe(48); // from the manifest
     expect(report).not.toHaveBeenCalled();
   });
 
@@ -41,6 +42,7 @@ describe('loadDefaultLook', () => {
 
     expect(look.animations).toBe(PLACEHOLDER_ANIMATIONS);
     expect(look.facing).toBe('left');
+    expect(look.spriteSize).toBe(48); // the placeholder is drawn at 48 px
     expect(report).toHaveBeenCalledWith(expect.stringContaining('using the placeholder'));
   });
 });

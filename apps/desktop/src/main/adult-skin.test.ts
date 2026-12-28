@@ -11,9 +11,13 @@ import { describe, expect, it } from 'vitest';
 const SKIN_DIR = join(import.meta.dirname, '../renderer/skins/adult');
 const FRONT = ['stare', 'startle', 'gape'] as const;
 /** The frames of the sheet where the eye is open and a pupil follows the cursor. */
-const OPEN_EYE_FRAMES = [0, 2, 3, 4, 5];
-/** Standing blink, sit with the eye shut (sleep), and the front-on frames, whose pupils are in the art. */
-const NO_EYE_ANCHOR_FRAMES = [1, 6, 7, 8, 9];
+const OPEN_EYE_FRAMES = [0, 2, 3, 4, 5, 10, 11, 13, 14, 15, 16, 17, 18, 19];
+/**
+ * Standing blink, sit with the eye shut (sleep), the front-on frames and the head turned back
+ * (lookFar): their pupils are in the art or the eye is shut.
+ */
+const NO_EYE_ANCHOR_FRAMES = [1, 6, 7, 8, 9, 12];
+const FRAME_COUNT = 20;
 const FRAME = 64;
 
 /** Reads a PNG the sheet generator wrote (8-bit RGBA, filter 0): alpha and red of each pixel. */
@@ -38,7 +42,7 @@ function readPixels(png: Buffer): { width: number; at: (x: number, y: number) =>
  * The sha-256 of sprite.png. A change to the sheet must be deliberate: update
  * this with the new art, and say so in the pull request.
  */
-const SPRITE_SHA256 = '64ff8a3fea98c8fc189fbd33343fe7de4eded1d89b0e1836ed1974d07b6a8db7';
+const SPRITE_SHA256 = 'acb1ea0f3ca981cb621439e31036139e6974335284123b95390cdd632cf51003';
 
 describe('adult skin', () => {
   const parsed = parseSkinManifest(
@@ -102,7 +106,7 @@ describe('adult skin', () => {
 
   it('draws a light iris around every eye anchor, so the pupil and its largest gaze offset stay inside the eye', () => {
     const { width, at } = readPixels(sprite);
-    expect(width).toBe(FRAME * 10);
+    expect(width).toBe(FRAME * FRAME_COUNT);
     for (const frame of frames) {
       const eye = frame.anchors?.eye;
       if (!eye) continue;
@@ -115,6 +119,28 @@ describe('adult skin', () => {
         }
       }
     }
+  });
+
+  it('uses every frame of the sheet, and only frames that exist', () => {
+    const used = new Set(frames.map((frame) => frame.index));
+
+    expect([...used].sort((a, b) => a - b)).toEqual(
+      Array.from({ length: FRAME_COUNT }, (_, i) => i),
+    );
+  });
+
+  it('breathes on the ritual rhythm: 12 s, in 3, hold 3, out 3, hold 3', () => {
+    const breathe = manifest.animations.breathe;
+
+    expect(breathe?.loop).toBe(true);
+    expect(breathe?.frames.reduce((total, frame) => total + frame.durationMs, 0)).toBe(12000);
+  });
+
+  it('hops in three frames: crouch, up, land', () => {
+    const hop = manifest.animations.hop;
+
+    expect(hop?.loop).toBe(false);
+    expect(hop?.frames.map((frame) => frame.index)).toEqual([15, 16, 17]);
   });
 
   it('has the sprite sheet it was made with', () => {

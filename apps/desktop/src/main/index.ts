@@ -103,6 +103,7 @@ import { registerRitualHandlers } from './ipc/register-ritual-handlers.ts';
 import { registerSettingsHandlers } from './ipc/register-settings-handlers.ts';
 import { registerTowerHandlers } from './ipc/register-tower-handlers.ts';
 import { createFindsKeeper } from './pet/finds-keeper.ts';
+import { createKeyClock } from './pet/key-clock.ts';
 import { createNeedsKeeper } from './pet/needs-keeper.ts';
 import {
   applyPerchChoice,
@@ -111,6 +112,14 @@ import {
   type PerchController,
   userAway,
 } from './pet/perch-controller.ts';
+import { createPetQuiet, flightQuiet, stareQuiet } from './pet/pet-quiet.ts';
+import { createStareController, type StareController } from './pet/stare-controller.ts';
+import {
+  disturbStareOnPet,
+  endStareOnGrab,
+  endStareOnHover,
+  endStareWhenQuiet,
+} from './pet/stare-ends.ts';
 import { towerView } from './pet/tower-view.ts';
 import { type DueState, reminderInfo } from './reminder/reminder-info.ts';
 import { reminderPosition } from './reminder/reminder-placement.ts';
@@ -277,6 +286,12 @@ if (!app.requestSingleInstanceLock()) {
     // Off unless the user turns it on in Settings, which can happen at any time.
     let perchOn = saved.perch ?? false;
     let perch: PerchController | undefined;
+    // Mocha's turn to look at the user; built further down with the perch.
+    let stare: StareController | undefined;
+    // Whether the skin shown can stare (the overlay says so at each load), and whether the
+    // cursor is on Mocha's pixels (the window is interactive).
+    let stareCapable = false;
+    let mochaHovered = false;
     // Set where the pieces it needs exist; the overlay page loads after that.
     let requestCaw: () => void = () => {};
 
@@ -293,16 +308,31 @@ if (!app.requestSingleInstanceLock()) {
       {
         webContents: window.webContents,
         // During a flight the window ignores the mouse, so nothing can grab Mocha mid-air.
-        setIgnoreMouseEvents: (ignore, options) => {
-          if (!perch?.flying) window.setIgnoreMouseEvents(ignore, options);
-        },
+        // Hover ends a stare first, so the pet hop that follows plays on its own.
+        setIgnoreMouseEvents: endStareOnHover(
+          () => stare,
+          (ignore, options) => {
+            if (perch?.flying) return;
+            mochaHovered = !ignore;
+            window.setIgnoreMouseEvents(ignore, options);
+          },
+        ),
       },
-      dragWhenGrounded(dragger, () => perch?.flying === true),
+      endStareOnGrab(
+        dragWhenGrounded(dragger, () => perch?.flying === true),
+        () => stare,
+      ),
       {
         ready: () => syncOverlay(),
         openTower: () => openTower(),
-        petted: () => needs.dispatch({ type: 'pet', now: Date.now() }),
+        petted: disturbStareOnPet(
+          () => stare,
+          () => needs.dispatch({ type: 'pet', now: Date.now() }),
+        ),
         caw: () => requestCaw(),
+        stareCapable: (capable) => {
+          stareCapable = capable;
+        },
       },
       trustedUrls,
       console,
@@ -456,6 +486,8 @@ if (!app.requestSingleInstanceLock()) {
     }
     // How long the user has not touched the computer, as of the last sample.
     let lastIdleMs = 0;
+    // When the user last pressed a key, worked out from the idle time (the stare keeps off it).
+    const keyClock = createKeyClock({ now: Date.now });
     const activity = createActivityTracker(
       {
         now: () => Date.now(),
@@ -464,6 +496,7 @@ if (!app.requestSingleInstanceLock()) {
       },
       (sample) => {
         lastIdleMs = sample.idleMs;
+        keyClock.sample(sample.idleMs, screen.getCursorScreenPoint());
         breaks.dispatch({
           type: 'tick',
           now: sample.now,
@@ -492,6 +525,7 @@ if (!app.requestSingleInstanceLock()) {
       );
     };
     const openReminder = (state: DueState) => {
+      stare?.end(); // a bubble comes first
       const placed = placeReminder();
       reminderShow = { ...reminderInfo(state, breaks.config), side: placed.side };
       const opened = createBubbleWindow(
@@ -784,6 +818,8 @@ if (!app.requestSingleInstanceLock()) {
               // Each look has its own hat and scarf. The pages load again with the new look
               // and ask for the state (ready), which sends what is worn.
               worn = validLook(accessories[shown] ?? BARE_LOOK, finds.state);
+              stare?.end();
+              stareCapable = false; // until the page for the new look says what it can do
               loadOverlay(window, shown);
               if (towerWindow.current) loadPage(towerWindow.current, 'tower', shown);
             }
@@ -1112,6 +1148,7 @@ if (!app.requestSingleInstanceLock()) {
     }
     const openComment = (saying: Saying) => {
       perch?.interrupt(); // land first, so the bubble opens beside where Mocha stays
+      stare?.end();
       const placed = placeComment();
       commentShow = { text: saying.text, side: placed.side };
       const opened = createBubbleWindow(
@@ -1225,10 +1262,12 @@ if (!app.requestSingleInstanceLock()) {
     // In development, MOCHA_PERCH_DELAY_MS sets the wait between flights;
     // packaged builds ignore it.
     const devPerchMs = app.isPackaged ? Number.NaN : Number(process.env['MOCHA_PERCH_DELAY_MS']);
-    const perchQuiet = () => {
-      const now = Date.now();
-      return (
-        keepQuiet({
+    const reducedMotion = () => systemPreferences.getAnimationSettings().prefersReducedMotion;
+    // One answer to "keep still?" for the flight and the stare, so they cannot drift apart.
+    const petQuiet = createPetQuiet({
+      keptQuiet: () => {
+        const now = Date.now();
+        return keepQuiet({
           now,
           paused: pause.paused,
           phase: breaks.state.phase,
@@ -1236,15 +1275,14 @@ if (!app.requestSingleInstanceLock()) {
           bubble: comment !== undefined || reminder !== undefined,
           quietHours: isQuietTime(preferences.quietHours, minuteOfDay(now)),
           hushedUntil,
-        }) ||
-        dragger.dragging ||
-        userAway(lastIdleMs) ||
-        systemPreferences.getAnimationSettings().prefersReducedMotion
-      );
-    };
+        });
+      },
+      dragging: () => dragger.dragging,
+      away: () => userAway(lastIdleMs),
+    });
     perch = createPerchController({
       enabled: () => perchOn,
-      quiet: perchQuiet,
+      quiet: flightQuiet(petQuiet, reducedMotion),
       now: Date.now,
       random: Math.random,
       after,
@@ -1257,9 +1295,11 @@ if (!app.requestSingleInstanceLock()) {
       home: () => perchHome,
       ignoreMouse: () => window.setIgnoreMouseEvents(true, { forward: true }),
       send: (flight) => {
+        if (flight.phase === 'takeoff') stare?.end();
         if (!window.isDestroyed()) window.webContents.send(IpcChannel.OverlayFlight, flight);
       },
       settle,
+      onLand: () => stare?.onLand(),
       ...(devPerchMs > 0 && Number.isFinite(devPerchMs) ? { delayMs: devPerchMs } : {}),
     });
     // The pointer rested on Mocha: it caws now and then, never while it keeps
@@ -1293,6 +1333,35 @@ if (!app.requestSingleInstanceLock()) {
       if (next.phase !== 'working') perch?.interrupt();
     });
     perch.refresh();
+
+    // Now and then Mocha turns to look at the user: when it has been still a while, after a
+    // landing, and when the cursor rests close by. Main keeps the time and ends it.
+    stare = createStareController({
+      quiet: stareQuiet(petQuiet, () => stareCapable),
+      reducedMotion,
+      flying: () => perch?.flying === true,
+      msSinceKey: keyClock.sinceKey,
+      now: Date.now,
+      random: Math.random,
+      after,
+      every,
+      cursor: () => {
+        const origin = window.getContentBounds();
+        const point = screen.getCursorScreenPoint();
+        return { x: point.x - origin.x, y: point.y - origin.y };
+      },
+      windowSize: () => ({ width: overlayPx, height: overlayPx }),
+      onMocha: () => mochaHovered,
+      send: (change) => {
+        if (!window.isDestroyed()) window.webContents.send(IpcChannel.OverlayStare, change);
+      },
+    });
+    endStareWhenQuiet(
+      () => stare,
+      (listener) => pause.onChange(listener),
+      (listener) => breaks.onChange(listener),
+    );
+    stare.start();
 
     // Once a week Mocha writes its insight and says so in a bubble, when it
     // would not interrupt: the same quiet rules as its comments.
@@ -1409,6 +1478,7 @@ if (!app.requestSingleInstanceLock()) {
       settingsWindow.close();
       towerWindow.close();
       perch?.stop();
+      stare?.stop();
       activity.stop();
       powerMonitor.off('suspend', markAway);
       powerMonitor.off('lock-screen', markAway);

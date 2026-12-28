@@ -3,6 +3,7 @@ import { contextBridge, ipcRenderer } from 'electron';
 import { IpcChannel, type MochaBridge } from '../shared/ipc-channels.ts';
 import { parseFlightChange } from '../shared/overlay.ts';
 import type { SoundKind } from '../shared/sounds.ts';
+import { parseStareChange } from '../shared/stare-change.ts';
 
 // Expose a small, explicit API instead of ipcRenderer itself, so a page can
 // only call the operations listed here (least privilege).
@@ -84,6 +85,15 @@ const bridge: MochaBridge = {
   openTower: () => ipcRenderer.send(IpcChannel.OpenTower),
   petted: () => ipcRenderer.send(IpcChannel.OverlayPetted),
   requestCaw: () => ipcRenderer.send(IpcChannel.OverlayCaw),
+  onStareChange: (callback) => {
+    const listener = (_event: unknown, change: unknown) => {
+      const parsed = parseStareChange(change);
+      if (parsed) callback(parsed);
+    };
+    ipcRenderer.on(IpcChannel.OverlayStare, listener);
+    return () => ipcRenderer.removeListener(IpcChannel.OverlayStare, listener);
+  },
+  stareCapable: (capable) => ipcRenderer.send(IpcChannel.OverlayStareCapable, capable),
 };
 
 contextBridge.exposeInMainWorld('mocha', bridge);

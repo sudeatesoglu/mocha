@@ -27,6 +27,7 @@ describe('registerOverlayHandlers', () => {
   const openTower = vi.fn();
   const petted = vi.fn();
   const caw = vi.fn();
+  const stareCapable = vi.fn();
   const ready = vi.fn();
 
   const send = (
@@ -43,7 +44,13 @@ describe('registerOverlayHandlers', () => {
   beforeEach(() => {
     ipc.handlers.clear();
     vi.clearAllMocks();
-    registerOverlayHandlers(overlay, dragger, { ready, openTower, petted, caw }, [TRUSTED], logger);
+    registerOverlayHandlers(
+      overlay,
+      dragger,
+      { ready, openTower, petted, caw, stareCapable },
+      [TRUSTED],
+      logger,
+    );
   });
 
   it('makes the overlay clickable while the cursor is over Mocha', () => {
@@ -182,6 +189,36 @@ describe('registerOverlayHandlers', () => {
       rest(undefined, otherContents);
 
       expect(caw).not.toHaveBeenCalled();
+    });
+  });
+
+  describe(IpcChannel.OverlayStareCapable, () => {
+    const report = (payload: unknown, sender: unknown = overlayContents) =>
+      send(sender, payload, TRUSTED, IpcChannel.OverlayStareCapable);
+
+    it.each([true, false])('passes on that the skin can stare: %s', (capable) => {
+      report(capable);
+
+      expect(stareCapable).toHaveBeenCalledExactlyOnceWith(capable);
+    });
+
+    it.each([undefined, 1, 'true', { capable: true }, null])('rejects %j', (payload) => {
+      report(payload);
+
+      expect(stareCapable).not.toHaveBeenCalled();
+      expect(logger.warn).toHaveBeenCalledOnce();
+    });
+
+    it('ignores a report from another window of the app', () => {
+      report(true, otherContents);
+
+      expect(stareCapable).not.toHaveBeenCalled();
+    });
+
+    it('rejects a report from an untrusted page', () => {
+      send(overlayContents, true, 'https://evil.example/', IpcChannel.OverlayStareCapable);
+
+      expect(stareCapable).not.toHaveBeenCalled();
     });
   });
 

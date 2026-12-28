@@ -27,6 +27,7 @@ import type { Preferences } from './preferences.ts';
 import type { ReminderChoice, ReminderShow } from './reminder.ts';
 import type { RitualShow } from './ritual.ts';
 import type { SoundKind } from './sounds.ts';
+import type { StareChange } from './stare-change.ts';
 import type { FocusMinutes, TowerAction, TowerView } from './tower.ts';
 
 /**
@@ -76,6 +77,10 @@ export const IpcChannel = {
   OverlayPetted: 'overlay:petted',
   /** Overlay → main (send): the pointer rested on Mocha; main decides whether it caws. */
   OverlayCaw: 'overlay:caw',
+  /** Main → overlay: Mocha turns to look at the user, or the look ends ({ kind, instant? }). */
+  OverlayStare: 'overlay:stare',
+  /** Overlay → main (send): whether the skin shown has a stare or startle, sent at each load. */
+  OverlayStareCapable: 'overlay:stare-capable',
   /** Main → tower: Mocha's needs, sent when the page loads and when they change. */
   TowerNeeds: 'tower:needs',
   /** Tower → main (send): the page listens now; send it the needs. */
@@ -212,6 +217,10 @@ export interface MochaBridge {
   petted(): void;
   /** Overlay only: the pointer rested on Mocha. Main decides whether it caws. */
   requestCaw(): void;
+  /** Overlay only: Mocha turns to look at the user, or stops. Returns an unsubscribe function. */
+  onStareChange(callback: (change: StareChange) => void): () => void;
+  /** Overlay only: whether the skin shown can stare or startle (main asks nothing of one that cannot). */
+  stareCapable(capable: boolean): void;
 }
 
 /** The API the reminder's own preload exposes as `window.reminder`. Nothing else. */

@@ -5,6 +5,7 @@ import {
   LANDING_STARE_CHANCE,
   LANDING_STARE_DELAY_MS,
   landingStares,
+  NEAR_MOVE_PX,
   NEAR_RADIUS_PX,
   NEAR_REST_MS,
   NO_STARE_AFTER_KEY_MS,
@@ -118,53 +119,90 @@ describe('nearCursor', () => {
 });
 
 describe('createNearRest', () => {
+  const STILL = { x: 50, y: 50 };
+
+  it('fires again after a move of more than 4 px and a new rest', () => {
+    const rest = createNearRest();
+    expect(rest.update({ cursor: STILL, near: true, dtMs: NEAR_REST_MS })).toBe(true);
+
+    const moved = { x: STILL.x + NEAR_MOVE_PX + 1, y: STILL.y };
+    expect(rest.update({ cursor: moved, near: true, dtMs: 100 })).toBe(false);
+    expect(rest.update({ cursor: moved, near: true, dtMs: NEAR_REST_MS - 1 })).toBe(false);
+    expect(rest.update({ cursor: moved, near: true, dtMs: 1 })).toBe(true);
+  });
+
+  it('does not fire again for a jitter of 4 px or less', () => {
+    const rest = createNearRest();
+    expect(rest.update({ cursor: STILL, near: true, dtMs: NEAR_REST_MS })).toBe(true);
+
+    const jitter = { x: STILL.x + NEAR_MOVE_PX, y: STILL.y };
+    expect(rest.update({ cursor: jitter, near: true, dtMs: NEAR_REST_MS * 5 })).toBe(false);
+    expect(rest.update({ cursor: STILL, near: true, dtMs: NEAR_REST_MS * 5 })).toBe(false);
+  });
+
+  it('measures the move from where the rest began, so a slow drift is a move', () => {
+    const rest = createNearRest();
+    rest.update({ cursor: STILL, near: true, dtMs: 1_000 });
+
+    expect(rest.update({ cursor: { x: STILL.x + 3, y: STILL.y }, near: true, dtMs: 600 })).toBe(
+      false,
+    );
+    // 6 px from the start, though only 3 px from the last poll: the rest starts over.
+    expect(rest.update({ cursor: { x: STILL.x + 6, y: STILL.y }, near: true, dtMs: 600 })).toBe(
+      false,
+    );
+    expect(
+      rest.update({ cursor: { x: STILL.x + 6, y: STILL.y }, near: true, dtMs: NEAR_REST_MS - 1 }),
+    ).toBe(false);
+  });
+
   it('fires at exactly the rest time and not a millisecond before', () => {
     const rest = createNearRest();
 
-    expect(rest.update({ near: true, dtMs: NEAR_REST_MS - 1 })).toBe(false);
-    expect(rest.update({ near: true, dtMs: 1 })).toBe(true);
+    expect(rest.update({ cursor: STILL, near: true, dtMs: NEAR_REST_MS - 1 })).toBe(false);
+    expect(rest.update({ cursor: STILL, near: true, dtMs: 1 })).toBe(true);
   });
 
   it('fires from one long step too', () => {
-    expect(createNearRest().update({ near: true, dtMs: NEAR_REST_MS })).toBe(true);
+    expect(createNearRest().update({ cursor: STILL, near: true, dtMs: NEAR_REST_MS })).toBe(true);
   });
 
   it('fires once while the cursor keeps resting', () => {
     const rest = createNearRest();
-    rest.update({ near: true, dtMs: NEAR_REST_MS });
+    rest.update({ cursor: STILL, near: true, dtMs: NEAR_REST_MS });
 
-    expect(rest.update({ near: true, dtMs: NEAR_REST_MS })).toBe(false);
+    expect(rest.update({ cursor: STILL, near: true, dtMs: NEAR_REST_MS })).toBe(false);
   });
 
   it('starts over when the cursor leaves, and fires again after a new rest', () => {
     const rest = createNearRest();
-    rest.update({ near: true, dtMs: NEAR_REST_MS - 1 });
-    rest.update({ near: false, dtMs: 100 });
+    rest.update({ cursor: STILL, near: true, dtMs: NEAR_REST_MS - 1 });
+    rest.update({ cursor: STILL, near: false, dtMs: 100 });
 
-    expect(rest.update({ near: true, dtMs: NEAR_REST_MS - 1 })).toBe(false);
-    expect(rest.update({ near: true, dtMs: 1 })).toBe(true);
+    expect(rest.update({ cursor: STILL, near: true, dtMs: NEAR_REST_MS - 1 })).toBe(false);
+    expect(rest.update({ cursor: STILL, near: true, dtMs: 1 })).toBe(true);
 
-    rest.update({ near: false, dtMs: 100 });
-    expect(rest.update({ near: true, dtMs: NEAR_REST_MS })).toBe(true);
+    rest.update({ cursor: STILL, near: false, dtMs: 100 });
+    expect(rest.update({ cursor: STILL, near: true, dtMs: NEAR_REST_MS })).toBe(true);
   });
 
   it('starts over on a click or a key before it fires', () => {
     const rest = createNearRest();
-    rest.update({ near: true, dtMs: NEAR_REST_MS - 1 });
+    rest.update({ cursor: STILL, near: true, dtMs: NEAR_REST_MS - 1 });
 
     rest.disturb();
 
-    expect(rest.update({ near: true, dtMs: 1 })).toBe(false);
-    expect(rest.update({ near: true, dtMs: NEAR_REST_MS - 1 })).toBe(true);
+    expect(rest.update({ cursor: STILL, near: true, dtMs: 1 })).toBe(false);
+    expect(rest.update({ cursor: STILL, near: true, dtMs: NEAR_REST_MS - 1 })).toBe(true);
   });
 
   it('re-arms on a click or a key after it fired, without the cursor leaving', () => {
     const rest = createNearRest();
-    rest.update({ near: true, dtMs: NEAR_REST_MS });
+    rest.update({ cursor: STILL, near: true, dtMs: NEAR_REST_MS });
 
     rest.disturb();
 
-    expect(rest.update({ near: true, dtMs: NEAR_REST_MS })).toBe(true);
+    expect(rest.update({ cursor: STILL, near: true, dtMs: NEAR_REST_MS })).toBe(true);
   });
 });
 

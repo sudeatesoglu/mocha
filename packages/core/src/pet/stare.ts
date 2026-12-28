@@ -17,6 +17,9 @@ export const NEAR_RADIUS_PX = 120;
 /** The cursor must rest near Mocha this long before it is startled, in ms. */
 export const NEAR_REST_MS = 2_000;
 
+/** A cursor that moves more than this many px starts a new rest; less is jitter. */
+export const NEAR_MOVE_PX = 4;
+
 /** The least time between two stares, in ms. */
 export const STARE_COOLDOWN_MS = 5 * MINUTE_MS;
 
@@ -69,27 +72,38 @@ export function nearCursor(input: {
 }
 
 export interface NearRest {
-  /** Advances by `dtMs`. Returns true once, when the cursor has rested near long enough. */
-  update(input: { near: boolean; dtMs: number }): boolean;
+  /**
+   * Advances by `dtMs`; `cursor` is where the cursor is now. Returns true once, when the cursor
+   * has rested near long enough.
+   */
+  update(input: { near: boolean; dtMs: number; cursor: { x: number; y: number } }): boolean;
   /** A click or a key: the rest starts over and may fire again. */
   disturb(): void;
 }
 
 /**
  * Notices a cursor that rests near Mocha for NEAR_REST_MS. It fires once per
- * rest; leaving, a click or a key re-arms it.
+ * rest; leaving, moving more than NEAR_MOVE_PX from where the rest began, a click or a key
+ * starts a new rest.
  */
 export function createNearRest(): NearRest {
   let restedMs = 0;
   let fired = false;
+  /** Where the current rest began. */
+  let anchor: { x: number; y: number } | undefined;
 
   return {
-    update({ near, dtMs }) {
-      if (!near) {
+    update({ near, dtMs, cursor }) {
+      if (
+        !near ||
+        (anchor && Math.hypot(cursor.x - anchor.x, cursor.y - anchor.y) > NEAR_MOVE_PX)
+      ) {
         restedMs = 0;
         fired = false;
+        anchor = cursor;
         return false;
       }
+      anchor ??= cursor;
       if (fired) return false;
       restedMs += dtMs;
       if (restedMs < NEAR_REST_MS) return false;
@@ -99,6 +113,7 @@ export function createNearRest(): NearRest {
     disturb() {
       restedMs = 0;
       fired = false;
+      anchor = undefined;
     },
   };
 }

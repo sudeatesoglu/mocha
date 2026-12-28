@@ -257,6 +257,7 @@ export {
   LANDING_STARE_CHANCE,
   LANDING_STARE_DELAY_MS,
   landingStares,
+  NEAR_MOVE_PX,
   NEAR_RADIUS_PX,
   NEAR_REST_MS,
   type NearRest,

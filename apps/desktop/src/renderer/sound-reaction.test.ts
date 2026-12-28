@@ -1,6 +1,6 @@
 import type { SkinManifest } from '@mocha/core';
 import { describe, expect, it } from 'vitest';
-import { type SoundMoment, soundReaction } from './sound-reaction.ts';
+import { createPendingGape, type SoundMoment, soundReaction } from './sound-reaction.ts';
 
 const clip = { loop: false, frames: [{ index: 0, durationMs: 500 }] } as never;
 const withGape = { idle: clip, gape: clip } as SkinManifest['animations'];
@@ -16,12 +16,12 @@ const calm: SoundMoment = {
 };
 
 describe('soundReaction', () => {
-  it('opens the beak for a caw when the skin has the gape', () => {
-    expect(soundReaction('caw', calm)).toBe('gape');
+  it('opens the beak at once for a caw when the skin has the gape', () => {
+    expect(soundReaction('caw', calm)).toBe('now');
   });
 
-  it('lets the gape take over from the petting hop', () => {
-    expect(soundReaction('caw', { ...calm, current: 'hop' })).toBe('gape');
+  it('lets the petting hop finish before the gape', () => {
+    expect(soundReaction('caw', { ...calm, current: 'hop' })).toBe('after-hop');
   });
 
   it('does nothing for a skin without a gape', () => {
@@ -46,5 +46,46 @@ describe('soundReaction', () => {
     ['a stare', { staring: true }],
   ] as const)('does nothing during %s', (_name, change) => {
     expect(soundReaction('caw', { ...calm, ...change })).toBeUndefined();
+  });
+});
+
+describe('createPendingGape', () => {
+  const hopping: SoundMoment = { ...calm, current: 'hop' };
+
+  it('waits while the hop plays, then opens the beak when it is over', () => {
+    const pending = createPendingGape();
+    pending.wait();
+    expect(pending.waiting).toBe(true);
+    expect(pending.settle(hopping)).toBeUndefined();
+    expect(pending.waiting).toBe(true);
+    expect(pending.settle(calm)).toBe('gape');
+    expect(pending.waiting).toBe(false);
+    expect(pending.settle(calm)).toBeUndefined(); // once only
+  });
+
+  it('does nothing when nothing waits', () => {
+    expect(createPendingGape().settle(calm)).toBeUndefined();
+  });
+
+  it('is dropped by a new action (a pet, a press, a flight)', () => {
+    const pending = createPendingGape();
+    pending.wait();
+    pending.drop();
+    expect(pending.waiting).toBe(false);
+    expect(pending.settle(calm)).toBeUndefined();
+  });
+
+  it.each([
+    ['a flight', { flying: true }],
+    ['a ritual pose', { ritualPose: true }],
+    ['a nap or a pause', { asleep: true }],
+    ['a stare', { staring: true }],
+    ['a dizzy spell', { current: 'dizzy' }],
+    ['a slip', { current: 'slip' }],
+  ] as const)('gives up when the hop ends in %s', (_name, change) => {
+    const pending = createPendingGape();
+    pending.wait();
+    expect(pending.settle({ ...calm, ...change })).toBeUndefined();
+    expect(pending.waiting).toBe(false);
   });
 });

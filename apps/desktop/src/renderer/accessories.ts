@@ -165,13 +165,13 @@ const ART: Readonly<Record<LookName, LookArt>> = { baby: BABY_ART, adult: ADULT_
 /**
  * Draws what Mocha wears at its anchors: the neck first, then the hat. Each
  * look has its own art, drawn for its own sprite size; an unknown look wears
- * Baby's.
+ * Baby's. The look is required (even if undefined) so that a caller cannot forget it.
  */
 export function drawAccessories(
   painter: PixelPainter,
   anchors: AccessoryAnchors,
   look: Look,
-  skinLook?: LookName | undefined,
+  skinLook: LookName | undefined,
 ): void {
   const arts = ART[shownLook(skinLook)];
   for (const id of [look.neck, look.hat]) {

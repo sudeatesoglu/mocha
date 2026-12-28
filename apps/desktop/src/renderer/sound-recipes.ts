@@ -1,4 +1,5 @@
 import type { SoundKind } from '../shared/sounds.ts';
+import cawClip from './sounds/caw.wav?inline';
 
 /** One tone of a sound: its pitch, when it starts and how long it lasts, in seconds. */
 export interface Tone {
@@ -18,10 +19,10 @@ const E6 = 1318.51;
 const G6 = 1567.98;
 
 /**
- * Mocha's sounds as data: short, quiet chiptune phrases made from tones,
- * synthesized at play time, so the app ships no audio files.
+ * Mocha's chiptune sounds as data: short, quiet phrases made from tones,
+ * synthesized at play time. The caw is the one recording, in SAMPLES below.
  */
-export const SOUNDS: Readonly<Record<SoundKind, readonly Tone[]>> = {
+export const SOUNDS: Readonly<Record<Exclude<SoundKind, 'caw'>, readonly Tone[]>> = {
   // Two quick rising chirps.
   pet: [
     { frequency: A5, at: 0, duration: 0.06, wave: 'triangle' },
@@ -49,4 +50,25 @@ export const SOUNDS: Readonly<Record<SoundKind, readonly Tone[]>> = {
     { frequency: G6, at: 0.09, duration: 0.08, wave: 'sine' },
     { frequency: E6, at: 0.18, duration: 0.14, wave: 'sine' },
   ],
+};
+
+/** A sound that is a recorded clip, not synthesized tones. */
+export interface Sample {
+  /**
+   * The clip itself, as a `data:audio/wav;base64,...` string that the build put
+   * inside the script. It is decoded in memory, never loaded as a URL, so it works
+   * from any page scheme (file://, app://, the dev server) and the CSP is not involved.
+   */
+  source: string;
+  /**
+   * How loud the clip plays, 0 to 1. The clip is normalised to -3 dBFS, so this
+   * one number sets its loudness: 0.087 puts its RMS where the old synthesized
+   * caw had it. Change only this to make the caw louder or softer.
+   */
+  gain: number;
+}
+
+/** The sounds played from a recording: the raven call (credit: docs/guide/getting-started.md, "Sounds and credits"). */
+export const SAMPLES: Readonly<Partial<Record<SoundKind, Sample>>> = {
+  caw: { source: cawClip, gain: 0.087 },
 };

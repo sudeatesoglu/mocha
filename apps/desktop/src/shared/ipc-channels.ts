@@ -73,6 +73,8 @@ export const IpcChannel = {
   OverlaySound: 'overlay:sound',
   /** Overlay → main (send): the user petted Mocha on the desktop. */
   OverlayPetted: 'overlay:petted',
+  /** Overlay → main (send): the pointer rested on Mocha; main decides whether it caws. */
+  OverlayCaw: 'overlay:caw',
   /** Main → tower: Mocha's needs, sent when the page loads and when they change. */
   TowerNeeds: 'tower:needs',
   /** Tower → main (send): the page listens now; send it the needs. */
@@ -205,6 +207,8 @@ export interface MochaBridge {
   openTower(): void;
   /** Overlay only: the user petted Mocha, which lifts its mood. */
   petted(): void;
+  /** Overlay only: the pointer rested on Mocha. Main decides whether it caws. */
+  requestCaw(): void;
 }
 
 /** The API the reminder's own preload exposes as `window.reminder`. Nothing else. */

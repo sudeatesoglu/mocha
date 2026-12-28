@@ -211,13 +211,24 @@ describe('createEffects', () => {
       const sizes: number[] = [];
       for (let step = 0; step < 10; step++) {
         sizes.push(at(effects).length);
-        effects.update(100);
+        effects.update(200);
       }
 
       expect(sizes[0]).toBe(9);
       expect(Math.max(...sizes)).toBeGreaterThanOrEqual(16);
       expect(sizes.indexOf(Math.max(...sizes))).toBeGreaterThan(1);
       expect(sizes[9]).toBe(1);
+    });
+
+    it('holds each shape for 200 ms', () => {
+      const effects = createEffects();
+      effects.add('breath');
+      const first = at(effects);
+
+      expect(effects.update(100)).toBe(false);
+      expect(at(effects)).toEqual(first);
+      expect(effects.update(100)).toBe(true);
+      expect(at(effects)).not.toEqual(first);
     });
 
     it('stays within 6 px to the right of the beak and never drops below it', () => {
@@ -230,18 +241,18 @@ describe('createEffects', () => {
           expect(x - BEAK.x).toBeLessThanOrEqual(6);
           expect(y).toBeLessThanOrEqual(BEAK.y);
         }
-        effects.update(100);
+        effects.update(200);
       }
     });
 
-    it('lasts one second, and is not drawn without a beak anchor', () => {
+    it('lasts two seconds, and is not drawn without a beak anchor', () => {
       const effects = createEffects();
       effects.add('breath');
       const noBeak = recordingPainter();
       effects.draw(noBeak, { head: HEAD, feet: FEET });
-      effects.update(900);
+      effects.update(1_800);
       const last = at(effects).length;
-      effects.update(100);
+      effects.update(200);
 
       expect(noBeak.pixels).toEqual([]);
       expect(last).toBe(1);

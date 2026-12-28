@@ -1,4 +1,4 @@
-import { OVERLAY_MARGIN, OVERLAY_SIZE } from '../../shared/overlay.ts';
+import { OVERLAY_MARGIN } from '../../shared/overlay.ts';
 import { bottomRightPosition, type Point, type Rect } from './overlay-window-options.ts';
 
 /** Moves a square window of `size` so it lies fully inside `area`. */
@@ -44,7 +44,23 @@ export function initialOverlayPosition(
   saved: Point | undefined,
   primaryWorkArea: Rect,
   workAreas: readonly Rect[],
+  size: number,
 ): Point {
-  if (!saved) return bottomRightPosition(primaryWorkArea, OVERLAY_SIZE, OVERLAY_MARGIN);
-  return placeOnDisplays(saved, OVERLAY_SIZE, workAreas);
+  if (!saved) return bottomRightPosition(primaryWorkArea, size, OVERLAY_MARGIN);
+  return placeOnDisplays(saved, size, workAreas);
+}
+
+/**
+ * Where the window goes when its side changes from `from` to `to` (another
+ * skin, another size): the bottom centre stays where it was, so Mocha's feet
+ * do not move, then the window is brought fully onto a display.
+ */
+export function resizedPosition(
+  position: Point,
+  from: number,
+  to: number,
+  workAreas: readonly Rect[],
+): Point {
+  const anchored = { x: Math.round(position.x + (from - to) / 2), y: position.y + from - to };
+  return placeOnDisplays(anchored, to, workAreas);
 }

@@ -1,6 +1,24 @@
 import { STROKES } from '@mocha/core';
 import { describe, expect, it } from 'vitest';
-import { FLIGHT_STROKES, parseFlightChange } from './overlay.ts';
+import {
+  FLIGHT_STROKES,
+  OVERLAY_SCALE,
+  overlaySize,
+  parseFlightChange,
+  SPRITE_SIZE,
+} from './overlay.ts';
+
+describe('overlaySize', () => {
+  it('is the sprite size times the scale: 144 for the 48 px look today', () => {
+    expect(OVERLAY_SCALE).toBe(3);
+    expect(overlaySize(48)).toBe(144);
+    expect(overlaySize(SPRITE_SIZE)).toBe(144);
+  });
+
+  it('gives 192 for a 64 px sprite', () => {
+    expect(overlaySize(64)).toBe(192);
+  });
+});
 
 describe('parseFlightChange', () => {
   it('accepts a phase with the move, with or without a stroke', () => {

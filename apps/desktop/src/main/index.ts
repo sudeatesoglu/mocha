@@ -53,7 +53,7 @@ import {
   type CommentShow,
 } from '../shared/comment.ts';
 import { IpcChannel } from '../shared/ipc-channels.ts';
-import { OVERLAY_SIZE } from '../shared/overlay.ts';
+import { overlaySize, SPRITE_SIZE } from '../shared/overlay.ts';
 import { DEFAULT_PREFERENCES, type Preferences, toBreakConfig } from '../shared/preferences.ts';
 import { REMINDER_HEIGHT, REMINDER_WIDTH, type ReminderShow } from '../shared/reminder.ts';
 import { RITUAL_HEIGHT, RITUAL_WIDTH, type RitualShow } from '../shared/ritual.ts';
@@ -129,6 +129,10 @@ import { createWindowDragger } from './windows/window-dragger.ts';
 // the imported modules, which are unit-tested; this file stays thin.
 
 const preloadPath = join(import.meta.dirname, '../preload/index.cjs');
+// The overlay window's side, from the bundled skin's sprite size (a test keeps
+// that equal to its manifest). It is a value, so a skin of another size only
+// changes this line.
+const overlayPx = overlaySize(SPRITE_SIZE);
 const rendererFile = join(import.meta.dirname, '../renderer/index.html');
 // Set by electron-vite in development only.
 const devServerUrl = app.isPackaged ? undefined : process.env['ELECTRON_RENDERER_URL'];
@@ -206,8 +210,10 @@ if (!app.requestSingleInstanceLock()) {
         saved.overlayPosition,
         screen.getPrimaryDisplay().workArea,
         workAreas(),
+        overlayPx,
       ),
       process.platform,
+      overlayPx,
     );
     const windowPosition = () => {
       const [x = 0, y = 0] = window.getPosition();
@@ -217,7 +223,7 @@ if (!app.requestSingleInstanceLock()) {
     /** Keeps Mocha fully visible and remembers where it is. */
     let remembered = saved.overlayPosition;
     const settle = (position: { x: number; y: number }) => {
-      const placed = placeOnDisplays(position, OVERLAY_SIZE, workAreas());
+      const placed = placeOnDisplays(position, overlayPx, workAreas());
       window.setPosition(placed.x, placed.y);
       // Display events can fire often; write only when the position changed.
       if (remembered?.x === placed.x && remembered.y === placed.y) return placed;
@@ -1177,7 +1183,7 @@ if (!app.requestSingleInstanceLock()) {
       random: Math.random,
       after,
       every,
-      size: OVERLAY_SIZE,
+      size: overlayPx,
       workArea: () => screen.getDisplayMatching(window.getBounds()).workArea,
       getPosition: windowPosition,
       setPosition: ({ x, y }) => window.setPosition(x, y),
@@ -1309,7 +1315,12 @@ if (!app.requestSingleInstanceLock()) {
               resetPosition: () =>
                 setPerchHome(
                   settle(
-                    initialOverlayPosition(undefined, screen.getPrimaryDisplay().workArea, []),
+                    initialOverlayPosition(
+                      undefined,
+                      screen.getPrimaryDisplay().workArea,
+                      [],
+                      overlayPx,
+                    ),
                   ),
                 ),
               quit: () => app.quit(),

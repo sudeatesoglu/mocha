@@ -13,7 +13,7 @@
       "frames": [
         {
           "index": 0,
-          "durationMs": 1000,
+          "durationMs": 2400,
           "anchors": {
             "eye": {
               "x": 41,
@@ -22,6 +22,32 @@
             "beak": {
               "x": 57,
               "y": 12
+            },
+            "head": {
+              "x": 40,
+              "y": 3
+            },
+            "feet": {
+              "x": 38,
+              "y": 57
+            },
+            "neck": {
+              "x": 40,
+              "y": 17
+            }
+          }
+        },
+        {
+          "index": 10,
+          "durationMs": 800,
+          "anchors": {
+            "eye": {
+              "x": 41,
+              "y": 7
+            },
+            "beak": {
+              "x": 57,
+              "y": 10
             },
             "head": {
               "x": 40,
@@ -70,20 +96,20 @@
       "loop": false,
       "frames": [
         {
-          "index": 0,
-          "durationMs": 300,
+          "index": 15,
+          "durationMs": 110,
           "anchors": {
             "eye": {
               "x": 41,
-              "y": 9
+              "y": 15
             },
             "beak": {
               "x": 57,
-              "y": 12
+              "y": 17
             },
             "head": {
               "x": 40,
-              "y": 3
+              "y": 10
             },
             "feet": {
               "x": 38,
@@ -91,7 +117,59 @@
             },
             "neck": {
               "x": 40,
-              "y": 17
+              "y": 22
+            }
+          }
+        },
+        {
+          "index": 16,
+          "durationMs": 180,
+          "anchors": {
+            "eye": {
+              "x": 41,
+              "y": 6
+            },
+            "beak": {
+              "x": 57,
+              "y": 9
+            },
+            "head": {
+              "x": 40,
+              "y": 3
+            },
+            "feet": {
+              "x": 38,
+              "y": 54
+            },
+            "neck": {
+              "x": 40,
+              "y": 14
+            }
+          }
+        },
+        {
+          "index": 17,
+          "durationMs": 110,
+          "anchors": {
+            "eye": {
+              "x": 41,
+              "y": 12
+            },
+            "beak": {
+              "x": 57,
+              "y": 15
+            },
+            "head": {
+              "x": 40,
+              "y": 6
+            },
+            "feet": {
+              "x": 38,
+              "y": 57
+            },
+            "neck": {
+              "x": 40,
+              "y": 19
             }
           }
         }
@@ -519,7 +597,85 @@
       "frames": [
         {
           "index": 0,
-          "durationMs": 3000,
+          "durationMs": 1500,
+          "anchors": {
+            "eye": {
+              "x": 41,
+              "y": 9
+            },
+            "beak": {
+              "x": 57,
+              "y": 12
+            },
+            "head": {
+              "x": 40,
+              "y": 3
+            },
+            "feet": {
+              "x": 38,
+              "y": 57
+            },
+            "neck": {
+              "x": 40,
+              "y": 17
+            }
+          }
+        },
+        {
+          "index": 10,
+          "durationMs": 4500,
+          "anchors": {
+            "eye": {
+              "x": 41,
+              "y": 7
+            },
+            "beak": {
+              "x": 57,
+              "y": 10
+            },
+            "head": {
+              "x": 40,
+              "y": 3
+            },
+            "feet": {
+              "x": 38,
+              "y": 57
+            },
+            "neck": {
+              "x": 40,
+              "y": 17
+            }
+          }
+        },
+        {
+          "index": 11,
+          "durationMs": 1500,
+          "anchors": {
+            "eye": {
+              "x": 41,
+              "y": 10
+            },
+            "beak": {
+              "x": 57,
+              "y": 13
+            },
+            "head": {
+              "x": 40,
+              "y": 4
+            },
+            "feet": {
+              "x": 38,
+              "y": 57
+            },
+            "neck": {
+              "x": 40,
+              "y": 17
+            }
+          }
+        },
+        {
+          "index": 0,
+          "durationMs": 4500,
           "anchors": {
             "eye": {
               "x": 41,
@@ -549,19 +705,15 @@
       "loop": true,
       "frames": [
         {
-          "index": 0,
+          "index": 12,
           "durationMs": 2400,
           "anchors": {
-            "eye": {
-              "x": 41,
-              "y": 9
-            },
             "beak": {
-              "x": 57,
+              "x": 26,
               "y": 12
             },
             "head": {
-              "x": 40,
+              "x": 43,
               "y": 3
             },
             "feet": {
@@ -757,16 +909,16 @@
       "loop": true,
       "frames": [
         {
-          "index": 0,
+          "index": 14,
           "durationMs": 6000,
           "anchors": {
             "eye": {
               "x": 41,
-              "y": 9
+              "y": 8
             },
             "beak": {
               "x": 57,
-              "y": 12
+              "y": 8
             },
             "head": {
               "x": 40,
@@ -788,20 +940,20 @@
       "loop": true,
       "frames": [
         {
-          "index": 0,
+          "index": 13,
           "durationMs": 6000,
           "anchors": {
             "eye": {
               "x": 41,
-              "y": 9
+              "y": 10
             },
             "beak": {
               "x": 57,
-              "y": 12
+              "y": 16
             },
             "head": {
               "x": 40,
-              "y": 3
+              "y": 4
             },
             "feet": {
               "x": 38,
@@ -819,8 +971,112 @@
       "loop": true,
       "frames": [
         {
+          "index": 18,
+          "durationMs": 140,
+          "anchors": {
+            "eye": {
+              "x": 40,
+              "y": 9
+            },
+            "beak": {
+              "x": 56,
+              "y": 12
+            },
+            "head": {
+              "x": 39,
+              "y": 3
+            },
+            "feet": {
+              "x": 37,
+              "y": 57
+            },
+            "neck": {
+              "x": 39,
+              "y": 17
+            }
+          }
+        },
+        {
+          "index": 19,
+          "durationMs": 140,
+          "anchors": {
+            "eye": {
+              "x": 42,
+              "y": 9
+            },
+            "beak": {
+              "x": 58,
+              "y": 12
+            },
+            "head": {
+              "x": 41,
+              "y": 3
+            },
+            "feet": {
+              "x": 39,
+              "y": 57
+            },
+            "neck": {
+              "x": 41,
+              "y": 17
+            }
+          }
+        },
+        {
+          "index": 18,
+          "durationMs": 140,
+          "anchors": {
+            "eye": {
+              "x": 40,
+              "y": 9
+            },
+            "beak": {
+              "x": 56,
+              "y": 12
+            },
+            "head": {
+              "x": 39,
+              "y": 3
+            },
+            "feet": {
+              "x": 37,
+              "y": 57
+            },
+            "neck": {
+              "x": 39,
+              "y": 17
+            }
+          }
+        },
+        {
+          "index": 19,
+          "durationMs": 140,
+          "anchors": {
+            "eye": {
+              "x": 42,
+              "y": 9
+            },
+            "beak": {
+              "x": 58,
+              "y": 12
+            },
+            "head": {
+              "x": 41,
+              "y": 3
+            },
+            "feet": {
+              "x": 39,
+              "y": 57
+            },
+            "neck": {
+              "x": 41,
+              "y": 17
+            }
+          }
+        },
+        {
           "index": 0,
-          "durationMs": 1000,
+          "durationMs": 900,
           "anchors": {
             "eye": {
               "x": 41,

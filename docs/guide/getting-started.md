@@ -18,7 +18,7 @@ Mocha lives in the corner of your screen on macOS.
 
 Mocha has two looks: **Baby Mocha** and **Adult Mocha**. Choose between them in **Settings → Appearance**; the change applies at once, and Mocha stays where its feet were. If Mocha is flying to a new perch, the change waits: try again when it has landed.
 
-- **Existing installs keep Baby Mocha.** A new install starts as Adult Mocha. Until the Adult art ships, the Appearance section offers only Baby, and an install that has chosen Adult shows Baby.
+- **Existing installs keep Baby Mocha.** A fresh install starts as Adult Mocha. Both looks are in the Appearance section.
 - **Each look keeps its own hat and scarf.** What Mocha wears is set in the Tower, for the look that is shown. Your earlier choices belong to Baby Mocha.
 
 Want Mocha to keep you company in the browser too? See [the browser extension](./browser-extension).

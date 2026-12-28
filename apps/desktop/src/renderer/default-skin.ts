@@ -4,6 +4,8 @@ import { SPRITE_SIZE } from '../shared/overlay.ts';
 import { type Appearance, placeholderAppearance, skinAppearance } from './appearance.ts';
 import { PLACEHOLDER_ANIMATIONS } from './placeholder-sprite.ts';
 import { loadSkin, type SkinImage } from './skin-loader.ts';
+import adultManifest from './skins/adult/manifest.json';
+import adultSpriteUrl from './skins/adult/sprite.png';
 import babyManifest from './skins/baby/manifest.json';
 import babySpriteUrl from './skins/baby/sprite.png';
 
@@ -16,8 +18,9 @@ interface BundledLook {
   files: Readonly<Record<string, string>>;
 }
 
-export const BUNDLED_LOOKS: Readonly<Partial<Record<LookName, BundledLook>>> = {
+export const BUNDLED_LOOKS: Readonly<Record<LookName, BundledLook>> = {
   baby: { manifest: babyManifest, files: { 'sprite.png': babySpriteUrl } },
+  adult: { manifest: adultManifest, files: { 'sprite.png': adultSpriteUrl } },
 };
 
 /** Loads a file of a bundled skin; any other name is refused. */
@@ -53,7 +56,7 @@ export async function loadLook<I extends SkinImage>(
   report: (message: string) => void,
 ): Promise<MochaLook<I>> {
   const name = shownLook(look);
-  const bundled = BUNDLED_LOOKS[name] as BundledLook; // a test: every available look is bundled;
+  const bundled = BUNDLED_LOOKS[name];
   const size = LOOK_SPRITE_SIZES[name];
   const skin = await loadSkin(
     bundled.manifest,

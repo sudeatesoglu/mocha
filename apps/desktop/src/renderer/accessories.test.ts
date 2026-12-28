@@ -24,7 +24,7 @@ describe('drawAccessories', () => {
   it('draws nothing when Mocha wears nothing', () => {
     const painter = recordingPainter();
 
-    drawAccessories(painter, ANCHORS, BARE_LOOK);
+    drawAccessories(painter, ANCHORS, BARE_LOOK, 'baby');
 
     expect(painter.pixels).toEqual([]);
   });
@@ -32,7 +32,7 @@ describe('drawAccessories', () => {
   it('draws a neck accessory around the neck anchor', () => {
     const painter = recordingPainter();
 
-    drawAccessories(painter, ANCHORS, { neck: 'bowTie', hat: null });
+    drawAccessories(painter, ANCHORS, { neck: 'bowTie', hat: null }, 'baby');
 
     expect(painter.pixels).toHaveLength(13);
     expect(painter.pixels[0]).toBe('#c2213a 13,24');
@@ -42,7 +42,7 @@ describe('drawAccessories', () => {
   it('draws a hat accessory around the head anchor, after the neck', () => {
     const painter = recordingPainter();
 
-    drawAccessories(painter, ANCHORS, { neck: 'bowTie', hat: 'hatFlower' });
+    drawAccessories(painter, ANCHORS, { neck: 'bowTie', hat: 'hatFlower' }, 'baby');
 
     expect(painter.pixels.at(-1)).toBe('#2fa37a 20,12'); // the flower's leaf
     expect(painter.pixels).toContain('#ffd27a 18,9'); // its heart
@@ -52,11 +52,12 @@ describe('drawAccessories', () => {
     const still = recordingPainter();
     const moved = recordingPainter();
 
-    drawAccessories(still, ANCHORS, { neck: 'redScarf', hat: 'hatFeather' });
+    drawAccessories(still, ANCHORS, { neck: 'redScarf', hat: 'hatFeather' }, 'baby');
     drawAccessories(
       moved,
       { head: { x: 25, y: 1 }, neck: { x: 18, y: 21 } },
       { neck: 'redScarf', hat: 'hatFeather' },
+      'baby',
     );
 
     expect(xy(moved.pixels)).toEqual(xy(still.pixels).map(([x, y]) => [x + 2, y - 4]));
@@ -65,7 +66,7 @@ describe('drawAccessories', () => {
   it('skips an accessory whose anchor the frame does not have', () => {
     const painter = recordingPainter();
 
-    drawAccessories(painter, { head: ANCHORS.head }, { neck: 'redScarf', hat: null });
+    drawAccessories(painter, { head: ANCHORS.head }, { neck: 'redScarf', hat: null }, 'baby');
 
     expect(painter.pixels).toEqual([]);
   });
@@ -76,7 +77,7 @@ describe('drawAccessories', () => {
       const look =
         item.slot === 'neck' ? { neck: item.id, hat: null } : { neck: null, hat: item.id };
 
-      drawAccessories(painter, ANCHORS, look);
+      drawAccessories(painter, ANCHORS, look, 'baby');
 
       expect(painter.pixels.length).toBeGreaterThan(0);
       for (const [x, y] of xy(painter.pixels)) {
@@ -88,7 +89,7 @@ describe('drawAccessories', () => {
   it('draws nothing for an item that is not worn, such as decor', () => {
     const painter = recordingPainter();
 
-    drawAccessories(painter, ANCHORS, { neck: 'fern', hat: null });
+    drawAccessories(painter, ANCHORS, { neck: 'fern', hat: null }, 'baby');
 
     expect(painter.pixels).toEqual([]);
   });
@@ -198,5 +199,21 @@ describe('drawAccessories', () => {
     drawAccessories(adult, ANCHORS, { neck: 'bowTie', hat: null }, 'adult');
 
     expect(adult.pixels).not.toEqual(baby.pixels);
+  });
+});
+
+describe('the look the Tower passes (#292)', () => {
+  it("draws Adult's own art, not Baby's, when the look is Adult", () => {
+    const worn = { neck: 'redScarf', hat: 'hatFeather' } as const;
+    const baby = recordingPainter();
+    const adult = recordingPainter();
+    const unnamed = recordingPainter();
+
+    drawAccessories(baby, ANCHORS, worn, 'baby');
+    drawAccessories(adult, ANCHORS, worn, 'adult');
+    drawAccessories(unnamed, ANCHORS, worn, undefined);
+
+    expect(adult.pixels).not.toEqual(baby.pixels);
+    expect(unnamed.pixels).toEqual(baby.pixels); // what the Tower drew by mistake for Adult
   });
 });

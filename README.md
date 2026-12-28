@@ -17,6 +17,55 @@ Mocha is a small desktop pet that sits on your screen and nudges you to take bre
 
 </div>
 
+## Two looks
+
+<table align="center">
+  <tr>
+    <td align="center">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/hero-dark.png">
+        <img src="docs/assets/readme/hero-light.png" width="240" alt="Baby Mocha, a small pixel-art raven in a top hat, breathing and blinking">
+      </picture>
+      <br><b>Baby</b>
+    </td>
+    <td align="center">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/adult-hero-dark.png">
+        <img src="docs/assets/readme/adult-hero-light.png" width="256" alt="Adult Mocha, a tall dark-blue pixel-art raven with raised head feathers, breathing and blinking">
+      </picture>
+      <br><b>Adult</b>
+    </td>
+  </tr>
+</table>
+
+<p align="center">Mocha comes in two looks. Choose Baby or Adult in <b>Settings → Appearance</b>.</p>
+
+<table align="center">
+  <tr>
+    <td align="center">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/adult-dressed-dark.png">
+        <img src="docs/assets/readme/adult-dressed-light.png" width="192" alt="Adult Mocha in a red scarf and a teal feather, hopping after a breath">
+      </picture>
+      <br><b>Dressed</b>
+    </td>
+    <td align="center">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/adult-breathe-dark.png">
+        <img src="docs/assets/readme/adult-breathe-light.png" width="192" alt="Adult Mocha breathes in and out, and a small pale cloud leaves its beak on the out-breath">
+      </picture>
+      <br><b>Breathe</b>
+    </td>
+    <td align="center">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/adult-stretch-dark.png">
+        <img src="docs/assets/readme/adult-stretch-light.png" width="192" alt="Adult Mocha shrugs its shoulders, reaches up, leans to one side and tilts its head">
+      </picture>
+      <br><b>Stretch</b>
+    </td>
+  </tr>
+</table>
+
 ## Meet Mocha
 
 <table>

@@ -208,6 +208,22 @@ describe('createStareGate', () => {
     expect(gate.allow('startle', FREE)).toBe(true);
   });
 
+  it('takes a shorter cooldown when given one, and keeps the hourly cap', () => {
+    let time = 10 * HOUR;
+    const gate = createStareGate({ now: () => time, cooldownMs: 1_000 });
+    expect(gate.allow('stare', FREE)).toBe(true);
+    time += 999;
+    expect(gate.allow('startle', FREE)).toBe(false);
+    time += 1;
+    expect(gate.allow('startle', FREE)).toBe(true);
+    for (let count = 2; count < STARE_HOURLY_CAP; count += 1) {
+      time += 1_000;
+      expect(gate.allow('stare', FREE)).toBe(true);
+    }
+    time += 1_000;
+    expect(gate.allow('stare', FREE)).toBe(false);
+  });
+
   it('does not start a cooldown for a refused request', () => {
     const { gate, advance } = gateAt();
     expect(gate.allow('stare', { ...FREE, quiet: true })).toBe(false);

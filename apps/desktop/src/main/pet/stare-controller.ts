@@ -37,6 +37,13 @@ export interface StareControllerDeps {
   onMocha(): boolean;
   /** Tells the overlay a stare begins or ends. */
   send(change: StareChange): void;
+  /**
+   * Development only: the wait before an idle stare, in ms, instead of 15 to 30 minutes.
+   * It is also the wait before looking again after a refusal.
+   */
+  idleDelayMs?: number;
+  /** Development only: the least time between two stares, in ms, instead of 5 minutes. */
+  cooldownMs?: number;
 }
 
 export interface StareController {
@@ -62,7 +69,11 @@ export interface StareController {
  * and main ends the one on show after its hold.
  */
 export function createStareController(deps: StareControllerDeps): StareController {
-  const gate = createStareGate({ now: deps.now });
+  const gate = createStareGate(
+    deps.cooldownMs === undefined
+      ? { now: deps.now }
+      : { now: deps.now, cooldownMs: deps.cooldownMs },
+  );
   const nearRest = createNearRest();
   let showing = false;
   let cancelIdle: (() => void) | undefined;
@@ -96,11 +107,13 @@ export function createStareController(deps: StareControllerDeps): StareControlle
     return true;
   }
 
+  const idleDelay = (): number => deps.idleDelayMs ?? nextIdleStareDelay(deps.random);
+
   function scheduleIdle(ms: number): void {
     cancelIdle?.();
     cancelIdle = deps.after(ms, () => {
       cancelIdle = undefined;
-      scheduleIdle(tryStare('stare') ? nextIdleStareDelay(deps.random) : STARE_RETRY_MS);
+      scheduleIdle(tryStare('stare') ? idleDelay() : (deps.idleDelayMs ?? STARE_RETRY_MS));
     });
   }
 
@@ -131,7 +144,7 @@ export function createStareController(deps: StareControllerDeps): StareControlle
     },
     start() {
       stop();
-      scheduleIdle(nextIdleStareDelay(deps.random));
+      scheduleIdle(idleDelay());
       watchCursor();
     },
     stop,

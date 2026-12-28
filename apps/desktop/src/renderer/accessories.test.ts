@@ -1,6 +1,7 @@
 import { BARE_LOOK, ITEMS } from '@mocha/core';
 import { describe, expect, it } from 'vitest';
 import { drawAccessories } from './accessories.ts';
+import adultManifest from './skins/adult/manifest.json';
 
 const ANCHORS = { head: { x: 23, y: 5 }, neck: { x: 16, y: 25 } };
 
@@ -90,5 +91,112 @@ describe('drawAccessories', () => {
     drawAccessories(painter, ANCHORS, { neck: 'fern', hat: null });
 
     expect(painter.pixels).toEqual([]);
+  });
+
+  it("draws Baby's art exactly as before, whether the look is named or not", () => {
+    // Pictures of what the first accessories drew at ANCHORS, taken before Adult got its own art.
+    const baby: Record<string, { x: number; y: number; rows: string[] }> = {
+      redScarf: {
+        x: 13,
+        y: 24,
+        rows: [
+          '...RRRRRRRRRRRRRRR',
+          '..RRRrRRRRRRRRRRRr',
+          '.RRrRrrrrrrrrrrrr.',
+          'RRr.R.............',
+          'RR..RR............',
+          '.R...R............',
+        ],
+      },
+      bowTie: { x: 13, y: 24, rows: ['RR.RR', 'RRrRR', 'RR.RR'] },
+      moonPendant: {
+        x: 16,
+        y: 25,
+        rows: ['L...', '.L..', '..L.', '..L.', '.WW.', 'WG..', 'W...', '.WW.'],
+      },
+      hatFeather: {
+        x: 28,
+        y: 1,
+        rows: [
+          '......RR',
+          '.....RRr',
+          '....RRr.',
+          '...RRr..',
+          '..RRr...',
+          '.RRr....',
+          '.Rr.....',
+          'Rr......',
+          'r.......',
+        ],
+      },
+      hatFlower: { x: 17, y: 8, rows: ['.WW..', 'WGGW.', 'WGGW.', '.WWEE', '...E.'] },
+    };
+    const keys: Record<string, string> = {
+      '#2fa37a': 'E',
+      '#ffd27a': 'G',
+      '#a8a1a6': 'L',
+      '#c2213a': 'R',
+      '#7a1020': 'r',
+      '#f2eee6': 'W',
+    };
+    for (const [id, picture] of Object.entries(baby)) {
+      for (const skinLook of ['baby', undefined] as const) {
+        const painter = recordingPainter();
+        const hat = id.startsWith('hat');
+
+        drawAccessories(
+          painter,
+          ANCHORS,
+          { neck: hat ? null : (id as never), hat: hat ? (id as never) : null },
+          skinLook,
+        );
+
+        const rows = picture.rows.map((row) => row.replace(/[^.]/g, '.'));
+        const drawn = painter.pixels.map((pixel) => {
+          const [color = '', at = ''] = pixel.split(' ');
+          const [x = 0, y = 0] = at.split(',').map(Number);
+          return { x, y, key: keys[color] };
+        });
+        for (const { x, y, key } of drawn) {
+          const row = [...(rows[y - picture.y] ?? '')];
+          row[x - picture.x] = key ?? '?';
+          rows[y - picture.y] = row.join('');
+        }
+        expect(rows).toEqual(picture.rows);
+      }
+    }
+  });
+
+  it('gives Adult its own art, drawn inside the 64 px frame on every frame', () => {
+    const anchorsOfFrames = Object.values(adultManifest.animations).flatMap((animation) =>
+      animation.frames.map((frame) => frame.anchors),
+    );
+    const items = ITEMS.filter(({ kind }) => kind === 'accessory');
+
+    expect(items).toHaveLength(5);
+    for (const anchors of anchorsOfFrames) {
+      for (const item of items) {
+        const painter = recordingPainter();
+        const look =
+          item.slot === 'neck' ? { neck: item.id, hat: null } : { neck: null, hat: item.id };
+
+        drawAccessories(painter, anchors, look, 'adult');
+
+        expect(painter.pixels.length).toBeGreaterThan(0);
+        for (const [x, y] of xy(painter.pixels)) {
+          expect([x, y].every((value) => value >= 0 && value < 64)).toBe(true);
+        }
+      }
+    }
+  });
+
+  it('draws Adult art that differs from Baby art', () => {
+    const baby = recordingPainter();
+    const adult = recordingPainter();
+
+    drawAccessories(baby, ANCHORS, { neck: 'bowTie', hat: null }, 'baby');
+    drawAccessories(adult, ANCHORS, { neck: 'bowTie', hat: null }, 'adult');
+
+    expect(adult.pixels).not.toEqual(baby.pixels);
   });
 });

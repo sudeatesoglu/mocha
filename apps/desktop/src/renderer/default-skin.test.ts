@@ -5,8 +5,8 @@ import { PLACEHOLDER_ANIMATIONS } from './placeholder-sprite.ts';
 
 /** The sprite sheet's real size: 61 frames of 48x48. */
 const sheet = { width: 61 * 48, height: 48 };
-/** The Adult sheet's real size: nine frames of 64x64. */
-const adultSheet = { width: 9 * 64, height: 64 };
+/** The Adult sheet's real size: ten frames of 64x64. */
+const adultSheet = { width: 10 * 64, height: 64 };
 
 describe('loadBundledFile', () => {
   it('loads a file the skin lists, by its bundled URL', async () => {

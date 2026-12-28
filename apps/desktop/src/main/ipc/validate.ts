@@ -13,9 +13,12 @@ export function senderUrl(event: Pick<IpcMainEvent | IpcMainInvokeEvent, 'sender
 /**
  * Compares a sender URL with the renderer URLs this app loads.
  *
- * For http(s) (the dev server) the origin must match; for file: the exact
- * file must match, so another local HTML file cannot talk to the main
- * process. Query strings and fragments are ignored.
+ * For http(s) (the dev server) the origin must match. For file: and app: the
+ * exact page must match (host and path), so another local HTML file or
+ * another page of the app cannot talk to the main process. Any other scheme
+ * is never trusted: URL.origin of a custom scheme is the string "null", so an
+ * origin check would accept every URL of it. Query strings and fragments are
+ * ignored.
  */
 export function isTrustedSenderUrl(senderUrl: string, trustedUrls: readonly string[]): boolean {
   let sender: URL;
@@ -27,8 +30,12 @@ export function isTrustedSenderUrl(senderUrl: string, trustedUrls: readonly stri
   return trustedUrls.some((trusted) => {
     const expected = new URL(trusted);
     if (sender.protocol !== expected.protocol) return false;
-    if (expected.protocol === 'file:') return sender.pathname === expected.pathname;
-    return sender.origin === expected.origin;
+    const exactPage = expected.protocol === 'file:' || expected.protocol === 'app:';
+    if (exactPage) return sender.host === expected.host && sender.pathname === expected.pathname;
+    if (expected.protocol === 'http:' || expected.protocol === 'https:') {
+      return sender.origin === expected.origin;
+    }
+    return false;
   });
 }
 

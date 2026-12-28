@@ -78,7 +78,7 @@ const BREATH_CORE = '#eef6ff';
 const BREATH_RIM = '#a9c8e8';
 
 /**
- * The out-breath as a cloud, one grid per 100 ms: it starts as a small bright
+ * The out-breath as a cloud, one grid per 200 ms, 2 s in all: it starts as a small bright
  * blob at the beak, grows to 5x4 while it rises, then shrinks and dissolves.
  * W is core, B is rim; each grid is [dx, dy, rows] from the beak anchor, and
  * none reaches further than 6 px to the right of it.
@@ -151,8 +151,8 @@ const EFFECTS: Record<EffectKind, EffectSpec> = {
   // drifts up and away, and dissolves.
   breath: {
     anchor: 'beak',
-    durationMs: 1_000,
-    frameMs: 100,
+    durationMs: 2_000,
+    frameMs: 200,
     color: BREATH_CORE,
     pixels: breathPixels,
   },

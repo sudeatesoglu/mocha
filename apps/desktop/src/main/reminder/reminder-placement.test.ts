@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { OVERLAY_SIZE } from '../../shared/overlay.ts';
+import { overlaySize, SPRITE_SIZE } from '../../shared/overlay.ts';
 import { REMINDER_HEIGHT, REMINDER_WIDTH } from '../../shared/reminder.ts';
 import { RITUAL_HEIGHT, RITUAL_WIDTH } from '../../shared/ritual.ts';
 import { reminderPosition } from './reminder-placement.ts';
@@ -7,6 +7,8 @@ import { reminderPosition } from './reminder-placement.ts';
 const AREA = { x: 0, y: 25, width: 1440, height: 875 };
 const SIZE = { width: 264, height: 112 };
 const mochaAt = (x: number, y: number) => ({ x, y, width: 144, height: 144 });
+
+const OVERLAY_SIZE = overlaySize(SPRITE_SIZE);
 
 describe('reminderPosition', () => {
   it('opens in front of the beak, to the left of Mocha, level with its head', () => {

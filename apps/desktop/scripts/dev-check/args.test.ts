@@ -119,3 +119,37 @@ describe('parseArgs: inject and capture', () => {
     expect(parseArgs(argv)).toEqual({ kind: 'error', message });
   });
 });
+
+describe('parseArgs: start-packaged', () => {
+  it('takes the app path and the same settings as start', () => {
+    expect(parseArgs(['start-packaged', '/tmp/x/Mocha Smoke.app'])).toEqual({
+      kind: 'start-packaged',
+      app: '/tmp/x/Mocha Smoke.app',
+      perch: false,
+      sounds: false,
+    });
+    expect(
+      parseArgs(['start-packaged', '/tmp/x/A.app', '--look', 'adult', '--perch', '--sounds']),
+    ).toEqual({
+      kind: 'start-packaged',
+      app: '/tmp/x/A.app',
+      look: 'adult',
+      perch: true,
+      sounds: true,
+    });
+  });
+
+  it.each([[[]], [['--perch']]])('needs an app path (%j)', (rest) => {
+    expect(parseArgs(['start-packaged', ...rest])).toEqual({
+      kind: 'error',
+      message: 'start-packaged needs an app path',
+    });
+  });
+
+  it('refuses an unknown argument', () => {
+    expect(parseArgs(['start-packaged', '/tmp/x/A.app', '--loud'])).toEqual({
+      kind: 'error',
+      message: 'unknown argument "--loud"',
+    });
+  });
+});

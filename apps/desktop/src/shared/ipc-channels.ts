@@ -24,6 +24,7 @@ import type { LoginItem } from './login-item.ts';
 import type { AppearanceView, LookName } from './looks.ts';
 import type { FlightChange } from './overlay.ts';
 import type { Preferences } from './preferences.ts';
+import type { ProfileReply, ProfileView } from './profile.ts';
 import type { ReminderChoice, ReminderShow } from './reminder.ts';
 import type { RitualShow } from './ritual.ts';
 import type { SoundKind } from './sounds.ts';
@@ -164,6 +165,12 @@ export const IpcChannel = {
   TowerPinMemory: 'tower:pin-memory',
   TowerForgetMemory: 'tower:forget-memory',
   TowerForgetEverything: 'tower:forget-everything',
+  /** Tower → main (invoke): what Mocha learned about the user, and the user's changes to it. */
+  TowerProfile: 'tower:profile',
+  TowerProfileEdit: 'tower:profile-edit',
+  TowerProfilePin: 'tower:profile-pin',
+  TowerProfileDelete: 'tower:profile-delete',
+  TowerProfileClear: 'tower:profile-clear',
   /** Tower → main (invoke): the weekly insight, and asking for a new one. */
   TowerInsight: 'tower:insight',
   TowerWriteInsight: 'tower:write-insight',
@@ -309,6 +316,14 @@ export interface TowerBridge {
   pinMemory(id: number, pinned: boolean): Promise<MemoryView[]>;
   forgetMemory(id: number): Promise<MemoryView[]>;
   forgetEverything(): Promise<void>;
+  /** What Mocha learned about the user (ADR-0016). */
+  profile(): Promise<ProfileView>;
+  /** Sets the text of an item; it is checked in main and the item is pinned. */
+  editProfileItem(id: string, value: string): Promise<ProfileReply>;
+  pinProfileItem(id: string, pinned: boolean): Promise<ProfileReply>;
+  deleteProfileItem(id: string): Promise<ProfileReply>;
+  /** Forgets the whole profile. */
+  clearProfile(): Promise<ProfileView>;
   /** The weekly insight (ADR-0013). */
   insight(): Promise<InsightView>;
   /** Asks Mocha to write one now, about the past seven days. */

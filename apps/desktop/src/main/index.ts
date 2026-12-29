@@ -82,6 +82,7 @@ import { createInsightService } from './ai/insight-service.ts';
 import { createKeyStore } from './ai/key-store.ts';
 import { ollamaModels } from './ai/ollama-provider.ts';
 import { createPageReader } from './ai/page-reader.ts';
+import { createProfileAccess } from './ai/profile-access.ts';
 import { handleApiRequest } from './api/api-handler.ts';
 import { type ApiServer, startApiServer } from './api/api-server.ts';
 import { browserView } from './api/browser-view.ts';
@@ -101,6 +102,7 @@ import { registerAiHandlers } from './ipc/register-ai-handlers.ts';
 import { type ChatAccess, registerChatHandlers } from './ipc/register-chat-handlers.ts';
 import { registerIpcHandlers } from './ipc/register-ipc-handlers.ts';
 import { registerOverlayHandlers } from './ipc/register-overlay-handlers.ts';
+import { registerProfileHandlers } from './ipc/register-profile-handlers.ts';
 import { registerReminderHandlers } from './ipc/register-reminder-handlers.ts';
 import { registerRitualHandlers } from './ipc/register-ritual-handlers.ts';
 import { registerSettingsHandlers } from './ipc/register-settings-handlers.ts';
@@ -1135,6 +1137,12 @@ if (devDataRejected) {
     registerChatHandlers(
       () => towerWindow.current?.webContents,
       chatAccess,
+      [pageUrl('tower')],
+      console,
+    );
+    registerProfileHandlers(
+      () => towerWindow.current?.webContents,
+      createProfileAccess({ profile, building: chatOn, now: Date.now }),
       [pageUrl('tower')],
       console,
     );

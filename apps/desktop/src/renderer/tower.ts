@@ -21,6 +21,7 @@ import {
   type MemoryView,
 } from '../shared/chat.ts';
 import { lookFromSearch } from '../shared/looks.ts';
+import type { ProfileItemView, ProfileReply, ProfileView } from '../shared/profile.ts';
 import { FOCUS_MINUTES, type TowerAction, type TowerView } from '../shared/tower.ts';
 import { drawAccessories } from './accessories.ts';
 import { createBrowserScheduler } from './browser-scheduler.ts';
@@ -57,6 +58,13 @@ import {
   pastChatRow,
 } from './past-chats.ts';
 import { towerControls } from './tower-controls.ts';
+import {
+  itemNote,
+  PROFILE_NOTE,
+  profileGroups,
+  profileLine,
+  profileProblemText,
+} from './tower-profile.ts';
 import { drawRoom, MOCHA_SPOT, ROOM_HEIGHT, ROOM_WIDTH } from './tower-room.ts';
 
 // Entry point of Mocha's Tower: the room with Mocha in it, its needs and
@@ -255,6 +263,7 @@ function showList<S extends AccessorySlot | DecorSlot>(
 const chatSection = element('chat', HTMLElement);
 const memoriesSection = element('memories', HTMLElement);
 const insightSection = element('insight', HTMLElement);
+const profileSection = element('profile', HTMLElement);
 const pastSection = element('past-chats', HTMLElement);
 const VIEWS = {
   past: pastSection,
@@ -262,6 +271,7 @@ const VIEWS = {
   collection,
   chat: chatSection,
   memories: memoriesSection,
+  profile: profileSection,
   insight: insightSection,
 };
 
@@ -589,6 +599,126 @@ memoriesButton.addEventListener('click', async () => {
   showView('memories', memoriesBack);
 });
 memoriesBack.addEventListener('click', () => void openChat());
+
+// What Mocha knows about the user (ADR-0016). The text of every item comes from
+// a model or from the user: it is drawn as text, never as HTML.
+const profileButton = element('chat-profile', HTMLButtonElement);
+const profileBack = element('profile-back', HTMLButtonElement);
+const profileNote = element('profile-note', HTMLElement);
+const profileLineNote = element('profile-line', HTMLElement);
+const profileGroupsBox = element('profile-groups', HTMLElement);
+const profileStatus = element('profile-status', HTMLElement);
+const profileClear = element('profile-clear', HTMLButtonElement);
+profileNote.textContent = PROFILE_NOTE;
+
+function profileButtonFor(label: string, ariaLabel: string): HTMLButtonElement {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.textContent = label;
+  button.setAttribute('aria-label', ariaLabel);
+  return button;
+}
+
+function showProfile(view: ProfileView, status = ''): void {
+  profileStatus.textContent = status;
+  const line = profileLine(view);
+  profileLineNote.hidden = line === '';
+  profileLineNote.textContent = line;
+  const groups = profileGroups(view);
+  profileClear.hidden = groups.length === 0;
+  profileGroupsBox.replaceChildren(
+    ...groups.map((group) => {
+      const box = document.createElement('div');
+      box.className = 'profile-group';
+      const title = document.createElement('h3');
+      title.textContent = group.title;
+      const list = document.createElement('ul');
+      list.className = 'items profile-list';
+      list.append(...group.items.map((item) => profileRow(item, group.title)));
+      box.append(title, list);
+      return box;
+    }),
+  );
+}
+
+/** A change came back: draw the new profile, or say why nothing changed and show the real one. */
+async function profileChanged(reply: ProfileReply): Promise<void> {
+  if (reply.ok) return showProfile(reply.view);
+  showProfile(await window.tower.profile(), profileProblemText(reply.reason));
+}
+
+function profileRow(item: ProfileItemView, groupTitle: string): HTMLLIElement {
+  const row = document.createElement('li');
+  const text = document.createElement('span');
+  text.className = 'item-text';
+  const value = document.createElement('span');
+  value.className = 'title';
+  value.textContent = item.pinned ? `📌 ${item.value}` : item.value;
+  const note = document.createElement('span');
+  note.className = 'item-note';
+  note.textContent = itemNote(item);
+  text.append(value, note);
+  const pin = profileButtonFor(
+    item.pinned ? 'Unpin' : 'Pin',
+    `${item.pinned ? 'Unpin' : 'Pin'}: ${item.value}`,
+  );
+  pin.addEventListener('click', async () => {
+    await profileChanged(await window.tower.pinProfileItem(item.id, !item.pinned));
+  });
+  const change = profileButtonFor('Edit', `Edit: ${item.value}`);
+  change.addEventListener('click', () => {
+    const field = document.createElement('input');
+    field.value = item.value;
+    field.maxLength = 120;
+    field.setAttribute('aria-label', groupTitle);
+    row.replaceChildren(field);
+    field.focus();
+    let done = false;
+    const save = async () => {
+      if (done) return;
+      done = true;
+      const edited = field.value.trim();
+      if (edited === '' || edited === item.value) return showProfile(await window.tower.profile());
+      await profileChanged(await window.tower.editProfileItem(item.id, edited));
+    };
+    field.addEventListener('keydown', (key) => {
+      if (key.key === 'Enter') void save();
+      if (key.key === 'Escape') {
+        done = true;
+        void window.tower.profile().then((view) => showProfile(view));
+      }
+    });
+    field.addEventListener('blur', () => void save());
+  });
+  const remove = profileButtonFor('Delete', `Delete: ${item.value}`);
+  remove.addEventListener('click', async () => {
+    await profileChanged(await window.tower.deleteProfileItem(item.id));
+  });
+  row.append(text, pin, change, remove);
+  return row;
+}
+
+// Clearing the profile asks once more first, like forgetting everything.
+let confirmClear = false;
+function resetClear(): void {
+  confirmClear = false;
+  profileClear.textContent = 'Clear profile';
+}
+profileClear.addEventListener('click', async () => {
+  if (!confirmClear) {
+    confirmClear = true;
+    profileClear.textContent = 'Really clear the profile? Click again';
+    return;
+  }
+  resetClear();
+  showProfile(await window.tower.clearProfile());
+});
+profileButton.addEventListener('click', async () => {
+  resetClear();
+  showProfile(await window.tower.profile());
+  showView('profile', profileBack);
+});
+profileBack.addEventListener('click', () => void openChat());
 
 // The past chats (ADR-0013): a read-only list, with the summary of each and a way to delete one.
 // Everything from a model is drawn as text, never as HTML.

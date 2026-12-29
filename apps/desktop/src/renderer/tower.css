@@ -240,7 +240,8 @@ button.finds {
 /* The chat (ADR-0013): Mocha's words on the left, the user's on the right. */
 #chat,
 #insight,
-#memories {
+#memories,
+#profile {
   padding: 8px 12px 10px;
 }
 
@@ -270,7 +271,8 @@ button.finds {
   flex-wrap: wrap;
 }
 
-#chat-memories {
+#chat-memories,
+#chat-profile {
   margin-left: 0;
 }
 
@@ -376,11 +378,35 @@ button.finds {
   gap: 6px;
 }
 
-.memory-list li {
+.profile-group {
+  margin: 0 0 6px;
+}
+
+#profile .profile-group h3 {
+  margin: 6px 0 2px;
+  font-size: 12px;
+}
+
+.profile-list .item-text {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.profile-list .item-note {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.memory-list li,
+.profile-list li {
   align-items: center;
 }
 
-.memory-list input {
+.memory-list input,
+.profile-list input {
   flex: 1 1 auto;
   min-width: 0;
   font: inherit;

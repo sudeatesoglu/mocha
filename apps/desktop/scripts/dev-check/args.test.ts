@@ -272,3 +272,20 @@ describe('parseArgs: collect', () => {
     expect(parseArgs(['collect', ...rest])).toEqual({ kind: 'error', message });
   });
 });
+
+describe('parseArgs: check-fuses', () => {
+  it('reads the app', () => {
+    expect(parseArgs(['check-fuses', '/tmp/Mocha Smoke.app'])).toEqual({
+      kind: 'check-fuses',
+      app: '/tmp/Mocha Smoke.app',
+    });
+  });
+
+  it.each([
+    [['check-fuses'], 'check-fuses needs an app'],
+    [['check-fuses', '--x'], 'check-fuses needs an app'],
+    [['check-fuses', 'a.app', 'b.app'], 'check-fuses takes one app'],
+  ])('refuses %j', (argv, message) => {
+    expect(parseArgs(argv)).toEqual({ kind: 'error', message });
+  });
+});

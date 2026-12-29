@@ -28,6 +28,7 @@ export type Command =
     }
   | { readonly kind: 'check-packaged'; readonly folder: string; readonly seconds: number }
   | { readonly kind: 'scan'; readonly dir: string }
+  | { readonly kind: 'check-fuses'; readonly app: string }
   | {
       readonly kind: 'collect';
       readonly folder: string;
@@ -39,7 +40,7 @@ export type Command =
   | { readonly kind: 'error'; readonly message: string };
 
 export const USAGE =
-  'usage: pnpm dev-check start [--look baby|adult] [--perch] [--sounds] | start-packaged <Mocha Smoke.app> [--look baby|adult] [--perch] [--sounds] [--origin app|file] | check-packaged <folder> [--seconds N] | scan <dir> | collect <folder> <outDir> --label baby|adult --check <file> --bundle <app> | stop <folder> | clean <folder> | inject <folder> <script.json> | capture <folder> [--seconds N] [--every MS]';
+  'usage: pnpm dev-check start [--look baby|adult] [--perch] [--sounds] | start-packaged <Mocha Smoke.app> [--look baby|adult] [--perch] [--sounds] [--origin app|file] | check-packaged <folder> [--seconds N] | check-fuses <Mocha Smoke.app> | scan <dir> | collect <folder> <outDir> --label baby|adult --check <file> --bundle <app> | stop <folder> | clean <folder> | inject <folder> <script.json> | capture <folder> [--seconds N] [--every MS]';
 
 /** The defaults of `capture`. */
 export const DEFAULT_SECONDS = 10;
@@ -67,6 +68,12 @@ export function parseArgs(argv: readonly string[]): Command {
   }
   if (command === 'capture') return parseCapture(rest);
   if (command === 'check-packaged') return parseCheck(rest);
+  if (command === 'check-fuses') {
+    const [app, ...extra] = rest;
+    if (app === undefined || app.startsWith('--')) return error('check-fuses needs an app');
+    if (extra.length > 0) return error('check-fuses takes one app');
+    return { kind: 'check-fuses', app };
+  }
   if (command === 'scan') {
     const [dir, ...extra] = rest;
     if (dir === undefined || dir.startsWith('--')) return error('scan needs a folder');

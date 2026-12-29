@@ -1,6 +1,7 @@
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
+  assertRunFolder,
   isStrictlyInside,
   makeRunFolder,
   RUN_PREFIX,
@@ -70,6 +71,13 @@ describe('a run folder', () => {
     );
   });
 
+  it('is accepted by the check that stop and clean use, as its real path', () => {
+    const { fs } = fakeDisk();
+    expect(assertRunFolder(fs, `${TMP}/${RUN_PREFIX}abc`, TMP)).toBe(
+      `/private${TMP}/${RUN_PREFIX}abc`,
+    );
+  });
+
   it('is deleted when it is a run folder inside the temporary folder', () => {
     const { fs, removed } = fakeDisk();
     removeRunFolder(fs, `${TMP}/${RUN_PREFIX}abc`, TMP);
@@ -84,14 +92,14 @@ describe('a run folder', () => {
     ['a prefixed folder outside the temporary folder', `/Users/me/${RUN_PREFIX}abc`],
   ])('is refused, and nothing deleted, for %s', (_name, folder) => {
     const { fs, removed } = fakeDisk();
-    expect(() => removeRunFolder(fs, folder, TMP)).toThrow('nothing was deleted');
+    expect(() => removeRunFolder(fs, folder, TMP)).toThrow('nothing was changed');
     expect(removed).toEqual([]);
   });
 
   it('is refused when a link with the prefix points outside the temporary folder', () => {
     const link = `${TMP}/${RUN_PREFIX}link`;
     const { fs, removed } = fakeDisk({ [link]: '/Users/me/Library/Application Support/Mocha' });
-    expect(() => removeRunFolder(fs, link, TMP)).toThrow('nothing was deleted');
+    expect(() => removeRunFolder(fs, link, TMP)).toThrow('nothing was changed');
     expect(removed).toEqual([]);
   });
 

@@ -14,7 +14,13 @@ import { tmpdir } from 'node:os';
 import { FIXTURE_LOOKS, type FixtureLook, settingsFixture } from './fixture.ts';
 import { type LaunchDeps, pidFileFor, startDev, stopDev } from './launch.ts';
 import { parsePidRecord, parsePs, stillOurs } from './pids.ts';
-import { makeRunFolder, type RunFolderFs, removeRunFolder, seedSettings } from './run-folder.ts';
+import {
+  assertRunFolder,
+  makeRunFolder,
+  type RunFolderFs,
+  removeRunFolder,
+  seedSettings,
+} from './run-folder.ts';
 
 const run = (command: string, args: string[]): string => {
   try {
@@ -72,13 +78,14 @@ if (command === 'start') {
   const record = await startDev(deps, { folder });
   out({ folder, ...record });
 } else if (command === 'stop' && rest[0]) {
-  out(await stopDev(deps, rest[0]));
+  out(await stopDev(deps, assertRunFolder(folderFs, rest[0], tmpdir())));
 } else if (command === 'clean' && rest[0]) {
-  const record = parsePidRecord(readFileSync(pidFileFor(rest[0]), 'utf8'));
+  const folder = assertRunFolder(folderFs, rest[0], tmpdir());
+  const record = parsePidRecord(readFileSync(pidFileFor(folder), 'utf8'));
   if (stillOurs(record, parsePs(deps.ps())).length > 0)
     throw new Error('the run is still going; stop it first');
-  removeRunFolder(folderFs, rest[0], tmpdir());
-  rmSync(pidFileFor(rest[0]), { force: true });
+  removeRunFolder(folderFs, folder, tmpdir());
+  rmSync(pidFileFor(folder), { force: true });
 } else {
   process.stdout.write(
     'usage: pnpm dev-check start [--look baby|adult] [--perch] [--sounds] | stop <folder> | clean <folder>\n',

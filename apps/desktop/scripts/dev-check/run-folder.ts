@@ -35,13 +35,18 @@ export function seedSettings(fs: RunFolderFs, folder: string, settings: object):
 }
 
 /**
- * Deletes a run folder, and only a run folder: its real path must be strictly inside the real
- * temporary folder and its name must start with RUN_PREFIX. Anything else is refused untouched.
+ * The real path of a run folder, and only of a run folder: it must be strictly inside the real
+ * temporary folder and its name must start with RUN_PREFIX. Anything else is refused.
  */
-export function removeRunFolder(fs: RunFolderFs, folder: string, tmpdir: string): void {
+export function assertRunFolder(fs: RunFolderFs, folder: string, tmpdir: string): string {
   const real = fs.realpath(folder);
   if (!isStrictlyInside(real, fs.realpath(tmpdir)) || !basename(real).startsWith(RUN_PREFIX)) {
-    throw new Error('not a run folder; nothing was deleted');
+    throw new Error('not a run folder; nothing was changed');
   }
-  fs.removeFolder(real);
+  return real;
+}
+
+/** Deletes a run folder, and only a run folder. */
+export function removeRunFolder(fs: RunFolderFs, folder: string, tmpdir: string): void {
+  fs.removeFolder(assertRunFolder(fs, folder, tmpdir));
 }

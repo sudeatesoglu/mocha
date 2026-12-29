@@ -203,27 +203,29 @@ function createTrayIcon() {
   return icon;
 }
 
-// Development keeps its own data, so a development build never upgrades
-// the installed app's database or writes test runs into its history. Set
-// before the lock and before ready, so Chromium's storage moves too.
-// MOCHA_DEV_USER_DATA asks for a throwaway folder inside the system temporary
-// folder instead; a bad value stops the run, and never falls back to Mocha Dev.
+// An unpackaged run (the dev server, `electron-vite preview`, `electron .` on a
+// local build) keeps its own data, so it never upgrades the installed app's
+// database or writes test runs into its history. Set before the lock and before
+// ready, so Chromium's storage moves too. MOCHA_DEV_USER_DATA asks for a
+// throwaway folder inside the system temporary folder instead; a bad value
+// stops the run, and never falls back to Mocha Dev. A packaged build keeps the
+// default folder.
 let devDataRejected = false;
-if (devServerUrl) {
-  const requested = devUserDataFolder({
-    value: process.env['MOCHA_DEV_USER_DATA'],
-    isPackaged: app.isPackaged,
-    tmpdir: tmpdir(),
-    realpath: realpathSync,
-    isDirectory: (path) => statSync(path).isDirectory(),
-  });
-  if (requested && 'error' in requested) {
-    console.error(`[dev] MOCHA_DEV_USER_DATA ${requested.error}; not starting.`);
-    devDataRejected = true;
-    app.exit(1);
-  } else {
-    app.setPath('userData', requested?.path ?? join(app.getPath('appData'), 'Mocha Dev'));
-  }
+const devData = devUserDataFolder({
+  // A packaged build never reads the variable (the helper checks again).
+  value: app.isPackaged ? undefined : process.env['MOCHA_DEV_USER_DATA'],
+  isPackaged: app.isPackaged,
+  appData: app.getPath('appData'),
+  tmpdir: tmpdir(),
+  realpath: realpathSync,
+  isDirectory: (path) => statSync(path).isDirectory(),
+});
+if (devData && 'error' in devData) {
+  console.error(`[dev] MOCHA_DEV_USER_DATA ${devData.error}; not starting.`);
+  devDataRejected = true;
+  app.exit(1);
+} else if (devData) {
+  app.setPath('userData', devData.path);
 }
 
 // Only one Mocha at a time: a second launch exits immediately.

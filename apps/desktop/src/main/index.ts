@@ -1,5 +1,6 @@
-import { existsSync } from 'node:fs';
+import { existsSync, realpathSync, statSync } from 'node:fs';
 import { readFile, rename, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import {
@@ -94,6 +95,7 @@ import { createMemoryRepository } from './db/memory-repository.ts';
 import { createNeedsRepository } from './db/needs-repository.ts';
 import { openDatabase } from './db/open-database.ts';
 import { createSessionRepository } from './db/session-repository.ts';
+import { devUserDataFolder } from './dev-user-data.ts';
 import { registerAiHandlers } from './ipc/register-ai-handlers.ts';
 import { type ChatAccess, registerChatHandlers } from './ipc/register-chat-handlers.ts';
 import { registerIpcHandlers } from './ipc/register-ipc-handlers.ts';
@@ -204,10 +206,30 @@ function createTrayIcon() {
 // Development keeps its own data, so a development build never upgrades
 // the installed app's database or writes test runs into its history. Set
 // before the lock and before ready, so Chromium's storage moves too.
-if (devServerUrl) app.setPath('userData', join(app.getPath('appData'), 'Mocha Dev'));
+// MOCHA_DEV_USER_DATA asks for a throwaway folder inside the system temporary
+// folder instead; a bad value stops the run, and never falls back to Mocha Dev.
+let devDataRejected = false;
+if (devServerUrl) {
+  const requested = devUserDataFolder({
+    value: process.env['MOCHA_DEV_USER_DATA'],
+    isPackaged: app.isPackaged,
+    tmpdir: tmpdir(),
+    realpath: realpathSync,
+    isDirectory: (path) => statSync(path).isDirectory(),
+  });
+  if (requested && 'error' in requested) {
+    console.error(`[dev] MOCHA_DEV_USER_DATA ${requested.error}; not starting.`);
+    devDataRejected = true;
+    app.exit(1);
+  } else {
+    app.setPath('userData', requested?.path ?? join(app.getPath('appData'), 'Mocha Dev'));
+  }
+}
 
 // Only one Mocha at a time: a second launch exits immediately.
-if (!app.requestSingleInstanceLock()) {
+if (devDataRejected) {
+  // Already exiting; nothing else may start.
+} else if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
   app.whenReady().then(async () => {

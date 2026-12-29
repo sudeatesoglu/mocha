@@ -1,11 +1,14 @@
 import { connect, type DebugDeps, loopbackUrl } from './inspector.ts';
 import { CDP_PORT } from './launch.ts';
+import { PACKAGED_CDP_PORT } from './packaged.ts';
 
 /** Limits, so a mistyped number cannot fill a disk or hammer the app. */
 export const MAX_CAPTURE_SECONDS = 600;
 export const MIN_EVERY_MS = 50;
 
 export interface CaptureOptions {
+  /** The debug port of the run: the development one or the packaged one, nothing else. */
+  readonly port: number;
   /** Where the PNG files go: an existing folder. */
   readonly outDir: string;
   readonly seconds: number;
@@ -23,7 +26,7 @@ export const frameName = (index: number, elapsed: number): string =>
   `shot-${String(index).padStart(3, '0')}-${elapsed}ms.png`;
 
 /**
- * Takes screenshots of Mocha's page through the Chromium debugger on 127.0.0.1:9223, one every
+ * Takes screenshots of Mocha's page through the Chromium debugger on 127.0.0.1 at the port of the run, one every
  * `everyMs` for `seconds`, and returns the file names. The screenshots come from the page itself,
  * so nothing outside the app is on them.
  */
@@ -33,8 +36,11 @@ export async function capture(deps: CaptureDeps, options: CaptureOptions): Promi
   }
   if (!(options.everyMs >= MIN_EVERY_MS))
     throw new Error(`every must be at least ${MIN_EVERY_MS} ms`);
-  loopbackUrl(`http://127.0.0.1:${CDP_PORT}/json`, CDP_PORT, 'http:');
-  const rpc = await connect(deps, CDP_PORT, 'page');
+  if (options.port !== CDP_PORT && options.port !== PACKAGED_CDP_PORT) {
+    throw new Error(`port ${options.port} is not a debug port of a run`);
+  }
+  loopbackUrl(`http://127.0.0.1:${options.port}/json`, options.port, 'http:');
+  const rpc = await connect(deps, options.port, 'page');
   const files: string[] = [];
   try {
     const begun = deps.now();

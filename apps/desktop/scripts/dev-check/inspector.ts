@@ -62,15 +62,27 @@ export interface Rpc {
   close(): void;
 }
 
-export function createRpc(socket: SocketLike): Rpc {
+/** An event the debugger sends on its own (not the answer to a call). */
+export interface DebugEvent {
+  readonly method: string;
+  readonly params: unknown;
+}
+
+export function createRpc(socket: SocketLike, onEvent?: (event: DebugEvent) => void): Rpc {
   let next = 0;
   const pending = new Map<number, { resolve(value: unknown): void; reject(error: Error): void }>();
   socket.onmessage = (event) => {
     const message = JSON.parse(String(event.data)) as {
       id?: number;
+      method?: string;
+      params?: unknown;
       result?: unknown;
       error?: { message?: string };
     };
+    if (message.id === undefined && typeof message.method === 'string') {
+      onEvent?.({ method: message.method, params: message.params });
+      return;
+    }
     const waiting = message.id === undefined ? undefined : pending.get(message.id);
     if (message.id === undefined || waiting === undefined) return;
     pending.delete(message.id);

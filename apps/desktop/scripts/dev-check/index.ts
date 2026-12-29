@@ -32,8 +32,8 @@ import {
   stopDev,
 } from './launch.ts';
 import {
-  assertAppProtocol,
   assertSmokeBundle,
+  awaitAppProtocol,
   listTargets,
   type PackagedDeps,
   startPackagedVerified,
@@ -159,7 +159,7 @@ if (command.kind === 'start') {
   );
   const options = { bundle: command.app, folder, tmpdir: tmpdir() };
   const record = await startPackagedVerified(packagedDeps, options, async () => {
-    assertAppProtocol(await listTargets(debug));
+    await awaitAppProtocol({ targets: () => listTargets(debug), sleep: deps.sleep });
   });
   out({ folder, ...record });
 } else if (command.kind === 'stop') {

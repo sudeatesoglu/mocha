@@ -1,6 +1,6 @@
 import { basename, join } from 'node:path';
 import { type DebugDeps, loopbackUrl } from './inspector.ts';
-import { DATABASE_FILE, POLL_MS, pidFileFor, START_WAIT_MS } from './launch.ts';
+import { DATABASE_FILE, POLL_MS, pidFileFor, START_WAIT_MS, stopRecord } from './launch.ts';
 import { mergeRecord, type PidRecord, parsePs, recordOf, stillOurs } from './pids.ts';
 import { exposed, parseLsof } from './ports.ts';
 import { isStrictlyInside } from './run-folder.ts';
@@ -106,11 +106,17 @@ export interface PackagedOptions {
   readonly tmpdir: string;
 }
 
-/** Stops what `record` still owns, one process at a time, deepest first. */
-async function stopRecord(deps: PackagedDeps, record: PidRecord): Promise<void> {
-  for (const pid of stillOurs(record, parsePs(deps.ps()))) {
-    deps.kill(pid);
-    await deps.sleep(POLL_MS);
+/**
+ * Stops what `record` started and returns `reason` for the error to raise, with the processes
+ * that could not be stopped added when there are any. The reason always survives: a failure to
+ * stop is part of the message, never a replacement for it.
+ */
+async function stopped(deps: PackagedDeps, record: PidRecord, reason: string): Promise<string> {
+  try {
+    const { stillAlive } = await stopRecord(deps, record);
+    return stillAlive.length > 0 ? `${reason}; still running: ${stillAlive.join(', ')}` : reason;
+  } catch (error) {
+    return `${reason}; stopping it failed: ${error instanceof Error ? error.message : String(error)}`;
   }
 }
 
@@ -142,8 +148,7 @@ export async function startPackaged(
     return record;
   };
   const fail = async (message: string): Promise<never> => {
-    await stopRecord(deps, track());
-    throw new Error(message);
+    throw new Error(await stopped(deps, track(), message));
   };
 
   let waited = 0;
@@ -208,8 +213,8 @@ export async function startPackagedVerified(
   try {
     await verify();
   } catch (error) {
-    await stopRecord(deps, record);
-    throw error;
+    const reason = error instanceof Error ? error.message : String(error);
+    throw new Error(await stopped(deps, record, reason));
   }
   return record;
 }
@@ -230,4 +235,28 @@ export async function listTargets(deps: DebugDeps): Promise<Target[]> {
       ? [{ type: item['type'], url: item['url'] }]
       : [],
   );
+}
+
+/** What waiting for the windows needs: the targets as they are now, and a clock. */
+export interface WindowDeps {
+  targets(): Promise<Target[]>;
+  sleep(ms: number): Promise<void>;
+}
+
+/**
+ * Waits, for a bounded time, until the app has at least one window and none is still blank (a
+ * window that has not loaded yet shows as `about:blank`), then applies the strict check. A
+ * window from `file://` or anywhere else is not blank, so it fails at once.
+ */
+export async function awaitAppProtocol(deps: WindowDeps): Promise<string[]> {
+  let targets = await deps.targets();
+  const loading = (list: readonly Target[]) => {
+    const pages = list.filter((target) => target.type === 'page');
+    return pages.length === 0 || pages.some((page) => page.url === 'about:blank');
+  };
+  for (let waited = 0; loading(targets) && waited < START_WAIT_MS; waited += POLL_MS) {
+    await deps.sleep(POLL_MS);
+    targets = await deps.targets();
+  }
+  return assertAppProtocol(targets);
 }

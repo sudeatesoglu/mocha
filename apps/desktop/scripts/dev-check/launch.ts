@@ -59,7 +59,10 @@ const alreadyGone = (error: unknown): boolean =>
  * error, say) is raised. Afterwards it waits, for a bounded time, until none of the run is alive,
  * and says who is still there.
  */
-async function stopRecord(deps: LaunchDeps, record: PidRecord): Promise<StopResult> {
+export async function stopRecord(
+  deps: Pick<LaunchDeps, 'ps' | 'kill' | 'sleep'>,
+  record: PidRecord,
+): Promise<StopResult> {
   const stopped: number[] = [];
   const alive = () => stillOurs(record, parsePs(deps.ps()));
   for (

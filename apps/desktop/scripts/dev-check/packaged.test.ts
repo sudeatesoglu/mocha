@@ -4,6 +4,7 @@ import {
   APP_ORIGIN,
   assertAppProtocol,
   assertSmokeBundle,
+  awaitAppProtocol,
   type BundleDeps,
   listTargets,
   PACKAGED_CDP_PORT,
@@ -142,16 +143,33 @@ function machine(
     nodb?: boolean;
     late?: boolean;
     product?: string;
+    /** This process is already gone when it is signalled (ESRCH). */
+    gone?: number;
+    /** Signalling this process fails for a reason other than it being gone. */
+    denied?: number;
   } = {},
 ) {
   const calls: string[] = [];
+  /** Every path the start looked at, whichever call it came through. */
+  const touched: string[] = [];
   const files = new Map<string, string>();
   const parts = bundle(options.product === undefined ? {} : { product: options.product });
   let rows = `  1 0 ${T}`;
   let up = false;
   let slept = 0;
   const deps: PackagedDeps = {
-    ...parts.deps,
+    realpath: (path) => {
+      touched.push(path);
+      return parts.deps.realpath(path);
+    },
+    readFile: (path) => {
+      touched.push(path);
+      return parts.deps.readFile(path);
+    },
+    readAsarFile: (asar, file) => {
+      touched.push(asar);
+      return parts.deps.readAsarFile(asar, file);
+    },
     spawn: (executable, args) => {
       calls.push(`spawn ${executable} ${args.join(' ')}`);
       rows = options.late
@@ -170,6 +188,14 @@ function machine(
     },
     kill: (pid) => {
       calls.push(`kill ${pid}`);
+      if (pid === options.denied) throw Object.assign(new Error('EPERM'), { code: 'EPERM' });
+      if (pid === options.gone) {
+        rows = rows
+          .split('\n')
+          .filter((line) => Number(line.trim().split(/\s+/)[0]) !== pid)
+          .join('\n');
+        throw Object.assign(new Error('ESRCH'), { code: 'ESRCH' });
+      }
       rows = rows
         .split('\n')
         .filter((line) => Number(line.trim().split(/\s+/)[0]) !== pid)
@@ -180,11 +206,13 @@ function machine(
       if (options.late && slept >= POLL_MS && !rows.includes('  101 ')) rows += `\n  101 100 ${T}`;
       if (options.ports !== 'never' && slept >= 2 * POLL_MS) up = true;
     },
-    exists: (path) =>
-      path === `/private/tmp/run/mocha.db` ? !options.nodb && up : parts.deps.exists(path),
+    exists: (path) => {
+      touched.push(path);
+      return path === `/private/tmp/run/mocha.db` ? !options.nodb && up : parts.deps.exists(path);
+    },
     writeFile: (path, data) => void files.set(path, data),
   };
-  return { deps, calls, files };
+  return { deps, calls, files, touched };
 }
 
 const OPTIONS = { bundle: BUNDLE, folder: `${TMP}/run`, tmpdir: TMP };
@@ -254,6 +282,68 @@ describe('startPackaged', () => {
   });
 });
 
+describe('startPackaged failing while a process is already gone', () => {
+  it('raises the real reason, and still stops the rest, when one process exits on its own', async () => {
+    const { deps, calls } = machine({ ports: 'never', gone: 101 });
+    await expect(startPackaged(deps, OPTIONS)).rejects.toThrow(
+      /^the debug port did not come up; stopped$/,
+    );
+    expect(kills(calls)).toEqual(['kill 101', 'kill 100']);
+  });
+
+  it('names what is still running when it could not be stopped', async () => {
+    const { deps } = machine({ ports: 'never' });
+    // The root never goes: its kill does nothing.
+    const kill = deps.kill;
+    deps.kill = (pid) => (pid === 100 ? undefined : kill(pid));
+    await expect(startPackaged(deps, OPTIONS)).rejects.toThrow(
+      'the debug port did not come up; stopped; still running: 100',
+    );
+  });
+
+  it('keeps the real reason when stopping fails for another reason', async () => {
+    const { deps } = machine({ ports: 'never', denied: 101 });
+    await expect(startPackaged(deps, OPTIONS)).rejects.toThrow(
+      'the debug port did not come up; stopped; stopping it failed: EPERM',
+    );
+  });
+
+  it('keeps the real reason when stopping fails with something that is not an error', async () => {
+    const { deps } = machine({ ports: 'never' });
+    deps.kill = () => {
+      throw 'boom';
+    };
+    await expect(startPackaged(deps, OPTIONS)).rejects.toThrow('stopping it failed: boom');
+  });
+
+  it('keeps a check that fails as the reason, and stops everything', async () => {
+    const { deps, calls } = machine({ gone: 101 });
+    await expect(
+      startPackagedVerified(deps, OPTIONS, async () => {
+        throw 'a window did not load';
+      }),
+    ).rejects.toThrow('a window did not load');
+    expect(kills(calls)).toEqual(['kill 101', 'kill 100']);
+  });
+});
+
+describe('startPackaged and the installed app', () => {
+  it('looks at no home or application data path and names no keychain, but the mock one', async () => {
+    const { deps, calls, touched } = machine();
+    await startPackaged(deps, OPTIONS);
+
+    expect(touched.length).toBeGreaterThan(0);
+    for (const path of touched) {
+      expect(path).toMatch(/^\/private\/tmp(\/|$)/);
+      expect(path).not.toMatch(/Application Support|Library|\/Users\/|keychain|Safe Storage/i);
+    }
+    const named = calls.filter((call) => /keychain|security|Safe Storage/i.test(call));
+    expect(named).toHaveLength(1);
+    expect(named[0]).toContain('--use-mock-keychain');
+    expect(calls.every((call) => /^(spawn|lsof|kill) /.test(call))).toBe(true);
+  });
+});
+
 describe('assertAppProtocol', () => {
   const page = (url: string) => ({ type: 'page', url });
 
@@ -320,5 +410,51 @@ describe('listTargets', () => {
 
   it('refuses an answer that is not a list', async () => {
     await expect(listTargets(debug('{}'))).rejects.toThrow('no list of targets');
+  });
+});
+
+describe('awaitAppProtocol', () => {
+  const page = (url: string) => ({ type: 'page', url });
+  function windows(polls: Array<Array<{ type: string; url: string }>>) {
+    let slept = 0;
+    let asked = 0;
+    return {
+      deps: {
+        targets: async () => polls[Math.min(asked++, polls.length - 1)] ?? [],
+        sleep: async (ms: number) => {
+          slept += ms;
+        },
+      },
+      asked: () => asked,
+      slept: () => slept,
+    };
+  }
+
+  it('waits while a window is still blank, then passes when it has loaded', async () => {
+    const { deps, asked } = windows([[page('about:blank')], [page(`${APP_ORIGIN}index.html`)]]);
+    expect(await awaitAppProtocol(deps)).toEqual([`${APP_ORIGIN}index.html`]);
+    expect(asked()).toBe(2);
+  });
+
+  it('waits while there is no window at all', async () => {
+    const { deps } = windows([[], [], [page(`${APP_ORIGIN}index.html`)]]);
+    expect(await awaitAppProtocol(deps)).toEqual([`${APP_ORIGIN}index.html`]);
+  });
+
+  it('fails at once, without waiting, on a window from a file', async () => {
+    const { deps, slept } = windows([[page('file:///x/index.html')]]);
+    await expect(awaitAppProtocol(deps)).rejects.toThrow('did not load from app://mocha/');
+    expect(slept()).toBe(0);
+  });
+
+  it('gives up after the bounded wait and fails on what is still blank', async () => {
+    const { deps, slept } = windows([[page('about:blank')]]);
+    await expect(awaitAppProtocol(deps)).rejects.toThrow('about:blank');
+    expect(slept()).toBe(START_WAIT_MS);
+  });
+
+  it('gives up after the bounded wait when there is never a window', async () => {
+    const { deps } = windows([[]]);
+    await expect(awaitAppProtocol(deps)).rejects.toThrow('no window');
   });
 });

@@ -120,6 +120,18 @@ export const MIGRATIONS: readonly Migration[] = [
     // open one again. NULL for every chat so far.
     sql: 'ALTER TABLE conversations ADD COLUMN ended_at INTEGER',
   },
+  {
+    version: 7,
+    // What Mocha learned about the user, as one JSON object in a single row
+    // (ADR-0013); the schema and its limits live in @mocha/core.
+    sql: `
+      CREATE TABLE profile (
+        id INTEGER PRIMARY KEY CHECK (id = 1),
+        json TEXT NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+    `,
+  },
 ];
 
 // `PRAGMA user_version` always returns exactly one row.

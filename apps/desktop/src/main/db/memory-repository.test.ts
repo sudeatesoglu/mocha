@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createMemoryRepository, type MemoryRepository } from './memory-repository.ts';
 import { MIGRATIONS, runMigrations } from './migrations.ts';
 import { openDatabase } from './open-database.ts';
+import { createProfileRepository } from './profile-repository.ts';
 
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
@@ -104,12 +105,22 @@ describe('createMemoryRepository', () => {
         expect(memory.endConversation(MINUTE)).toBe(false);
       });
 
-      it('is deleted with everything else', () => {
+      it('is deleted with everything else, the profile too, in one go', () => {
+        createProfileRepository(db).save(
+          {
+            addressAs: { id: 'a', value: 'Sude', source: 'chat', updatedAt: 0 },
+            interests: [],
+            currentProjects: [],
+            dislikes: [],
+          },
+          0,
+        );
         memory.addMessage('user', 'secret', 0);
         memory.endConversation(MINUTE);
         memory.forgetEverything();
         expect(db.prepare('SELECT count(*) AS n FROM conversations').get()).toEqual({ n: 0 });
         expect(db.prepare('SELECT count(*) AS n FROM messages').get()).toEqual({ n: 0 });
+        expect(db.prepare('SELECT count(*) AS n FROM profile').get()).toEqual({ n: 0 });
       });
     });
 
@@ -366,11 +377,20 @@ describe('forgetting everything', () => {
       'QuokkaSummaryText',
       'NarwhalMemoryFact',
       'PangolinInsight',
+      'OcelotProfileItem',
     ];
     const id = memory.addMessage('user', `I said ${secrets[0]}`, 0);
     memory.saveSummary(id, `About ${secrets[1]}.`);
     memory.remember([`Knows ${secrets[2]}`], 0);
     memory.saveInsight(0, `A week of ${secrets[3]}.`, 0);
+    createProfileRepository(db).save(
+      {
+        interests: [{ id: 'a', value: secrets[4] as string, source: 'chat', updatedAt: 0 }],
+        currentProjects: [],
+        dislikes: [],
+      },
+      0,
+    );
     db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
     const before = readFileSync(path).toString('latin1');
     expect(secrets.every((secret) => before.includes(secret))).toBe(true);

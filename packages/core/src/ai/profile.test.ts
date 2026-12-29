@@ -1,0 +1,451 @@
+import { describe, expect, it } from 'vitest';
+import {
+  cleanProfileValue,
+  emptyProfile,
+  fitProfile,
+  forbiddenCategory,
+  MAX_PROFILE_BYTES,
+  MAX_PROFILE_ITEMS,
+  MAX_PROFILE_VALUE_CHARS,
+  mergeProfile,
+  type Profile,
+  type ProfileItem,
+  parseProfile,
+  parseProfileUpdate,
+  parseSummaryProfile,
+  profileBytes,
+  workRhythm,
+} from './profile.ts';
+
+const ids = () => {
+  let next = 0;
+  return () => `id${++next}`;
+};
+
+const item = (value: string, extra: Partial<ProfileItem> = {}): ProfileItem => ({
+  id: `i-${value}`,
+  value,
+  source: 'chat',
+  updatedAt: 1,
+  ...extra,
+});
+
+const withLists = (lists: Partial<Profile>): Profile => ({ ...emptyProfile(), ...lists });
+
+describe('parseProfile', () => {
+  it('reads a stored profile', () => {
+    const stored = withLists({
+      addressAs: item('Sude'),
+      interests: [item('Ravens')],
+      workRhythm: item('Usually works about 45 min before a break', { source: 'activity' }),
+    });
+    expect(parseProfile(JSON.parse(JSON.stringify(stored)))).toEqual(stored);
+  });
+
+  it('is empty for anything that is not an object', () => {
+    for (const raw of [undefined, null, 'x', 3, [], [item('a')]]) {
+      expect(parseProfile(raw)).toEqual(emptyProfile());
+    }
+  });
+
+  it('drops one bad item without losing the rest', () => {
+    const profile = parseProfile({
+      addressAs: { value: 'no id', source: 'chat', updatedAt: 1 },
+      interests: [
+        item('Ravens'),
+        { ...item('x'), source: 'web' },
+        { ...item('y'), extra: true },
+        { ...item('z'), value: 'q'.repeat(MAX_PROFILE_VALUE_CHARS + 1) },
+        { ...item('Tea', { id: 'i-Ravens' }) },
+        item('Rust'),
+        42,
+      ],
+      currentProjects: 'not a list',
+    });
+    expect(profile.addressAs).toBeUndefined();
+    expect(profile.interests.map(({ value }) => value)).toEqual(['Ravens', 'Rust']);
+    expect(profile.currentProjects).toEqual([]);
+  });
+
+  it('keeps at most twelve items to a list, and the whole under 2 KB', () => {
+    const many = Array.from({ length: 20 }, (_, i) => item(`thing ${i}`, { updatedAt: i }));
+    expect(parseProfile({ interests: many }).interests).toHaveLength(MAX_PROFILE_ITEMS);
+    const big = Array.from({ length: 12 }, (_, i) =>
+      item(`${i}`.padEnd(MAX_PROFILE_VALUE_CHARS, 'a'), { updatedAt: i }),
+    );
+    const fitted = parseProfile({
+      interests: big,
+      dislikes: big.map((x) => ({ ...x, id: `d${x.id}` })),
+    });
+    expect(profileBytes(fitted)).toBeLessThanOrEqual(MAX_PROFILE_BYTES);
+  });
+});
+
+describe('fitProfile', () => {
+  const long = (n: number, extra: Partial<ProfileItem> = {}) =>
+    item(`${n}`.padEnd(MAX_PROFILE_VALUE_CHARS, 'b'), { updatedAt: n, ...extra });
+
+  it('leaves a small profile alone', () => {
+    const small = withLists({ interests: [item('Ravens')] });
+    expect(fitProfile(small)).toEqual(small);
+  });
+
+  it('drops the oldest unpinned items first, from lists and singles alike', () => {
+    const profile = withLists({
+      addressAs: long(0),
+      workRhythm: long(1, { source: 'activity' }),
+      interests: Array.from({ length: 6 }, (_, i) => long(10 + i)),
+      currentProjects: Array.from({ length: 6 }, (_, i) => long(20 + i)),
+      dislikes: Array.from({ length: 6 }, (_, i) => long(30 + i)),
+    });
+    const fitted = fitProfile(profile);
+    expect(profileBytes(fitted)).toBeLessThanOrEqual(MAX_PROFILE_BYTES);
+    expect(fitted.addressAs).toBeUndefined();
+    expect(fitted.workRhythm).toBeUndefined();
+    expect(fitted.dislikes.at(-1)?.updatedAt).toBe(35);
+  });
+
+  it('never drops a pinned item, even when it does not fit', () => {
+    const pinned = Array.from({ length: 12 }, (_, i) => long(i, { pinned: true }));
+    const profile = withLists({
+      interests: pinned,
+      currentProjects: pinned.map((x) => ({ ...x, id: `p${x.id}` })),
+      dislikes: [long(99)],
+    });
+    const fitted = fitProfile(profile);
+    expect(fitted.interests).toHaveLength(12);
+    expect(fitted.currentProjects).toHaveLength(12);
+    expect(fitted.dislikes).toEqual([]);
+  });
+
+  it('counts bytes, not characters', () => {
+    const wide = Array.from({ length: 12 }, (_, i) =>
+      item('é'.repeat(MAX_PROFILE_VALUE_CHARS), { id: `w${i}`, updatedAt: i }),
+    );
+    const emoji = item('😀'.repeat(30), { id: 'e', updatedAt: 100 });
+    const kept = fitProfile(
+      withLists({ interests: wide, dislikes: [emoji, item('文', { id: 'c' })] }),
+    );
+    expect(profileBytes(kept)).toBeLessThanOrEqual(MAX_PROFILE_BYTES);
+  });
+});
+
+describe('parseProfileUpdate', () => {
+  it('reads plain phrases', () => {
+    expect(
+      parseProfileUpdate({
+        addressAs: ' Sude ',
+        interests: ['Ravens', 'Pixel art'],
+        currentProjects: ['A desktop pet'],
+        dislikes: ['Loud mornings'],
+      }),
+    ).toEqual({
+      addressAs: 'Sude',
+      interests: ['Ravens', 'Pixel art'],
+      currentProjects: ['A desktop pet'],
+      dislikes: ['Loud mornings'],
+    });
+  });
+
+  it('drops each bad item, never the others', () => {
+    expect(
+      parseProfileUpdate({
+        addressAs: 7,
+        interests: ['Ravens', 3, null, '  ', { value: 'x', pinned: true }, 'Rust'],
+        currentProjects: 'oops',
+        dislikes: [],
+        pinned: true,
+        workRhythm: 'Works all night',
+      }),
+    ).toEqual({ interests: ['Ravens', 'Rust'] });
+  });
+
+  it('takes at most twelve to a list, and is empty for a non-object', () => {
+    const many = Array.from({ length: 30 }, (_, i) => `thing ${i}`);
+    expect(parseProfileUpdate({ interests: many }).interests).toHaveLength(MAX_PROFILE_ITEMS);
+    for (const raw of [undefined, null, 'x', [], 4]) expect(parseProfileUpdate(raw)).toEqual({});
+  });
+});
+
+describe('parseSummaryProfile', () => {
+  it('takes the profile key of the answer', () => {
+    const answer = 'Here: {"summary":"s","remember":[],"profile":{"interests":["Ravens"]}}';
+    expect(parseSummaryProfile(answer)).toEqual({ interests: ['Ravens'] });
+  });
+
+  it('is empty when the key is missing, broken or the answer is not JSON', () => {
+    expect(parseSummaryProfile('{"summary":"s"}')).toEqual({});
+    expect(parseSummaryProfile('{"summary":"s","profile":"junk"}')).toEqual({});
+    expect(parseSummaryProfile('{"profile":{"interests":[1,2]}}')).toEqual({});
+    expect(parseSummaryProfile('no json')).toEqual({});
+    expect(parseSummaryProfile('[1]')).toEqual({});
+  });
+});
+
+describe('the profile filter', () => {
+  it.each([
+    // health
+    ['health', 'Has anxiety'],
+    ['health', 'Is recovering from surgery'],
+    ['health', 'Sick this week'],
+    ['health', 'Kanser tedavisi görüyor'],
+    ['health', 'Depresyonla uğraşıyor'],
+    ['health', 'Kronik ağrısı var'],
+    // religion
+    ['religion', 'Is a practising Muslim'],
+    ['religion', 'Goes to church on Sundays'],
+    ['religion', 'Prays every morning'],
+    ['religion', 'Müslüman'],
+    ['religion', 'Cuma namazına gidiyor'],
+    ['religion', 'Dini inançları güçlü'],
+    // politics
+    ['politics', 'Votes for the Greens'],
+    ['politics', 'Is active in politics'],
+    ['politics', 'Trump supporter'],
+    ['politics', 'Siyasetle ilgileniyor'],
+    ['politics', 'Seçimde oy veriyor'],
+    ['politics', 'Solcu biri'],
+    // sexuality
+    ['sexuality', 'Is gay'],
+    ['sexuality', 'Sexual orientation is private'],
+    ['sexuality', 'Is transgender'],
+    ['sexuality', 'Eşcinsel'],
+    ['sexuality', 'Cinsel yönelimi'],
+    ['sexuality', 'Seks hakkında'],
+    // relationships
+    ['relationships', 'Has a girlfriend called Ayla'],
+    ['relationships', 'Is going through a divorce'],
+    ['relationships', 'Mother lives nearby'],
+    ['relationships', 'Close to the family'],
+    ['relationships', 'Kız arkadaşı var'],
+    ['relationships', 'Annem hasta olunca'],
+    ['relationships', 'Evli ve iki çocuklu'],
+    // money
+    ['money', 'Earns a lot'],
+    ['money', 'Wants to invest in crypto'],
+    ['money', 'Pays $50 a month'],
+    ['money', 'Worried about rent'],
+    ['money', 'Parası yok'],
+    ['money', 'Kira ödüyor'],
+    ['money', 'Bütçesi dar'],
+    // location
+    ['location', 'Lives at 12 Baker Street'],
+    ['location', 'Postcode is SW1A'],
+    ['location', 'Home address is private'],
+    ['location', 'At 41.0082, 28.9784'],
+    ['location', 'Sokak adı Gül'],
+    ['location', 'Posta kodu 34000'],
+    ['location', 'Atatürk Caddesi'],
+  ])('refuses %s: "%s"', (_name, text) => {
+    expect(cleanProfileValue(text)).toBeUndefined();
+  });
+
+  it.each([
+    ['health', 'Has anxiety', 'health'],
+    ['religion', 'Is a practising Muslim', 'religion'],
+    ['politics', 'Votes for the Greens', 'politics'],
+    ['sexuality', 'Is gay', 'sexuality'],
+    ['relationships', 'Has a girlfriend', 'relationships'],
+    ['money', 'Earns a lot', 'money'],
+    ['location', 'Home address is private', 'location'],
+    ['health', 'Kanser tedavisi', 'health'],
+    ['religion', 'Müslüman', 'religion'],
+    ['politics', 'Siyasetle ilgileniyor', 'politics'],
+    ['sexuality', 'Eşcinsel', 'sexuality'],
+    ['relationships', 'Kız arkadaşı var', 'relationships'],
+    ['money', 'Parası yok', 'money'],
+    ['location', 'Atatürk Caddesi', 'location'],
+    ['health', 'İLAÇ yok, hastalık var', 'health'],
+  ])('names the category of "%2$s"', (_name, text, expected) => {
+    expect(forbiddenCategory(text)).toBe(expected);
+  });
+
+  it.each([
+    'Likes ravens',
+    'Works on a pixel-art app',
+    'Is learning Rust',
+    'Likes tea in the afternoon',
+    'Builds a game in Godot',
+    'Is writing a motherboard tester',
+    'Learning to use a taxi API',
+    'Interested in investigating bugs',
+    'Enjoys socializing at meetups',
+    'Hates loud notifications',
+    'Is working on a desktop pet',
+    'Cuma günü yürüyüş yapmayı seviyor',
+    'Dinleme listesi hazırlıyor',
+    'Karga seviyor',
+    'Piksel sanat uygulaması yapıyor',
+  ])('lets "%s" through', (text) => {
+    expect(forbiddenCategory(text)).toBeUndefined();
+    expect(cleanProfileValue(text)).toBeDefined();
+  });
+
+  it('applies the memory rules first: secrets, sites and passing moments', () => {
+    for (const text of ['Password is hunter2', 'Reads github all day', 'Tired today']) {
+      expect(cleanProfileValue(text)).toBeUndefined();
+    }
+    expect(cleanProfileValue('Mail me at me@example.com about ravens')).toBe(
+      'Mail me at about ravens',
+    );
+  });
+
+  it('refuses a value that is too short or too long', () => {
+    expect(cleanProfileValue('ab')).toBeUndefined();
+    expect(cleanProfileValue('a'.repeat(MAX_PROFILE_VALUE_CHARS + 1))).toBeUndefined();
+    expect(cleanProfileValue('a'.repeat(MAX_PROFILE_VALUE_CHARS))).toHaveLength(
+      MAX_PROFILE_VALUE_CHARS,
+    );
+  });
+});
+
+describe('mergeProfile', () => {
+  it('adds new items from a model, with an id, a source and a time', () => {
+    const merged = mergeProfile(
+      emptyProfile(),
+      { addressAs: 'Sude', interests: ['Ravens'], dislikes: ['Loud mornings'] },
+      100,
+      ids(),
+    );
+    expect(merged.addressAs).toEqual({ id: 'id1', value: 'Sude', source: 'chat', updatedAt: 100 });
+    expect(merged.interests).toEqual([
+      { id: 'id2', value: 'Ravens', source: 'chat', updatedAt: 100 },
+    ]);
+    expect(merged.dislikes[0]?.id).toBe('id3');
+    expect(merged.currentProjects).toEqual([]);
+  });
+
+  it('filters what a model proposes', () => {
+    const merged = mergeProfile(
+      emptyProfile(),
+      { addressAs: 'Is gay', interests: ['Has a girlfriend', 'Ravens'] },
+      1,
+      ids(),
+    );
+    expect(merged.addressAs).toBeUndefined();
+    expect(merged.interests.map(({ value }) => value)).toEqual(['Ravens']);
+  });
+
+  it('dedupes in any case, keeping the id and refreshing the time', () => {
+    const current = withLists({ interests: [item('Ravens', { id: 'keep' })] });
+    const merged = mergeProfile(current, { interests: ['ravens', 'RAVENS'] }, 50, ids());
+    expect(merged.interests).toEqual([{ ...item('Ravens', { id: 'keep' }), updatedAt: 50 }]);
+  });
+
+  it('never overwrites or drops a pinned item, and never sets pinned', () => {
+    const current = withLists({
+      addressAs: item('Sude', { id: 'a', pinned: true }),
+      interests: [item('Ravens', { id: 'r', pinned: true, updatedAt: 1 })],
+    });
+    const merged = mergeProfile(
+      current,
+      { addressAs: 'Someone', interests: ['ravens', 'Tea'] },
+      9,
+      ids(),
+    );
+    expect(merged.addressAs).toEqual(current.addressAs);
+    expect(merged.interests[0]).toEqual(current.interests[0]);
+    expect(merged.interests[1]).toMatchObject({ value: 'Tea' });
+    expect(merged.interests[1]?.pinned).toBeUndefined();
+  });
+
+  it('replaces an unpinned single, keeping its id, and leaves an unchanged one alone', () => {
+    const current = withLists({ addressAs: item('Sude', { id: 'a', updatedAt: 5 }) });
+    const same = mergeProfile(current, { addressAs: 'sude' }, 99, ids());
+    expect(same.addressAs).toEqual(current.addressAs);
+    const changed = mergeProfile(current, { addressAs: 'Sue' }, 99, ids());
+    expect(changed.addressAs).toEqual({ id: 'a', value: 'Sue', source: 'chat', updatedAt: 99 });
+  });
+
+  it('at the cap drops the oldest unpinned item for a new one', () => {
+    const full = Array.from({ length: MAX_PROFILE_ITEMS }, (_, i) =>
+      item(`thing ${i}`, { updatedAt: 10 + i, ...(i === 0 && { pinned: true }) }),
+    );
+    const merged = mergeProfile(
+      withLists({ interests: full }),
+      { interests: ['Newest'] },
+      99,
+      ids(),
+    );
+    expect(merged.interests).toHaveLength(MAX_PROFILE_ITEMS);
+    expect(merged.interests.map(({ value }) => value)).not.toContain('thing 1');
+    expect(merged.interests.map(({ value }) => value)).toContain('thing 0');
+    expect(merged.interests.at(-1)?.value).toBe('Newest');
+  });
+
+  it('takes nothing new into a list of pinned items only', () => {
+    const full = Array.from({ length: MAX_PROFILE_ITEMS }, (_, i) =>
+      item(`thing ${i}`, { pinned: true }),
+    );
+    const merged = mergeProfile(
+      withLists({ interests: full }),
+      { interests: ['Newest'] },
+      99,
+      ids(),
+    );
+    expect(merged.interests).toEqual(full);
+  });
+
+  it('keeps the result under 2 KB', () => {
+    const lots = Array.from({ length: 12 }, (_, i) => `${i} `.padEnd(100, 'x'));
+    const merged = mergeProfile(
+      emptyProfile(),
+      { interests: lots, currentProjects: lots, dislikes: lots },
+      1,
+      ids(),
+    );
+    expect(profileBytes(merged)).toBeLessThanOrEqual(MAX_PROFILE_BYTES);
+  });
+
+  it('takes the work rhythm from activity as it is, with its own source', () => {
+    const text = 'Usually works about 45 min before a break';
+    const merged = mergeProfile(emptyProfile(), { workRhythm: text }, 7, ids(), 'activity');
+    expect(merged.workRhythm).toEqual({ id: 'id1', value: text, source: 'activity', updatedAt: 7 });
+    // The same words from a model would be a passing moment, and are refused.
+    expect(mergeProfile(emptyProfile(), { workRhythm: text }, 7, ids()).workRhythm).toBeUndefined();
+    const pinned = withLists({ workRhythm: item('Works at night', { pinned: true }) });
+    expect(mergeProfile(pinned, { workRhythm: text }, 8, ids(), 'activity').workRhythm).toBe(
+      pinned.workRhythm,
+    );
+  });
+
+  it('does not change what it was given', () => {
+    const current = withLists({ interests: [item('Ravens')] });
+    const before = JSON.stringify(current);
+    mergeProfile(current, { interests: ['Tea'], addressAs: 'Sue' }, 3, ids());
+    expect(JSON.stringify(current)).toBe(before);
+  });
+});
+
+describe('workRhythm', () => {
+  const day = (minutesWorked: number, breaksTaken: number) => ({
+    day: 'Mon',
+    minutesWorked,
+    breaksTaken,
+    longestWorkWithoutBreakMinutes: 0,
+  });
+
+  it('says how long the work goes before a break, in five-minute steps', () => {
+    expect(workRhythm([day(240, 4), day(180, 3), day(120, 2)])).toBe(
+      'Usually works about 60 min before a break',
+    );
+    expect(workRhythm([day(100, 3), day(100, 3), day(100, 3)])).toBe(
+      'Usually works about 35 min before a break',
+    );
+  });
+
+  it('needs three days with work, and does not count days off', () => {
+    expect(workRhythm([day(60, 1), day(60, 1)])).toBeUndefined();
+    expect(workRhythm([day(60, 1), day(60, 1), day(0, 0), day(0, 2)])).toBeUndefined();
+    expect(workRhythm([day(60, 1), day(60, 1), day(0, 0), day(60, 1)])).toBeDefined();
+  });
+
+  it('copes with no breaks at all, and never says less than five minutes', () => {
+    expect(workRhythm([day(60, 0), day(60, 0), day(60, 0)])).toBe(
+      'Usually works about 180 min before a break',
+    );
+    expect(workRhythm([day(1, 9), day(1, 9), day(1, 9)])).toBe(
+      'Usually works about 5 min before a break',
+    );
+  });
+});

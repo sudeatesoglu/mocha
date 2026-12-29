@@ -94,6 +94,7 @@ import { createFindsRepository } from './db/finds-repository.ts';
 import { createMemoryRepository } from './db/memory-repository.ts';
 import { createNeedsRepository } from './db/needs-repository.ts';
 import { openDatabase } from './db/open-database.ts';
+import { createProfileRepository } from './db/profile-repository.ts';
 import { createSessionRepository } from './db/session-repository.ts';
 import { devUserDataFolder } from './dev-user-data.ts';
 import { registerAiHandlers } from './ipc/register-ai-handlers.ts';
@@ -938,30 +939,33 @@ if (devDataRejected) {
     const memory = database ? createMemoryRepository(database) : undefined;
     const chatOn = () => ai.provider !== 'off' && ai.features.chat;
     const chatWeek = sessions ? createChatWeek(() => ai, sessions, console) : () => undefined;
-    const chatService = memory
-      ? createChatService({
-          memory,
-          enabled: chatOn,
-          provider: () =>
-            providerFor(ai, { fetch: aiFetch, claudeKey: () => keys.open(ai.claudeKey) }),
-          context: () => {
-            const today = todayStats(Date.now());
-            const week = chatWeek(Date.now());
-            return {
-              ...(today && { today: dayNumbers('today', today) }),
-              ...(week && { week }),
-              ...(chatSeesBrowsing(ai) && {
-                browsing: recentPages(awareness.recent(), browser.capabilities, Date.now()),
-              }),
-              feelings: {
-                mood: Math.round(needs.state.mood),
-                energy: Math.round(needs.state.energy),
-              },
-            };
-          },
-          now: Date.now,
-        })
-      : undefined;
+    const profile = database ? createProfileRepository(database) : undefined;
+    const chatService =
+      memory && profile
+        ? createChatService({
+            memory,
+            profile,
+            enabled: chatOn,
+            provider: () =>
+              providerFor(ai, { fetch: aiFetch, claudeKey: () => keys.open(ai.claudeKey) }),
+            context: () => {
+              const today = todayStats(Date.now());
+              const week = chatWeek(Date.now());
+              return {
+                ...(today && { today: dayNumbers('today', today) }),
+                ...(week && { week }),
+                ...(chatSeesBrowsing(ai) && {
+                  browsing: recentPages(awareness.recent(), browser.capabilities, Date.now()),
+                }),
+                feelings: {
+                  mood: Math.round(needs.state.mood),
+                  energy: Math.round(needs.state.energy),
+                },
+              };
+            },
+            now: Date.now,
+          })
+        : undefined;
     // Ended chats are summed up in the background, one round at a time.
     let tidying = false;
     const tidy = () => {

@@ -11,6 +11,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AiProblem } from '../../shared/ai.ts';
 import { createMemoryRepository, type MemoryRepository } from '../db/memory-repository.ts';
 import { MIGRATIONS, runMigrations } from '../db/migrations.ts';
+import { createProfileRepository } from '../db/profile-repository.ts';
 import type { AiProvider, AiResult } from './ai-provider.ts';
 import { CHAT_BUDGET_TOKENS, createChatService, recentPages, toPastChat } from './chat-service.ts';
 
@@ -24,6 +25,8 @@ function setup() {
   db.exec('PRAGMA foreign_keys = ON');
   runMigrations(db, MIGRATIONS);
   const memory: MemoryRepository = createMemoryRepository(db);
+  const profile = createProfileRepository(db);
+  let ids = 0;
   const world = {
     enabled: true,
     now: 10 * DAY,
@@ -43,6 +46,8 @@ function setup() {
   };
   const chat = createChatService({
     memory,
+    profile,
+    newId: () => `id${++ids}`,
     enabled: () => world.enabled,
     provider: () => (world.aiOff ? undefined : (world.problem ?? provider)),
     context: () => ({
@@ -61,6 +66,7 @@ function setup() {
   return {
     db,
     memory,
+    profile,
     world,
     prompts,
     provider,
@@ -133,6 +139,44 @@ describe('createChatService', () => {
     expect(first.week).toEqual([day('Mon', 0), day('Tue', 120)]);
     expect(String(first.weekNote)).toContain('Today is Wed');
     expect(dataOf(s.prompts[1] as Prompt)).not.toHaveProperty('week');
+  });
+
+  it('sends the profile as its own section, with how the user works when the week is allowed', async () => {
+    const item = (value: string, id: string) => ({
+      id,
+      value,
+      source: 'chat' as const,
+      updatedAt: 1,
+    });
+    s.profile.save(
+      {
+        addressAs: item('Sude', 'a'),
+        interests: [item('Ravens', 'i')],
+        currentProjects: [],
+        dislikes: [],
+      },
+      1,
+    );
+    await s.chat.send('hi');
+    s.week = [90, 90, 90].map((minutesWorked) => ({
+      day: 'Mon',
+      minutesWorked,
+      breaksTaken: 3,
+      longestWorkWithoutBreakMinutes: 40,
+    }));
+    await s.chat.send('again');
+
+    expect(dataOf(s.prompts[0] as Prompt).aboutUser).toEqual({
+      addressAs: 'Sude',
+      interests: ['Ravens'],
+    });
+    expect(dataOf(s.prompts[1] as Prompt).aboutUser).toEqual({
+      addressAs: 'Sude',
+      interests: ['Ravens'],
+      workRhythm: 'Usually works about 30 min before a break',
+    });
+    // The fresh rhythm goes into the prompt only; saving it is tidy's job.
+    expect(s.profile.get().workRhythm).toBeUndefined();
   });
 
   it('keeps the conversation and sends it with the next message', async () => {
@@ -325,6 +369,151 @@ describe('createChatService', () => {
       expect(s.memory.summaries(1)).toEqual(['We talked about Rust.']);
       expect(s.memory.memories().map(({ text }) => text)).toEqual(['Is learning Rust']);
       expect(await s.chat.tidy()).toEqual([]);
+    });
+
+    describe('the profile', () => {
+      const answer = (profile: unknown) =>
+        JSON.stringify({ summary: 'We talked.', remember: ['Is learning Rust'], profile });
+      const talk = async () => {
+        await s.chat.send('I like ravens, call me Sude');
+        s.world.now += CONVERSATION_IDLE_MS + MINUTE;
+      };
+
+      it('is built from the same answer as the summary, after filtering', async () => {
+        await talk();
+        s.world.answers.push({
+          ok: true,
+          text: answer({
+            addressAs: 'Sude',
+            interests: ['Ravens', 'Has a girlfriend', 'Kanser tedavisi'],
+            currentProjects: ['A desktop pet'],
+            dislikes: [7],
+          }),
+        });
+
+        await s.chat.tidy();
+
+        const saved = s.profile.get();
+        expect(saved.addressAs).toMatchObject({ id: 'id1', value: 'Sude', source: 'chat' });
+        expect(saved.interests.map(({ value }) => value)).toEqual(['Ravens']);
+        expect(saved.currentProjects.map(({ value }) => value)).toEqual(['A desktop pet']);
+        expect(saved.dislikes).toEqual([]);
+        expect(vi.mocked(s.provider.answer).mock.calls.at(-1)?.[0].turns[0]?.content).toContain(
+          '"profile"',
+        );
+      });
+
+      it.each([
+        ['junk', 'junk'],
+        ['a number', 7],
+        ['null', null],
+        ['missing', undefined],
+        ['broken lists', { interests: 'x', addressAs: {} }],
+      ])('costs nothing when it is %s', async (_name, junk) => {
+        await talk();
+        s.world.answers.push({ ok: true, text: answer(junk) });
+
+        expect(await s.chat.tidy()).toEqual(['Is learning Rust']);
+
+        expect(s.memory.summaries(1)).toEqual(['We talked.']);
+        expect(s.profile.get().interests).toEqual([]);
+      });
+
+      it('keeps what the user pinned and never sets a pin', async () => {
+        s.profile.save(
+          {
+            addressAs: { id: 'p', value: 'Boss', source: 'chat', updatedAt: 1, pinned: true },
+            interests: [],
+            currentProjects: [],
+            dislikes: [],
+          },
+          1,
+        );
+        await talk();
+        s.world.answers.push({
+          ok: true,
+          text: answer({
+            addressAs: 'Sude',
+            interests: [{ value: 'Ravens', pinned: true }, 'Tea'],
+          }),
+        });
+
+        await s.chat.tidy();
+
+        const saved = s.profile.get();
+        expect(saved.addressAs?.value).toBe('Boss');
+        expect(saved.interests.map(({ value, pinned }) => [value, pinned])).toEqual([
+          ['Tea', undefined],
+        ]);
+      });
+
+      it('gives each new item its own random id when nothing says otherwise', async () => {
+        await talk();
+        s.world.answers.push({ ok: true, text: answer({ interests: ['Ravens', 'Tea'] }) });
+        const chat = createChatService({
+          memory: s.memory,
+          profile: s.profile,
+          enabled: () => true,
+          provider: () => s.provider,
+          context: () => ({}),
+          now: () => s.world.now,
+        });
+
+        await chat.tidy();
+
+        const ids = s.profile.get().interests.map(({ id }) => id);
+        expect(new Set(ids).size).toBe(2);
+        expect(ids.every((id) => id.length >= 16)).toBe(true);
+      });
+
+      it('is not built while the chat is off', async () => {
+        await talk();
+        s.world.enabled = false;
+        s.world.answers.push({ ok: true, text: answer({ interests: ['Ravens'] }) });
+
+        await s.chat.tidy();
+
+        expect(s.profile.get().interests).toEqual([]);
+        expect(s.memory.toSummarize(s.world.now, 5)).toHaveLength(1);
+      });
+
+      it('is not touched when no model could be asked', async () => {
+        await talk();
+        s.world.aiOff = true;
+        await s.chat.tidy();
+        expect(s.profile.get()).toEqual({ interests: [], currentProjects: [], dislikes: [] });
+      });
+
+      it('gets how the user works from the week, once, with no model', async () => {
+        s.week = [60, 60, 60].map((minutesWorked) => ({
+          day: 'Mon',
+          minutesWorked,
+          breaksTaken: 2,
+          longestWorkWithoutBreakMinutes: 40,
+        }));
+        const asked = vi.mocked(s.provider.answer).mock.calls.length;
+
+        await s.chat.tidy();
+        const first = s.db.prepare('SELECT updated_at AS at FROM profile').get();
+        s.world.now += MINUTE;
+        await s.chat.tidy();
+
+        expect(s.profile.get().workRhythm).toMatchObject({
+          value: 'Usually works about 30 min before a break',
+          source: 'activity',
+        });
+        expect(s.db.prepare('SELECT updated_at AS at FROM profile').get()).toEqual(first);
+        expect(vi.mocked(s.provider.answer).mock.calls.length).toBe(asked);
+      });
+
+      it('has no work rhythm without three days of numbers', async () => {
+        s.week = [
+          { day: 'Mon', minutesWorked: 60, breaksTaken: 1, longestWorkWithoutBreakMinutes: 40 },
+        ];
+        await s.chat.tidy();
+        expect(s.profile.get().workRhythm).toBeUndefined();
+        expect(s.db.prepare('SELECT count(*) AS n FROM profile').get()).toEqual({ n: 0 });
+      });
     });
 
     it('tries a failed summary again later', async () => {

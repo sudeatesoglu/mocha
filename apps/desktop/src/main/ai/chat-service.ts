@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import {
   allowedContext,
   type BrowserCapabilities,
@@ -9,11 +10,15 @@ import {
   MESSAGE_RETENTION_DAYS,
   type MochaFeelings,
   memoryQuery,
+  mergeProfile,
+  type Profile,
   parseSummary,
+  parseSummaryProfile,
   type RecentPage,
   type SiteKind,
   summaryPrompt,
   untrusted,
+  workRhythm,
 } from '@mocha/core';
 import type { AiProblem } from '../../shared/ai.ts';
 import type { PastChat } from '../../shared/chat.ts';
@@ -22,6 +27,7 @@ import type {
   MemoryRepository,
   PastConversation,
 } from '../db/memory-repository.ts';
+import type { ProfileRepository } from '../db/profile-repository.ts';
 import type { AiProvider } from './ai-provider.ts';
 
 /** A past chat as it crosses to the Tower: `null` for what is missing. */
@@ -57,6 +63,10 @@ const HISTORY = 20;
 
 export interface ChatDeps {
   memory: MemoryRepository;
+  /** What Mocha learned about the user; only read or written while the chat is on. */
+  profile: ProfileRepository;
+  /** Makes the id of a new profile item; random unless a test says otherwise. */
+  newId?(): string;
   /** Whether the user lets Mocha chat (AI on, chat switched on). */
   enabled(): boolean;
   /** The model to ask, why there is none, or undefined while AI is off. */
@@ -85,6 +95,13 @@ export function createChatService(deps: ChatDeps) {
   const model = (): AiProvider | ModelProblem => {
     if (!deps.enabled()) return 'off';
     return deps.provider() ?? 'off';
+  };
+
+  const newId = deps.newId ?? randomUUID;
+  /** The profile with how the user works, from the week's numbers, when the chat may see them. */
+  const withRhythm = (profile: Profile, week: readonly DayNumbers[] | undefined, now: number) => {
+    const rhythm = week && workRhythm(week);
+    return rhythm ? mergeProfile(profile, { workRhythm: rhythm }, now, newId, 'activity') : profile;
   };
 
   /** The answer being written, if any, so the user can stop it. */
@@ -134,10 +151,12 @@ export function createChatService(deps: ChatDeps) {
       if (typeof provider === 'string') return { ok: false, problem: provider };
       const now = deps.now();
       const conversation = deps.memory.currentConversation(now);
+      const context = deps.context();
       const prompt = chatPrompt({
         message: text,
         history: conversation === undefined ? [] : deps.memory.turns(conversation, HISTORY),
-        ...deps.context(),
+        ...context,
+        profile: withRhythm(deps.profile.get(), context.week, now),
         memories: deps.memory.recall(memoryQuery(text), RECALLED, now),
         summaries: deps.memory.summaries(SUMMARIES),
         budgetTokens: CHAT_BUDGET_TOKENS,
@@ -179,13 +198,24 @@ export function createChatService(deps: ChatDeps) {
       if (typeof provider !== 'string') {
         for (const { id, turns } of deps.memory.toSummarize(now, limit)) {
           const result = await provider.answer(summaryPrompt(turns));
-          const parsed = result.ok ? parseSummary(result.text) : undefined;
+          const text = result.ok ? result.text : '';
+          const parsed = parseSummary(text);
           // A failed summary is tried again next time.
           if (!parsed) continue;
           deps.memory.saveSummary(id, parsed.summary);
           deps.memory.remember(parsed.remember, now);
           learned.push(...parsed.remember);
+          // After the summary and the memories are safe: a profile that is
+          // missing or broken costs nothing.
+          const proposal = parseSummaryProfile(text);
+          if (Object.keys(proposal).length > 0) {
+            deps.profile.save(mergeProfile(deps.profile.get(), proposal, now, newId), now);
+          }
         }
+        // How the user works comes from Mocha's own numbers, with no model.
+        const current = deps.profile.get();
+        const updated = withRhythm(current, deps.context().week, now);
+        if (JSON.stringify(updated) !== JSON.stringify(current)) deps.profile.save(updated, now);
       }
       deps.memory.prune(now, MESSAGE_RETENTION_DAYS);
       return learned;

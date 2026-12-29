@@ -19,13 +19,22 @@ import { settingsFixture } from './fixture.ts';
 import { injectScript } from './inject.ts';
 import { connectVerified, type DebugDeps, type SocketLike } from './inspector.ts';
 import { INSTALLED_WARNING, installedMochaRunning } from './installed.ts';
-import { type LaunchDeps, pidFileFor, startVerified, stillRunning, stopDev } from './launch.ts';
+import {
+  assertOwnPorts,
+  type LaunchDeps,
+  pidFileFor,
+  startVerified,
+  stillRunning,
+  stopDev,
+} from './launch.ts';
 import {
   assertRunFolder,
   makeRunFolder,
   type RunFolderFs,
   removeRunFolder,
+  removeShotsFolder,
   seedSettings,
+  shotsFolderOf,
 } from './run-folder.ts';
 
 const run = (command: string, args: string[]): string => {
@@ -75,6 +84,7 @@ const debug: DebugDeps = {
 };
 const clock = { now: () => Date.now(), sleep: deps.sleep };
 const checked = async (folder: string) => {
+  assertOwnPorts(deps, folder);
   const rpc = await connectVerified(debug, folder);
   rpc.close();
 };
@@ -104,10 +114,12 @@ if (command.kind === 'start') {
   if (stillRunning(deps, folder).length > 0) {
     throw new Error('the run is still going (or a part of it is); stop it first');
   }
+  removeShotsFolder(folderFs, folder, tmpdir());
   removeRunFolder(folderFs, folder, tmpdir());
   rmSync(pidFileFor(folder), { force: true });
 } else if (command.kind === 'inject') {
   const folder = assertRunFolder(folderFs, command.folder, tmpdir());
+  assertOwnPorts(deps, folder);
   const rpc = await connectVerified(debug, folder);
   try {
     out({ ms: await injectScript(rpc, readFileSync(command.script, 'utf8'), clock) });
@@ -117,7 +129,7 @@ if (command.kind === 'start') {
 } else if (command.kind === 'capture') {
   const folder = assertRunFolder(folderFs, command.folder, tmpdir());
   await checked(folder);
-  const outDir = `${folder}.shots`;
+  const outDir = shotsFolderOf(folder);
   mkdirSync(outDir, { recursive: true });
   out({
     outDir,

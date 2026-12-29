@@ -7,7 +7,7 @@ Run it on Node 24, from `apps/desktop` (the app is started from there).
 ## What a run touches
 
 - **A folder of its own.** `start` makes `mocha-check-<random>` in the system temporary folder, writes a small `settings.json` into it and starts the app there through `MOCHA_DEV_USER_DATA`. Everything the app writes (settings, database, Chromium storage, the single-instance lock) goes into that folder.
-- **A proof, not a promise.** After the app starts, the harness asks it over the inspector where its data folder is. If that is not the run folder, it stops what it started and reports an error.
+- **A proof, not a promise.** After the app starts, the harness asks it over the inspector where its data folder is. If that is not the run folder, it stops what it started and reports an error. Before `start` finishes, and before every `inject` and `capture`, it also reads who listens on 9223 and 9229 and refuses unless every listener is a process the run recorded, so another browser with remote debugging on one of those ports is never connected to or captured.
 - **The loopback only.** The inspector listens on `127.0.0.1:9229` and the screenshot debugger on `127.0.0.1:9223`. The harness has no option for another host, refuses a debugger address that is not on 127.0.0.1, and stops the run if either port listens on more than the loopback. If either port is already in use, `start` starts nothing.
 - **Its own processes.** `start` writes down every process it started, with each one's start time. `stop` stops only a recorded process whose start time still matches, one at a time, children first. A process number the system reused later has another start time and is left alone, and the same goes for anything else on the machine, such as Ollama. If the main process dies and leaves its children running, `stop` still stops them, and `clean` refuses to delete the folder while any of them is alive.
 - **No keychain, no accounts.** The settings the harness writes have no AI key, no browser companion and no cloud provider, so nothing asks for the keychain. Reduce motion is a system setting that a run cannot change.
@@ -25,7 +25,7 @@ pnpm dev-check clean <folder>
 
 `start` prints the folder and the recorded processes as JSON. Every other command takes that folder, and refuses anything that is not a `mocha-check-` folder inside the system temporary folder. Development variables such as `MOCHA_DEV_STARE_MS=20000` are passed on if they are set in the shell that runs `start`.
 
-`stop` stops the run and keeps the folder. `clean` deletes the folder and the record, and refuses while the run, or any recorded part of it, is alive.
+`stop` stops the run and keeps the folder. `clean` deletes the folder, the record and the screenshot folder (`<folder>.shots`), and refuses while the run, or any recorded part of it, is alive.
 
 ## A cursor script
 

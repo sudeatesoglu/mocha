@@ -6,7 +6,9 @@ import {
   makeRunFolder,
   RUN_PREFIX,
   removeRunFolder,
+  removeShotsFolder,
   seedSettings,
+  shotsFolderOf,
 } from './run-folder.ts';
 
 /** A pretend disk that remembers every path it is asked about. */
@@ -111,5 +113,48 @@ describe('a run folder', () => {
     expect(touched.length).toBeGreaterThan(0);
     expect(touched.filter((path) => path.includes('Application Support'))).toEqual([]);
     expect(join(folder, 'x').startsWith(`/private${TMP}`)).toBe(true);
+  });
+});
+
+describe('removeShotsFolder', () => {
+  const RUN = `${TMP}/${RUN_PREFIX}abc`;
+  const REAL_RUN = `/private${RUN}`;
+
+  it("deletes the run folder's own .shots folder and says so", () => {
+    const { fs, removed } = fakeDisk();
+    expect(removeShotsFolder(fs, RUN, TMP)).toBe(true);
+    expect(removed).toEqual([shotsFolderOf(REAL_RUN)]);
+  });
+
+  it('does nothing when there are no screenshots', () => {
+    const { fs, removed } = fakeDisk();
+    const missing = {
+      ...fs,
+      realpath: (path: string) => {
+        if (path.endsWith('.shots')) throw new Error('ENOENT');
+        return fs.realpath(path);
+      },
+    };
+    expect(removeShotsFolder(missing, RUN, TMP)).toBe(false);
+    expect(removed).toEqual([]);
+  });
+
+  it('refuses a .shots link that leads somewhere else, and deletes nothing', () => {
+    const { fs, removed } = fakeDisk({ [shotsFolderOf(REAL_RUN)]: '/Users/me/Documents' });
+    expect(() => removeShotsFolder(fs, RUN, TMP)).toThrow('not the screenshot folder');
+    expect(removed).toEqual([]);
+  });
+
+  it('refuses a .shots folder that resolves outside the temporary folder', () => {
+    const outside = `/elsewhere/${RUN_PREFIX}abc.shots`;
+    const { fs, removed } = fakeDisk({ [shotsFolderOf(REAL_RUN)]: outside });
+    expect(() => removeShotsFolder(fs, RUN, TMP)).toThrow('not the screenshot folder');
+    expect(removed).toEqual([]);
+  });
+
+  it('refuses a folder that is not a run folder, before looking at any .shots', () => {
+    const { fs, removed } = fakeDisk();
+    expect(() => removeShotsFolder(fs, `${TMP}/other`, TMP)).toThrow('not a run folder');
+    expect(removed).toEqual([]);
   });
 });

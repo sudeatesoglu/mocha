@@ -50,3 +50,27 @@ export function assertRunFolder(fs: RunFolderFs, folder: string, tmpdir: string)
 export function removeRunFolder(fs: RunFolderFs, folder: string, tmpdir: string): void {
   fs.removeFolder(assertRunFolder(fs, folder, tmpdir));
 }
+
+/** Where the screenshots of a run are kept: its folder's own name plus `.shots`. */
+export const shotsFolderOf = (folder: string): string => `${folder}.shots`;
+
+/**
+ * Deletes the screenshot folder of a run, and only that: it must be exactly the run folder's real
+ * path plus `.shots`, inside the temporary folder, and not a link to somewhere else. Returns
+ * whether there was one.
+ */
+export function removeShotsFolder(fs: RunFolderFs, folder: string, tmpdir: string): boolean {
+  const run = assertRunFolder(fs, folder, tmpdir);
+  const shots = shotsFolderOf(run);
+  let real: string;
+  try {
+    real = fs.realpath(shots);
+  } catch {
+    return false;
+  }
+  if (real !== shots || !isStrictlyInside(real, fs.realpath(tmpdir))) {
+    throw new Error('not the screenshot folder of this run; nothing was changed');
+  }
+  fs.removeFolder(real);
+  return true;
+}

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  assertOwnPorts,
   CDP_PORT,
   INSPECT_PORT,
   type LaunchDeps,
@@ -249,5 +250,59 @@ describe('startVerified', () => {
       'kill 101',
       'kill 100',
     ]);
+  });
+});
+
+describe('assertOwnPorts', () => {
+  const FOREIGN = (port: number) =>
+    `Chrome 4242 me 17u IPv4 0x1 0t0 TCP 127.0.0.1:${port} (LISTEN)`;
+  const OURS = (port: number) => `Electron 100 me 17u IPv4 0x1 0t0 TCP 127.0.0.1:${port} (LISTEN)`;
+
+  async function running() {
+    const { deps } = machine();
+    await startDev(deps, { folder: '/tmp/run' });
+    return deps;
+  }
+
+  it('passes when our own processes hold both ports', async () => {
+    const deps = await running();
+    deps.lsof = (port) => OURS(port);
+    expect(() => assertOwnPorts(deps, '/tmp/run')).not.toThrow();
+  });
+
+  it('passes for a recorded child of the run, even when the root has died', async () => {
+    const deps = await running();
+    deps.ps = () => `  1 0 ${T}\n  101 1 ${T}\n  102 101 ${T}`;
+    deps.lsof = (port) => `Electron 101 me 17u IPv4 0x1 0t0 TCP 127.0.0.1:${port} (LISTEN)`;
+    expect(() => assertOwnPorts(deps, '/tmp/run')).not.toThrow();
+  });
+
+  it.each([CDP_PORT, INSPECT_PORT])('refuses a foreign owner of port %s', async (port) => {
+    const deps = await running();
+    deps.lsof = (asked) => (asked === port ? FOREIGN(asked) : OURS(asked));
+    expect(() => assertOwnPorts(deps, '/tmp/run')).toThrow(
+      `port ${port} is held by a process this run did not start`,
+    );
+  });
+
+  it('refuses when one of several listeners is foreign', async () => {
+    const deps = await running();
+    deps.lsof = (port) => `${OURS(port)}\n${FOREIGN(port)}`;
+    expect(() => assertOwnPorts(deps, '/tmp/run')).toThrow('did not start');
+  });
+
+  it('refuses a recorded PID that the system reused for another process', async () => {
+    const deps = await running();
+    deps.ps = () => `  1 0 ${T}\n  100 1 Mon Dec 28 03:00:00 2026`;
+    deps.lsof = (port) => OURS(port);
+    expect(() => assertOwnPorts(deps, '/tmp/run')).toThrow('did not start');
+  });
+
+  it.each([CDP_PORT, INSPECT_PORT])('refuses when nothing listens on port %s', async (port) => {
+    const deps = await running();
+    deps.lsof = (asked) => (asked === port ? '' : OURS(asked));
+    expect(() => assertOwnPorts(deps, '/tmp/run')).toThrow(
+      `nothing of the run listens on port ${port}`,
+    );
   });
 });

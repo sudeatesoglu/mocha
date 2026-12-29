@@ -155,3 +155,19 @@ export async function startVerified(
   }
   return record;
 }
+
+/**
+ * Refuses unless every process listening on the two debug ports is one the run recorded and that
+ * is still the same process. Another Chromium with remote debugging on 9223, or any other
+ * program on 9229, is not ours, whatever its pages show, and is never connected to.
+ */
+export function assertOwnPorts(deps: LaunchDeps, folder: string): void {
+  const ours = stillRunning(deps, folder);
+  for (const port of [CDP_PORT, INSPECT_PORT]) {
+    const listeners = listening(deps, port);
+    if (listeners.length === 0) throw new Error(`nothing of the run listens on port ${port}`);
+    if (listeners.some((listener) => !ours.includes(listener.pid))) {
+      throw new Error(`port ${port} is held by a process this run did not start; refused`);
+    }
+  }
+}

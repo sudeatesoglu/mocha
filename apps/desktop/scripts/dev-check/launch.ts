@@ -1,4 +1,4 @@
-import { descendants, type PidRecord, parsePidRecord, parsePs, stillOurs } from './pids.ts';
+import { type PidRecord, parsePidRecord, parsePs, recordOf, stillOurs } from './pids.ts';
 import { exposed, parseLsof } from './ports.ts';
 
 /** The fixed debug ports; both listen on 127.0.0.1 only. */
@@ -9,7 +9,7 @@ export const INSPECT_PORT = 9229;
 export interface LaunchDeps {
   /** Starts the dev app with these arguments and environment; returns the PID of what it spawned. */
   spawn(args: string[], env: Record<string, string>): number;
-  /** The output of `ps -axo pid,ppid`. */
+  /** The output of `ps -axo pid,ppid,lstart`. */
   ps(): string;
   /** The output of `lsof -nP -iTCP:<port> -sTCP:LISTEN`. */
   lsof(port: number): string;
@@ -72,9 +72,9 @@ export async function startDev(deps: LaunchDeps, options: StartOptions): Promise
     ],
     { ...options.env, MOCHA_DEV_USER_DATA: options.folder },
   );
-  const record = (): PidRecord => ({ root, pids: descendants(root, parsePs(deps.ps())) });
+  const record = (): PidRecord => recordOf(root, parsePs(deps.ps()));
   // Written at once, so a run that never comes up can still be stopped.
-  deps.writeFile(pidFileFor(options.folder), JSON.stringify({ root, pids: [root] }));
+  deps.writeFile(pidFileFor(options.folder), JSON.stringify(record()));
 
   let waited = 0;
   while (listening(deps, CDP_PORT).length === 0 || listening(deps, INSPECT_PORT).length === 0) {

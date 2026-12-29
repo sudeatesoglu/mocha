@@ -1,32 +1,31 @@
 import { describe, expect, it } from 'vitest';
-import { descendants, parsePidRecord, parsePs, stillOurs } from './pids.ts';
+import { descendants, parsePidRecord, parsePs, recordOf, stillOurs } from './pids.ts';
 
-const PS = `  PID  PPID
-    1     0
-  100     1
-  101   100
-  102   101
-  103   101
-  200     1
-  201   200
+const T1 = 'Mon Dec 28 01:26:50 2026';
+const T2 = 'Mon Dec 28 02:10:00 2026';
+const PS = `  PID  PPID STARTED
+    1     0 ${T1}
+  100     1 ${T1}
+  101   100 ${T1}
+  102   101 ${T1}
+  103   101 ${T1}
+  200     1 ${T1}
+  201   200 ${T1}
 garbage line
 `;
 
 describe('parsePs', () => {
-  it('reads the rows and skips the header and lines that are not rows', () => {
-    expect(parsePs(PS)).toEqual([
-      { pid: 1, ppid: 0 },
-      { pid: 100, ppid: 1 },
-      { pid: 101, ppid: 100 },
-      { pid: 102, ppid: 101 },
-      { pid: 103, ppid: 101 },
-      { pid: 200, ppid: 1 },
-      { pid: 201, ppid: 200 },
+  it('reads pid, parent and start time, and skips the header and lines that are not rows', () => {
+    expect(parsePs(PS).slice(0, 3)).toEqual([
+      { pid: 1, ppid: 0, start: T1 },
+      { pid: 100, ppid: 1, start: T1 },
+      { pid: 101, ppid: 100, start: T1 },
     ]);
+    expect(parsePs(PS)).toHaveLength(7);
   });
 
-  it('reads rows that carry a command after the two numbers', () => {
-    expect(parsePs('  7  3 /usr/bin/thing --flag')).toEqual([{ pid: 7, ppid: 3 }]);
+  it('gives an empty start time to a row that has none', () => {
+    expect(parsePs('  7  3')).toEqual([{ pid: 7, ppid: 3, start: '' }]);
   });
 });
 
@@ -41,43 +40,80 @@ describe('descendants', () => {
   });
 
   it('does not loop on a process that is its own parent', () => {
-    expect(descendants(5, [{ pid: 5, ppid: 5 }])).toEqual([]);
+    expect(descendants(5, [{ pid: 5, ppid: 5, start: T1 }])).toEqual([]);
+  });
+});
+
+describe('recordOf', () => {
+  it('notes the root, what is under it, and when each started', () => {
+    expect(recordOf(100, parsePs(PS))).toEqual({
+      root: 100,
+      pids: [103, 102, 101],
+      starts: { 100: T1, 101: T1, 102: T1, 103: T1 },
+    });
+  });
+
+  it('notes only what is there when the root is not (yet) in the list', () => {
+    expect(recordOf(999, parsePs(PS))).toEqual({ root: 999, pids: [], starts: {} });
   });
 });
 
 describe('stillOurs', () => {
-  const record = { root: 100, pids: [100, 101, 102, 103] };
+  const record = recordOf(100, parsePs(PS));
 
-  it('gives the recorded processes still under the root, deepest first, the root last', () => {
+  it('gives the recorded processes still the same, deepest first, the root last', () => {
     expect(stillOurs(record, parsePs(PS))).toEqual([103, 102, 101, 100]);
   });
 
-  it('leaves out a recorded PID the system reused for something outside the root', () => {
-    const rows = parsePs(`100 1\n101 1\n102 101`);
-    expect(stillOurs(record, rows)).toEqual([100]);
+  it('leaves alone a root whose PID the system reused later (another start time)', () => {
+    const rows = parsePs(PS.replace(`100     1 ${T1}`, `100     1 ${T2}`));
+    expect(stillOurs(record, rows)).toEqual([]);
+  });
+
+  it('leaves alone a child whose PID the system reused later, and still stops the others', () => {
+    const rows = parsePs(PS.replace(`102   101 ${T1}`, `102   101 ${T2}`));
+    expect(stillOurs(record, rows)).toEqual([103, 101, 100]);
+  });
+
+  it('leaves alone a recorded child that is no longer under the root', () => {
+    const rows = parsePs(PS.replace('102   101', '102     1'));
+    expect(stillOurs(record, rows)).toEqual([103, 101, 100]);
   });
 
   it('is empty when nothing of the run is left', () => {
-    expect(stillOurs(record, parsePs('  1  0'))).toEqual([]);
+    expect(stillOurs(record, parsePs(`  1  0 ${T1}`))).toEqual([]);
   });
 
   it('never includes a process that was not recorded, even under the root', () => {
-    expect(stillOurs({ root: 100, pids: [100] }, parsePs(PS))).toEqual([100]);
+    const rows = parsePs(`${PS}  300   100 ${T1}\n`);
+    expect(stillOurs(record, rows)).toEqual([103, 102, 101, 100]);
+  });
+
+  it('never stops anything whose start time was not recorded or is empty', () => {
+    expect(stillOurs({ root: 100, pids: [], starts: {} }, parsePs(PS))).toEqual([]);
+    expect(stillOurs({ root: 7, pids: [], starts: { 7: '' } }, parsePs('  7  3'))).toEqual([]);
   });
 });
 
 describe('parsePidRecord', () => {
   it('reads a record', () => {
-    expect(parsePidRecord('{"root":5,"pids":[5,6]}')).toEqual({ root: 5, pids: [5, 6] });
+    expect(parsePidRecord(`{"root":5,"pids":[6],"starts":{"5":"a","6":"b"}}`)).toEqual({
+      root: 5,
+      pids: [6],
+      starts: { 5: 'a', 6: 'b' },
+    });
   });
 
   it.each([
     'null',
     '3',
-    '{"root":"5","pids":[]}',
-    '{"root":5}',
-    '{"root":5,"pids":["x"]}',
-    '{"pids":[]}',
+    '{"root":"5","pids":[],"starts":{}}',
+    '{"root":5,"starts":{}}',
+    '{"root":5,"pids":["x"],"starts":{}}',
+    '{"pids":[],"starts":{}}',
+    '{"root":5,"pids":[]}',
+    '{"root":5,"pids":[],"starts":null}',
+    '{"root":5,"pids":[],"starts":{"5":1}}',
   ])('refuses %s', (text) => {
     expect(() => parsePidRecord(text)).toThrow('not a PID record');
   });

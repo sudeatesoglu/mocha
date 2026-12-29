@@ -10,6 +10,7 @@ import {
   stopDev,
 } from './launch.ts';
 
+const T = 'Mon Dec 28 01:26:50 2026';
 const LOOPBACK = (port: number) => `Electron 9 me 17u IPv4 0x1 0t0 TCP 127.0.0.1:${port} (LISTEN)`;
 const WIDE = (port: number) => `Electron 9 me 17u IPv6 0x1 0t0 TCP *:${port} (LISTEN)`;
 
@@ -17,7 +18,7 @@ const WIDE = (port: number) => `Electron 9 me 17u IPv6 0x1 0t0 TCP *:${port} (LI
 function machine(options: { ports?: 'up' | 'never' | 'wide' | 'nodb'; busy?: number } = {}) {
   const calls: string[] = [];
   const files = new Map<string, string>();
-  let rows = '  1 0';
+  let rows = `  1 0 ${T}`;
   let up = false;
   let slept = 0;
   const deps: LaunchDeps = {
@@ -25,7 +26,7 @@ function machine(options: { ports?: 'up' | 'never' | 'wide' | 'nodb'; busy?: num
       calls.push(
         `spawn ${args.join(' ')} data=${env['MOCHA_DEV_USER_DATA']} stare=${env['MOCHA_DEV_STARE_MS']}`,
       );
-      rows = '  1 0\n  100 1\n  101 100\n  102 101\n  555 1';
+      rows = `  1 0 ${T}\n  100 1 ${T}\n  101 100 ${T}\n  102 101 ${T}\n  555 1 ${T}`;
       return 100;
     },
     ps: () => rows,
@@ -68,7 +69,11 @@ describe('startDev', () => {
     expect(calls).toEqual([
       `spawn exec electron-vite dev --remoteDebuggingPort ${CDP_PORT} --inspect ${INSPECT_PORT} data=/tmp/run stare=90000`,
     ]);
-    expect(record).toEqual({ root: 100, pids: [102, 101] });
+    expect(record).toEqual({
+      root: 100,
+      pids: [102, 101],
+      starts: { 100: T, 101: T, 102: T },
+    });
     expect(JSON.parse(files.get(pidFileFor('/tmp/run')) ?? '')).toEqual(record);
   });
 
@@ -127,6 +132,18 @@ describe('stopDev', () => {
     expect(stopped).toEqual([102, 101, 100]);
     expect(calls).toEqual(['kill 102', 'kill 101', 'kill 100']);
     expect(calls).not.toContain('kill 555');
+  });
+
+  it('leaves alone a root whose PID was reused by another process after the run died', async () => {
+    const { deps, calls, files } = machine();
+    await startDev(deps, { folder: '/tmp/run' });
+    // The run died; the system later gave PID 100 to something else, which started later.
+    deps.ps = () => `  1 0 ${T}\n  100 1 Mon Dec 28 03:00:00 2026`;
+    calls.length = 0;
+
+    expect(await stopDev(deps, '/tmp/run')).toEqual([]);
+    expect(calls).toEqual([]);
+    expect(files.has(pidFileFor('/tmp/run'))).toBe(true);
   });
 
   it('does nothing for a run that is already gone', async () => {

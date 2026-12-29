@@ -11,7 +11,9 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { FIXTURE_LOOKS, type FixtureLook, settingsFixture } from './fixture.ts';
+import { parseArgs, USAGE } from './args.ts';
+import { settingsFixture } from './fixture.ts';
+import { INSTALLED_WARNING, installedMochaRunning } from './installed.ts';
 import { type LaunchDeps, pidFileFor, startDev, stopDev } from './launch.ts';
 import { parsePidRecord, parsePs, stillOurs } from './pids.ts';
 import {
@@ -47,7 +49,7 @@ const deps: LaunchDeps = {
     child.unref();
     return child.pid ?? 0;
   },
-  ps: () => run('ps', ['-axo', 'pid,ppid']),
+  ps: () => run('ps', ['-axo', 'pid,ppid,lstart']),
   lsof: (port) => run('lsof', ['-nP', `-iTCP:${port}`, '-sTCP:LISTEN']),
   kill: (pid) => process.kill(pid),
   sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
@@ -57,37 +59,34 @@ const deps: LaunchDeps = {
 };
 
 const out = (value: unknown) => process.stdout.write(`${JSON.stringify(value)}\n`);
-const [command, ...rest] = process.argv.slice(2);
-const flag = (name: string) => rest.includes(`--${name}`);
-const value = (name: string) => rest[rest.indexOf(`--${name}`) + 1];
+const command = parseArgs(process.argv.slice(2));
 
-if (command === 'start') {
-  const look = value('look') as FixtureLook | undefined;
-  if (look !== undefined && !FIXTURE_LOOKS.includes(look))
-    throw new Error(`unknown look "${look}"`);
+if (command.kind === 'start') {
+  if (installedMochaRunning(run('ps', ['-axo', 'command']))) {
+    process.stderr.write(`${INSTALLED_WARNING}\n`);
+  }
   const folder = makeRunFolder(folderFs, tmpdir());
   seedSettings(
     folderFs,
     folder,
     settingsFixture({
-      ...(look === undefined ? {} : { look }),
-      perch: flag('perch'),
-      sounds: flag('sounds'),
+      ...(command.look === undefined ? {} : { look: command.look }),
+      perch: command.perch,
+      sounds: command.sounds,
     }),
   );
-  const record = await startDev(deps, { folder });
-  out({ folder, ...record });
-} else if (command === 'stop' && rest[0]) {
-  out(await stopDev(deps, assertRunFolder(folderFs, rest[0], tmpdir())));
-} else if (command === 'clean' && rest[0]) {
-  const folder = assertRunFolder(folderFs, rest[0], tmpdir());
+  out({ folder, ...(await startDev(deps, { folder })) });
+} else if (command.kind === 'stop') {
+  out(await stopDev(deps, assertRunFolder(folderFs, command.folder, tmpdir())));
+} else if (command.kind === 'clean') {
+  const folder = assertRunFolder(folderFs, command.folder, tmpdir());
   const record = parsePidRecord(readFileSync(pidFileFor(folder), 'utf8'));
-  if (stillOurs(record, parsePs(deps.ps())).length > 0)
+  if (stillOurs(record, parsePs(deps.ps())).length > 0) {
     throw new Error('the run is still going; stop it first');
+  }
   removeRunFolder(folderFs, folder, tmpdir());
   rmSync(pidFileFor(folder), { force: true });
 } else {
-  process.stdout.write(
-    'usage: pnpm dev-check start [--look baby|adult] [--perch] [--sounds] | stop <folder> | clean <folder>\n',
-  );
+  process.stderr.write(`${command.message}\n${USAGE}\n`);
+  process.exitCode = 1;
 }

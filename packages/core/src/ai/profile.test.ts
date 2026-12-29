@@ -35,7 +35,7 @@ const withLists = (lists: Partial<Profile>): Profile => ({ ...emptyProfile(), ..
 describe('parseProfile', () => {
   it('reads a stored profile', () => {
     const stored = withLists({
-      addressAs: item('Sude'),
+      addressAs: item('Jane'),
       interests: [item('Ravens')],
       workRhythm: item('Usually works about 45 min before a break', { source: 'activity' }),
     });
@@ -134,13 +134,13 @@ describe('parseProfileUpdate', () => {
   it('reads plain phrases', () => {
     expect(
       parseProfileUpdate({
-        addressAs: ' Sude ',
+        addressAs: ' Jane ',
         interests: ['Ravens', 'Pixel art'],
         currentProjects: ['A desktop pet'],
         dislikes: ['Loud mornings'],
       }),
     ).toEqual({
-      addressAs: 'Sude',
+      addressAs: 'Jane',
       interests: ['Ravens', 'Pixel art'],
       currentProjects: ['A desktop pet'],
       dislikes: ['Loud mornings'],
@@ -303,11 +303,11 @@ describe('mergeProfile', () => {
   it('adds new items from a model, with an id, a source and a time', () => {
     const merged = mergeProfile(
       emptyProfile(),
-      { addressAs: 'Sude', interests: ['Ravens'], dislikes: ['Loud mornings'] },
+      { addressAs: 'Jane', interests: ['Ravens'], dislikes: ['Loud mornings'] },
       100,
       ids(),
     );
-    expect(merged.addressAs).toEqual({ id: 'id1', value: 'Sude', source: 'chat', updatedAt: 100 });
+    expect(merged.addressAs).toEqual({ id: 'id1', value: 'Jane', source: 'chat', updatedAt: 100 });
     expect(merged.interests).toEqual([
       { id: 'id2', value: 'Ravens', source: 'chat', updatedAt: 100 },
     ]);
@@ -334,7 +334,7 @@ describe('mergeProfile', () => {
 
   it('never overwrites or drops a pinned item, and never sets pinned', () => {
     const current = withLists({
-      addressAs: item('Sude', { id: 'a', pinned: true }),
+      addressAs: item('Jane', { id: 'a', pinned: true }),
       interests: [item('Ravens', { id: 'r', pinned: true, updatedAt: 1 })],
     });
     const merged = mergeProfile(
@@ -350,8 +350,8 @@ describe('mergeProfile', () => {
   });
 
   it('replaces an unpinned single, keeping its id, and leaves an unchanged one alone', () => {
-    const current = withLists({ addressAs: item('Sude', { id: 'a', updatedAt: 5 }) });
-    const same = mergeProfile(current, { addressAs: 'sude' }, 99, ids());
+    const current = withLists({ addressAs: item('Jane', { id: 'a', updatedAt: 5 }) });
+    const same = mergeProfile(current, { addressAs: 'jane' }, 99, ids());
     expect(same.addressAs).toEqual(current.addressAs);
     const changed = mergeProfile(current, { addressAs: 'Sue' }, 99, ids());
     expect(changed.addressAs).toEqual({ id: 'a', value: 'Sue', source: 'chat', updatedAt: 99 });

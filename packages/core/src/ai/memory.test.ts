@@ -166,10 +166,10 @@ describe('parseSummary', () => {
     const answer = JSON.stringify({
       summary: 'We talked.',
       remember: [],
-      profile: { addressAs: 'Sude', interests: ['Ravens', 5] },
+      profile: { addressAs: 'Jane', interests: ['Ravens', 5] },
     });
     expect(parseSummary(answer)?.summary).toBe('We talked.');
-    expect(parseSummaryProfile(answer)).toEqual({ addressAs: 'Sude', interests: ['Ravens'] });
+    expect(parseSummaryProfile(answer)).toEqual({ addressAs: 'Jane', interests: ['Ravens'] });
   });
 
   it('caps the summary', () => {

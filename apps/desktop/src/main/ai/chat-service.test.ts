@@ -150,7 +150,7 @@ describe('createChatService', () => {
     });
     s.profile.save(
       {
-        addressAs: item('Sude', 'a'),
+        addressAs: item('Jane', 'a'),
         interests: [item('Ravens', 'i')],
         currentProjects: [],
         dislikes: [],
@@ -167,11 +167,11 @@ describe('createChatService', () => {
     await s.chat.send('again');
 
     expect(dataOf(s.prompts[0] as Prompt).aboutUser).toEqual({
-      addressAs: 'Sude',
+      addressAs: 'Jane',
       interests: ['Ravens'],
     });
     expect(dataOf(s.prompts[1] as Prompt).aboutUser).toEqual({
-      addressAs: 'Sude',
+      addressAs: 'Jane',
       interests: ['Ravens'],
       workRhythm: 'Usually works about 30 min before a break',
     });
@@ -375,7 +375,7 @@ describe('createChatService', () => {
       const answer = (profile: unknown) =>
         JSON.stringify({ summary: 'We talked.', remember: ['Is learning Rust'], profile });
       const talk = async () => {
-        await s.chat.send('I like ravens, call me Sude');
+        await s.chat.send('I like ravens, call me Jane');
         s.world.now += CONVERSATION_IDLE_MS + MINUTE;
       };
 
@@ -384,7 +384,7 @@ describe('createChatService', () => {
         s.world.answers.push({
           ok: true,
           text: answer({
-            addressAs: 'Sude',
+            addressAs: 'Jane',
             interests: ['Ravens', 'Has a girlfriend', 'Kanser tedavisi'],
             currentProjects: ['A desktop pet'],
             dislikes: [7],
@@ -394,7 +394,7 @@ describe('createChatService', () => {
         await s.chat.tidy();
 
         const saved = s.profile.get();
-        expect(saved.addressAs).toMatchObject({ id: 'id1', value: 'Sude', source: 'chat' });
+        expect(saved.addressAs).toMatchObject({ id: 'id1', value: 'Jane', source: 'chat' });
         expect(saved.interests.map(({ value }) => value)).toEqual(['Ravens']);
         expect(saved.currentProjects.map(({ value }) => value)).toEqual(['A desktop pet']);
         expect(saved.dislikes).toEqual([]);
@@ -433,7 +433,7 @@ describe('createChatService', () => {
         s.world.answers.push({
           ok: true,
           text: answer({
-            addressAs: 'Sude',
+            addressAs: 'Jane',
             interests: [{ value: 'Ravens', pinned: true }, 'Tea'],
           }),
         });

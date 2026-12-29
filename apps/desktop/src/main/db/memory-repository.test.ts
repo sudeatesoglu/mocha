@@ -108,7 +108,7 @@ describe('createMemoryRepository', () => {
       it('is deleted with everything else, the profile too, in one go', () => {
         createProfileRepository(db).save(
           {
-            addressAs: { id: 'a', value: 'Sude', source: 'chat', updatedAt: 0 },
+            addressAs: { id: 'a', value: 'Jane', source: 'chat', updatedAt: 0 },
             interests: [],
             currentProjects: [],
             dislikes: [],

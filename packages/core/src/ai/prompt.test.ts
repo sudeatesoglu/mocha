@@ -76,7 +76,7 @@ describe('chatPrompt', () => {
       updatedAt: 1,
     });
     const profile: Profile = {
-      addressAs: item('Sude'),
+      addressAs: item('Jane'),
       interests: [item('Ravens'), item('Pixel art')],
       currentProjects: [item('A desktop pet')],
       dislikes: [item('Loud mornings')],
@@ -99,7 +99,7 @@ describe('chatPrompt', () => {
         'memories',
       ]);
       expect(dataOf(prompt.system).aboutUser).toEqual({
-        addressAs: 'Sude',
+        addressAs: 'Jane',
         interests: ['Ravens', 'Pixel art'],
         currentProjects: ['A desktop pet'],
         dislikes: ['Loud mornings'],

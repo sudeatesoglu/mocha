@@ -5,7 +5,7 @@ import { MIGRATIONS, runMigrations } from './migrations.ts';
 import { createProfileRepository, type ProfileRepository } from './profile-repository.ts';
 
 const profile: Profile = {
-  addressAs: { id: 'a', value: 'Sude', source: 'chat', updatedAt: 5 },
+  addressAs: { id: 'a', value: 'Jane', source: 'chat', updatedAt: 5 },
   interests: [{ id: 'i', value: 'Ravens', source: 'chat', updatedAt: 6, pinned: true }],
   currentProjects: [],
   dislikes: [],

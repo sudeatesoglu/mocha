@@ -422,9 +422,9 @@ describe('runMarkerFor and removeRecords', () => {
     expect(pidFileFor('/tmp/run')).toBe('/tmp/run.pids.json');
   });
 
-  it('deletes the PID record and the run marker, and nothing else', () => {
+  it('deletes the PID record, the run marker and the Chromium log, and nothing else', () => {
     const removed: string[] = [];
     removeRecords({ removeFile: (path) => void removed.push(path) }, '/tmp/run');
-    expect(removed).toEqual(['/tmp/run.pids.json', '/tmp/run.run.json']);
+    expect(removed).toEqual(['/tmp/run.pids.json', '/tmp/run.run.json', '/tmp/run.chrome.log']);
   });
 });

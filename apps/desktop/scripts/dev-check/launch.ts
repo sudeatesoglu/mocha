@@ -37,7 +37,11 @@ export const DATABASE_FILE = 'mocha.db';
 /** Where the PIDs of the run in `folder` are written: next to the folder, not inside the app's data. */
 export const pidFileFor = (folder: string): string => `${folder}.pids.json`;
 
+/** Where Chromium writes its own log for the packaged run in `folder`; `clean` removes it. */
+export const chromeLogFor = (folder: string): string => `${folder}.chrome.log`;
+
 /** Where a packaged run says what kind of run it is; a development run has no such file. */
+
 export const runMarkerFor = (folder: string): string => `${folder}.run.json`;
 
 const listening = (deps: LaunchDeps, port: number) => parseLsof(deps.lsof(port));
@@ -215,8 +219,9 @@ export interface RecordDeps {
   removeFile(path: string): void;
 }
 
-/** Deletes the PID record and the run marker of the run in `folder`, after the guards of `clean`. */
+/** Deletes the PID record, the run marker and the Chromium log of the run in `folder`, after the guards of `clean`. */
 export function removeRecords(deps: RecordDeps, folder: string): void {
   deps.removeFile(pidFileFor(folder));
   deps.removeFile(runMarkerFor(folder));
+  deps.removeFile(chromeLogFor(folder));
 }

@@ -2,9 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { CDP_PORT, POLL_MS, pidFileFor, runMarkerFor, START_WAIT_MS } from './launch.ts';
 import {
   APP_ORIGIN,
+  ASAR_MARK,
   assertAppProtocol,
   assertNotPackaged,
   assertPackagedOwned,
+  assertPageOrigin,
   assertSmokeBundle,
   awaitAppProtocol,
   type BundleDeps,
@@ -135,6 +137,8 @@ describe('packagedArgs', () => {
       '--user-data-dir=/tmp/run',
       '--use-mock-keychain',
       '--remote-debugging-port=9333',
+      '--enable-logging=file',
+      '--log-file=/tmp/run.chrome.log',
     ]);
     expect([9223, 9229]).not.toContain(PACKAGED_CDP_PORT);
   });
@@ -230,7 +234,7 @@ describe('startPackaged', () => {
     const record = await startPackaged(deps, OPTIONS);
 
     expect(calls.filter((call) => call.startsWith('spawn'))).toEqual([
-      `spawn ${PROGRAM} --user-data-dir=${TMP}/run --use-mock-keychain --remote-debugging-port=9333`,
+      `spawn ${PROGRAM} --user-data-dir=${TMP}/run --use-mock-keychain --remote-debugging-port=9333 --enable-logging=file --log-file=${TMP}/run.chrome.log`,
     ]);
     expect(calls.filter((call) => call.startsWith('lsof'))).toSatisfy((all: string[]) =>
       all.every((call) => call === 'lsof 9333'),
@@ -240,6 +244,7 @@ describe('startPackaged', () => {
     expect(JSON.parse(files.get(runMarkerFor(OPTIONS.folder)) ?? '')).toEqual({
       kind: 'packaged',
       port: 9333,
+      origin: 'app',
     });
   });
 
@@ -486,7 +491,9 @@ describe('parseRunMarker', () => {
     expect(parseRunMarker('{"kind":"packaged","port":9333}')).toEqual({
       kind: 'packaged',
       port: 9333,
+      origin: 'app',
     });
+    expect(parseRunMarker('{"kind":"packaged","port":9333,"origin":"file"}').origin).toBe('file');
   });
 
   it.each([
@@ -501,6 +508,7 @@ describe('parseRunMarker', () => {
     '{"kind":"packaged","port":9223}',
     '{"kind":"packaged","port":"9333"}',
     '{"kind":"packaged","port":9229}',
+    '{"kind":"packaged","port":9333,"origin":"web"}',
   ])('refuses %s', (text) => {
     expect(() => parseRunMarker(text)).toThrow('run marker');
   });
@@ -670,5 +678,82 @@ describe('assertNotPackaged', () => {
 
   it('lets inject go on for a run with no marker, which is a development run', () => {
     expect(() => assertNotPackaged({ exists: () => false }, '/tmp/run')).not.toThrow();
+  });
+});
+
+describe('the file origin', () => {
+  const INSIDE = `file:///x/Mocha Smoke.app${ASAR_MARK}out/renderer/index.html?look=adult`;
+  const page = (url: string) => ({ type: 'page', url });
+
+  it('accepts pages that are files inside the app archive', () => {
+    expect(assertPageOrigin([page(INSIDE), { type: 'worker', url: 'x' }], 'file')).toEqual([
+      INSIDE,
+    ]);
+  });
+
+  it.each([
+    ['a file outside the archive', 'file:///etc/hosts'],
+    ['the app protocol', `${APP_ORIGIN}index.html`],
+    ['a blank page', 'about:blank'],
+    ['a web page', `https://example.test${ASAR_MARK}x`],
+  ])('refuses %s', (_why, url) => {
+    expect(() => assertPageOrigin([page(INSIDE), page(url)], 'file')).toThrow(
+      "did not load from the app's archive",
+    );
+  });
+
+  it('refuses an app with no window', () => {
+    expect(() => assertPageOrigin([], 'file')).toThrow('no window');
+  });
+
+  it('keeps the strict app check for the app origin', () => {
+    expect(() => assertPageOrigin([page(INSIDE)], 'app')).toThrow('did not load from app://mocha/');
+  });
+
+  it('waits for a blank window, then passes a file window, when the origin is file', async () => {
+    const polls = [[page('about:blank')], [page(INSIDE)]];
+    let asked = 0;
+    const pages = await awaitAppProtocol(
+      {
+        targets: async () => polls[Math.min(asked++, 1)] ?? [],
+        sleep: async () => {},
+      },
+      'file',
+    );
+    expect(pages).toEqual([INSIDE]);
+  });
+
+  it('writes the origin into the run marker', async () => {
+    const { deps, files } = machine();
+    await startPackaged(deps, { ...OPTIONS, origin: 'file' });
+    expect(JSON.parse(files.get(runMarkerFor(OPTIONS.folder)) ?? '')).toEqual({
+      kind: 'packaged',
+      port: 9333,
+      origin: 'file',
+    });
+  });
+});
+
+describe('capturePort with a file run', () => {
+  const FOLDER = '/tmp/mocha-check-y';
+  const RECORD = JSON.stringify({ root: 100, pids: [101], starts: { 100: T, 101: T } });
+  const deps = (url: string): OwnedDeps & { exists(path: string): boolean } => ({
+    readFile: (path) => {
+      if (path === pidFileFor(FOLDER)) return RECORD;
+      if (path === runMarkerFor(FOLDER)) return '{"kind":"packaged","port":9333,"origin":"file"}';
+      throw new Error('ENOENT');
+    },
+    exists: (path) => path === runMarkerFor(FOLDER),
+    ps: () => `  1 0 ${T}\n  100 1 ${T}\n  101 100 ${T}`,
+    lsof: (port) => `X 101 me 17u IPv4 0x1 0t0 TCP 127.0.0.1:${port} (LISTEN)`,
+    targets: async () => [{ type: 'page', url }],
+  });
+
+  it('judges the windows by the origin in the marker', async () => {
+    const inside = `file:///x/M.app${ASAR_MARK}index.html`;
+    expect(await capturePort(deps(inside), FOLDER, async () => {})).toBe(9333);
+    await expect(
+      capturePort(deps(`${APP_ORIGIN}index.html`), FOLDER, async () => {}),
+    ).rejects.toThrow("app's archive");
   });
 });

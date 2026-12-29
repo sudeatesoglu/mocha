@@ -33,3 +33,4 @@ Accepted records are immutable. When a decision changes, write a new ADR that su
 | [0012](0012-what-mocha-may-know-about-browsing.md) | Let the user decide what Mocha may know about their browsing | Accepted |
 | [0013](0013-how-mocha-uses-ai.md) | Let Mocha use a language model only as the user allows, local first | Accepted |
 | [0014](0014-read-what-pages-are-about.md) | Read what pages are about, through a reader layer | Accepted |
+| [0015](0015-serve-the-renderer-from-a-custom-app-protocol.md) | Serve the renderer from a custom app protocol | Accepted |

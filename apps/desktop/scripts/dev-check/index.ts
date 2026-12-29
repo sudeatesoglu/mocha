@@ -23,7 +23,7 @@ import { tmpdir } from 'node:os';
 import { parseArgs, USAGE } from './args.ts';
 import { readAsarFile } from './asar.ts';
 import { capture } from './capture.ts';
-import { checkPackaged } from './check.ts';
+import { checkPackaged, stopRun } from './check.ts';
 import { collect } from './collect.ts';
 import { settingsFixture } from './fixture.ts';
 import { injectScript } from './inject.ts';
@@ -35,7 +35,6 @@ import {
   removeRecords,
   startVerified,
   stillRunning,
-  stopDev,
 } from './launch.ts';
 import {
   assertNotPackaged,
@@ -175,10 +174,12 @@ if (command.kind === 'start') {
   });
   out({ folder, ...record });
 } else if (command.kind === 'stop') {
-  const result = await stopDev(deps, assertRunFolder(folderFs, command.folder, tmpdir()));
-  out(result);
-  // Exits with an error only when something of the run is still alive.
-  if (result.stillAlive.length > 0) process.exitCode = 1;
+  const result = await stopRun(deps, assertRunFolder(folderFs, command.folder, tmpdir()));
+  // A development run prints what it always did; a packaged run adds what its log held.
+  const { ok, ...shown } = result;
+  out(shown);
+  // Exits with an error when something of the run is still alive or a packaged run's log has an error.
+  if (!ok) process.exitCode = 1;
 } else if (command.kind === 'clean') {
   const folder = assertRunFolder(folderFs, command.folder, tmpdir());
   if (stillRunning(deps, folder).length > 0) {

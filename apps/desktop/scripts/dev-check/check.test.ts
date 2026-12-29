@@ -3,6 +3,7 @@ import {
   type CheckDeps,
   checkPackaged,
   classifyLog,
+  countLog,
   DENY_PATTERNS,
   errorOfEvent,
   MAX_LINE_CHARS,
@@ -10,8 +11,10 @@ import {
   PET_PROBE,
   PET_WAIT_MS,
   petDrawn,
+  stopRun,
 } from './check.ts';
 import type { SocketLike } from './inspector.ts';
+import type { LaunchDeps } from './launch.ts';
 import { chromeLogFor, pidFileFor, runMarkerFor } from './launch.ts';
 import { ASAR_MARK } from './packaged.ts';
 
@@ -327,5 +330,105 @@ describe('checkPackaged', () => {
       'did not load from app://mocha/',
     );
     expect(wrong.calls).toEqual([]);
+  });
+});
+
+describe('countLog', () => {
+  it('counts the lines of each deny pattern by name, and the noise, and keeps no text', () => {
+    const counts = countLog(
+      [
+        ':ERROR:CONSOLE(1) "secret text"',
+        ':ERROR:CONSOLE(2) "more"',
+        'Uncaught TypeError',
+        ':ERROR:gpu_process x',
+        ':INFO:fine',
+      ].join('\n'),
+    );
+    expect(counts).toEqual({ denied: { 'console error': 2, uncaught: 1 }, noise: 1 });
+    expect(JSON.stringify(counts)).not.toContain('secret');
+  });
+
+  it('is empty for a clean log', () => {
+    expect(countLog('')).toEqual({ denied: {}, noise: 0 });
+  });
+});
+
+describe('stopRun', () => {
+  /** A pretend run: two processes, a marker or not, a Chromium log or not, and a stubborn root. */
+  function run(over: { marker?: boolean; log?: string | null; stubborn?: boolean } = {}) {
+    const reads: string[] = [];
+    let rows = `  1 0 ${T}\n  100 1 ${T}\n  101 100 ${T}`;
+    const deps: LaunchDeps = {
+      spawn: () => 0,
+      ps: () => rows,
+      lsof: () => '',
+      kill: (pid) => {
+        if (over.stubborn && pid === 100) return;
+        rows = rows
+          .split('\n')
+          .filter((line) => Number(line.trim().split(/\s+/)[0]) !== pid)
+          .join('\n');
+      },
+      sleep: async () => {},
+      readFile: (path) => {
+        reads.push(path);
+        if (path === pidFileFor(FOLDER)) {
+          return JSON.stringify({ root: 100, pids: [101], starts: { 100: T, 101: T } });
+        }
+        if (path === chromeLogFor(FOLDER) && over.log !== null)
+          return over.log ?? '[1:1:x:INFO:y] ok';
+        throw new Error('ENOENT');
+      },
+      writeFile: () => {},
+      exists: (path) => path === runMarkerFor(FOLDER) && over.marker !== false,
+    };
+    return { deps, reads };
+  }
+
+  it('stops a packaged run, then reads a clean log and passes', async () => {
+    const { deps, reads } = run();
+    expect(await stopRun(deps, FOLDER)).toEqual({
+      stopped: [101, 100],
+      stillAlive: [],
+      log: { denied: {}, noise: 0 },
+      ok: true,
+    });
+    expect(reads.indexOf(chromeLogFor(FOLDER))).toBeGreaterThan(reads.indexOf(pidFileFor(FOLDER)));
+  });
+
+  it('fails on a denied line, and says which pattern and how many, not what the line said', async () => {
+    const { deps } = run({ log: ':ERROR:CONSOLE(1) "private words"\nRefused to load' });
+    const result = await stopRun(deps, FOLDER);
+    expect(result.ok).toBe(false);
+    expect(result.log).toEqual({
+      denied: { 'console error': 1, 'blocked by the content security policy': 1 },
+      noise: 0,
+    });
+    expect(JSON.stringify(result)).not.toContain('private words');
+  });
+
+  it('passes with noise alone and counts it', async () => {
+    const { deps } = run({ log: ':ERROR:gpu_process a\n:ERROR:gpu_process b' });
+    expect(await stopRun(deps, FOLDER)).toMatchObject({ ok: true, log: { denied: {}, noise: 2 } });
+  });
+
+  it('fails when a packaged run has no Chromium log', async () => {
+    const { deps } = run({ log: null });
+    expect(await stopRun(deps, FOLDER)).toMatchObject({ ok: false, log: { missing: true } });
+  });
+
+  it('leaves a development run as it was: no marker, no log read, no log in the result', async () => {
+    const { deps, reads } = run({ marker: false, log: ':ERROR:CONSOLE bad' });
+    const result = await stopRun(deps, FOLDER);
+    expect(result).toEqual({ stopped: [101, 100], stillAlive: [], ok: true });
+    expect(reads).not.toContain(chromeLogFor(FOLDER));
+  });
+
+  it('still fails when something is left alive, and does not read the log of a run that has not ended', async () => {
+    const { deps, reads } = run({ stubborn: true });
+    const result = await stopRun(deps, FOLDER);
+    expect(result).toMatchObject({ ok: false, stillAlive: [100] });
+    expect(result.log).toBeUndefined();
+    expect(reads).not.toContain(chromeLogFor(FOLDER));
   });
 });

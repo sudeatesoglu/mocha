@@ -4,6 +4,36 @@ All notable changes to Mocha are documented here. The format follows [Keep a Cha
 
 ## [Unreleased]
 
+### Added
+
+- A second look, **Adult Mocha**, a larger pixel-art raven with raised head feathers, a readable eye that follows your cursor, its own hat, scarf, bow tie, pendant, feather and flower, and many more poses: it breathes, hops, ruffles its feathers and turns its head, and the Stretch ritual has its own shrugs, reach and leans. In the Breathe ritual a small pale cloud leaves its beak on every out-breath. Choose between **Baby Mocha** and **Adult Mocha** in **Settings → Appearance**; the change applies at once and each look keeps its own hat and scarf. A fresh install starts as Adult; an existing install keeps Baby ([#283](https://github.com/sudeatesoglu/mocha/pull/283), [#284](https://github.com/sudeatesoglu/mocha/pull/284), [#285](https://github.com/sudeatesoglu/mocha/pull/285), [#288](https://github.com/sudeatesoglu/mocha/pull/288), [#291](https://github.com/sudeatesoglu/mocha/pull/291), [#294](https://github.com/sudeatesoglu/mocha/pull/294), [#296](https://github.com/sudeatesoglu/mocha/pull/296))
+- Mocha can fly to a new perch now and then, if you turn on **Let Mocha change its perch now and then** (off by default): every 20 to 40 minutes it takes off, glides along the edge of the screen with wingbeats, a gentle bob and a sway, and lands on a new spot, turned to face the way it flew. It never flies while you are away, paused or on a break, and never if your Mac is set to reduce motion ([#252](https://github.com/sudeatesoglu/mocha/pull/252), [#253](https://github.com/sudeatesoglu/mocha/pull/253), [#260](https://github.com/sudeatesoglu/mocha/pull/260), [#262](https://github.com/sudeatesoglu/mocha/pull/262), [#272](https://github.com/sudeatesoglu/mocha/pull/272), [#276](https://github.com/sudeatesoglu/mocha/pull/276))
+- Chat has more room and more ways out: a bigger box that grows as you type and keeps line breaks (Enter sends, Shift+Enter adds a line); **Stop** while an answer is on its way; your message back in the box with **Retry** when an answer fails; **New chat** to end the conversation without deleting it; and **Past chats** in the Tower, each with its summary, where you can delete one (the memories Mocha kept from it stay, under **What Mocha remembers**) ([#249](https://github.com/sudeatesoglu/mocha/pull/249), [#250](https://github.com/sudeatesoglu/mocha/pull/250), [#255](https://github.com/sudeatesoglu/mocha/pull/255), [#257](https://github.com/sudeatesoglu/mocha/pull/257), [#259](https://github.com/sudeatesoglu/mocha/pull/259), [#261](https://github.com/sudeatesoglu/mocha/pull/261), [#267](https://github.com/sudeatesoglu/mocha/pull/267))
+- Ask Mocha about your week, if you turn on **Let Mocha see my last week’s numbers in chat** (off by default): the chat then sees the past seven days' minutes worked, breaks and longest stretch, so "how was my week?" gets an answer from real numbers. With Claude as the model, these numbers go to Anthropic with your messages, and the switch says so ([#264](https://github.com/sudeatesoglu/mocha/pull/264), [#273](https://github.com/sudeatesoglu/mocha/pull/273))
+- Mocha turns to look at you, on Adult Mocha: after it has been still for a while, after it lands, and with a startle when your cursor rests close by without touching it. It never stares within ten seconds of a key press, while you are away, paused or on a break, or more than four times an hour, and never startles with reduce motion on. Baby Mocha has no staring art and does not do it ([#277](https://github.com/sudeatesoglu/mocha/pull/277), [#281](https://github.com/sudeatesoglu/mocha/pull/281), [#286](https://github.com/sudeatesoglu/mocha/pull/286), [#299](https://github.com/sudeatesoglu/mocha/pull/299))
+- Mocha caws when you rest the pointer on it, if **Play sounds** is on: a short recorded raven call, at most once in 20 seconds and never while Mocha keeps quiet, in place of the old chirp on hover. Adult Mocha opens its beak, after the hop has finished ([#279](https://github.com/sudeatesoglu/mocha/pull/279), [#289](https://github.com/sudeatesoglu/mocha/pull/289), [#290](https://github.com/sudeatesoglu/mocha/pull/290))
+
+### Changed
+
+- The Stretch ritual says, before it starts and during it, "Move gently and only as far as feels comfortable. Skip any step that hurts or doesn't suit your body." ([#295](https://github.com/sudeatesoglu/mocha/pull/295))
+- For contributors: `pnpm dev-check` can now also start, check and screenshot a packaged build on a throwaway folder, and a CI job runs that on macOS for every look ([docs](docs/dev-check.md), [#306](https://github.com/sudeatesoglu/mocha/pull/306), [#309](https://github.com/sudeatesoglu/mocha/pull/309), [#313](https://github.com/sudeatesoglu/mocha/pull/313), [#317](https://github.com/sudeatesoglu/mocha/pull/317), [#321](https://github.com/sudeatesoglu/mocha/pull/321))
+
+### Fixed
+
+- Adult Mocha's hat and scarf now show in the Tower too; they were drawn with Baby's art there ([#293](https://github.com/sudeatesoglu/mocha/pull/293))
+- The "Mocha remembered" note in the chat stays for the whole Tower session instead of vanishing when you open the chat a second time ([#255](https://github.com/sudeatesoglu/mocha/pull/255))
+
+### Security
+
+- Every window now loads from a private `app://` address that serves only the app's own page files: a path that tries to leave that folder, by `..`, encoded slashes or a link, is refused, and only the app's file types are served. The app accepts messages only from those exact pages and no longer from `file://` pages ([#278](https://github.com/sudeatesoglu/mocha/pull/278), [#280](https://github.com/sudeatesoglu/mocha/pull/280), [#287](https://github.com/sudeatesoglu/mocha/pull/287))
+- Opening Settings no longer asks the macOS keychain for anything from Mocha's own code: the keychain is touched only when you save a Claude key or Mocha uses the key you saved ([#266](https://github.com/sudeatesoglu/mocha/pull/266))
+- Running Mocha from source (`pnpm dev`, a preview or a local build) now always keeps its data in its own **Mocha Dev** folder, so a test run cannot upgrade or write into the installed app's database and history ([#305](https://github.com/sudeatesoglu/mocha/pull/305))
+
+### Known limitations
+
+- Staring, the startle and the open beak are Adult Mocha's only; Baby Mocha does not have them. The caw needs **Play sounds** on.
+- The Baby look, the hat, scarf and other accessories of both looks, the decor, the Tower's room and the browser and focus poses are placeholder art drawn in code, until the hand-drawn versions replace them. Adult Mocha holds its standing pose for the focus and browser poses.
+
 ## [0.7.0] - 2026-12-09
 
 "Smart": Mocha can chat with you, notice something about your week and react to what you look at like a friend, with a model on your Mac or your own Claude key, each only if you turn it on.

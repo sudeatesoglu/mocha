@@ -25,7 +25,7 @@ pnpm dev-check clean <folder>
 
 `start` prints the folder and the recorded processes as JSON. Every other command takes that folder, and refuses anything that is not a `mocha-check-` folder inside the system temporary folder. Development variables such as `MOCHA_DEV_STARE_MS=20000` are passed on if they are set in the shell that runs `start`.
 
-`stop` stops the run and keeps the folder. `clean` deletes the folder, the record and the screenshot folder (`<folder>.shots`), and refuses while the run, or any recorded part of it, is alive.
+`stop` stops the run and keeps the folder. It looks at the list again before each stop, so a process that left on its own because another one did is not an error, and it waits up to ten seconds for the rest to go. It prints `{"stopped": [...], "stillAlive": [...]}` and exits with an error only when something of the run is still alive. `clean` deletes the folder, the record and the screenshot folder (`<folder>.shots`), and refuses while the run, or any recorded part of it, is alive.
 
 ## A cursor script
 

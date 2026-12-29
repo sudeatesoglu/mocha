@@ -113,6 +113,14 @@ jobs:
           codesign --verify --deep --strict "$app"
           echo "signature valid"
 
+      - name: Check the fuses of the built app
+        working-directory: apps/desktop
+        shell: bash
+        run: |
+          # Reads the fuses out of the built binary and fails unless they are what electron-builder.yml
+          # sets, and the file protocol fuse is Disabled.
+          node scripts/check-fuses/index.ts "$SMOKE_OUT/mac-arm64/Mocha Smoke.app"
+
       - name: Start the Adult look
         working-directory: apps/desktop
         shell: bash

@@ -5,5 +5,12 @@
   "compilerOptions": {
     "types": ["node"]
   },
-  "include": ["src/main", "src/preload", "src/shared", "scripts/dev-check", "*.config.ts"]
+  "include": [
+    "src/main",
+    "src/preload",
+    "src/shared",
+    "scripts/dev-check",
+    "scripts/check-fuses",
+    "*.config.ts"
+  ]
 }

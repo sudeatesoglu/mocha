@@ -19,7 +19,7 @@ We will package with **electron-builder**:
 
 - **Targets:** DMG for `arm64` and `x64`; `LSUIElement` set so the app is a menu-bar app from the first moment.
 - **Fully bundled:** every runtime dependency is a `devDependency`, so electron-vite bundles it into `out/`. The `app.asar` contains only `out/` and `package.json`: no `node_modules`, no sources, no tests.
-- **Electron fuses** baked into the binary: `RunAsNode`, `EnableNodeOptionsEnvironmentVariable` and `EnableNodeCliInspectArguments` off; `EnableEmbeddedAsarIntegrityValidation`, `OnlyLoadAppFromAsar` and `EnableCookieEncryption` on.
+- **Electron fuses** baked into the binary: `RunAsNode`, `EnableNodeOptionsEnvironmentVariable` and `EnableNodeCliInspectArguments` off; `EnableEmbeddedAsarIntegrityValidation`, `OnlyLoadAppFromAsar` and `EnableCookieEncryption` on, and `GrantFileProtocolExtraPrivileges` off.
 - **Ad-hoc signature** (`identity: '-'`) so Apple Silicon runs the app; the hardened runtime stays off until a Developer ID signature exists, because with an ad-hoc signature it adds no protection and can stop the app from loading its own frameworks.
 - Dependency install scripts stay blocked; electron-builder's transitive `electron-winstaller` script (Windows-only) is denied.
 
@@ -33,5 +33,5 @@ We will package with **electron-builder**:
 
 - Packages are self-contained and small apart from the Electron runtime itself (about 130 MB per DMG).
 - Downloaded builds are quarantined by Gatekeeper and must be allowed once by the user (documented in the README) until Developer ID signing and notarization in v1.0. Then the hardened runtime is enabled.
-- `GrantFileProtocolExtraPrivileges` stays on because the renderer is loaded from `file://`. Moving to a custom app protocol would allow turning it off; tracked in #45.
+- `GrantFileProtocolExtraPrivileges` is off. Every window loads from the custom `app://` protocol, so `file://` pages get no extra powers (#45). The packaged smoke job reads the fuses back out of the built binary (`scripts/check-fuses`) and fails unless each is what `electron-builder.yml` sets and this one is Disabled, so the fuse is shown on a real build, not assumed from the config.
 - Windows and Linux targets can be added to the same configuration later.

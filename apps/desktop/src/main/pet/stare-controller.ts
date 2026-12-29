@@ -5,6 +5,7 @@ import {
   landingStares,
   nearCursor,
   nextIdleStareDelay,
+  STARE_COOLDOWN_MS,
   type StareKind,
   stareHoldMs,
 } from '@mocha/core';
@@ -12,6 +13,8 @@ import type { StareChange } from '../../shared/stare-change.ts';
 
 /** When an idle stare is due but refused (quiet, a key, the cooldown), look again after this long. */
 export const STARE_RETRY_MS = 60_000;
+/** With the development override, an idle stare waits this long past the end of the cooldown. */
+const RETRY_AFTER_COOLDOWN_MS = 1_000;
 /** How often the cursor is looked at, for the near trigger. */
 export const CURSOR_POLL_MS = 100;
 
@@ -37,6 +40,13 @@ export interface StareControllerDeps {
   onMocha(): boolean;
   /** Tells the overlay a stare begins or ends. */
   send(change: StareChange): void;
+  /**
+   * Development only: the wait before an idle stare, in ms, instead of 15 to 30 minutes.
+   * It is also the wait before looking again after a refusal.
+   */
+  idleDelayMs?: number;
+  /** Development only: the least time between two stares, in ms, instead of 5 minutes. */
+  cooldownMs?: number;
 }
 
 export interface StareController {
@@ -62,9 +72,15 @@ export interface StareController {
  * and main ends the one on show after its hold.
  */
 export function createStareController(deps: StareControllerDeps): StareController {
-  const gate = createStareGate({ now: deps.now });
+  const gate = createStareGate(
+    deps.cooldownMs === undefined
+      ? { now: deps.now }
+      : { now: deps.now, cooldownMs: deps.cooldownMs },
+  );
   const nearRest = createNearRest();
   let showing = false;
+  /** When a stare last began; the dev idle timer waits for the cooldown after it. */
+  let shownAt: number | undefined;
   let cancelIdle: (() => void) | undefined;
   let cancelHold: (() => void) | undefined;
   let cancelLanding: (() => void) | undefined;
@@ -91,16 +107,30 @@ export function createStareController(deps: StareControllerDeps): StareControlle
     });
     if (!allowed) return false;
     showing = true;
+    shownAt = deps.now();
     deps.send(change(kind));
     cancelHold = deps.after(stareHoldMs(deps.random), end);
     return true;
   }
 
+  const idleDelay = (): number => deps.idleDelayMs ?? nextIdleStareDelay(deps.random);
+
+  /**
+   * When an idle stare was refused: look again later. With the development override that is the
+   * idle delay, or, while the cooldown after the last stare still runs, a second past its end.
+   */
+  const retryDelay = (): number => {
+    if (deps.idleDelayMs === undefined) return STARE_RETRY_MS;
+    const cooldownLeft =
+      shownAt === undefined ? 0 : shownAt + (deps.cooldownMs ?? STARE_COOLDOWN_MS) - deps.now();
+    return cooldownLeft > 0 ? cooldownLeft + RETRY_AFTER_COOLDOWN_MS : deps.idleDelayMs;
+  };
+
   function scheduleIdle(ms: number): void {
     cancelIdle?.();
     cancelIdle = deps.after(ms, () => {
       cancelIdle = undefined;
-      scheduleIdle(tryStare('stare') ? nextIdleStareDelay(deps.random) : STARE_RETRY_MS);
+      scheduleIdle(tryStare('stare') ? idleDelay() : retryDelay());
     });
   }
 
@@ -108,12 +138,13 @@ export function createStareController(deps: StareControllerDeps): StareControlle
     let last = deps.now();
     cancelPoll = deps.every(CURSOR_POLL_MS, () => {
       const at = deps.now();
+      const cursor = deps.cursor();
       const near = nearCursor({
-        cursor: deps.cursor(),
+        cursor,
         windowSize: deps.windowSize(),
         onMocha: deps.onMocha(),
       });
-      const rested = nearRest.update({ near, dtMs: at - last });
+      const rested = nearRest.update({ near, dtMs: at - last, cursor });
       last = at;
       if (rested) tryStare('startle');
     });
@@ -131,7 +162,7 @@ export function createStareController(deps: StareControllerDeps): StareControlle
     },
     start() {
       stop();
-      scheduleIdle(nextIdleStareDelay(deps.random));
+      scheduleIdle(idleDelay());
       watchCursor();
     },
     stop,

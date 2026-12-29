@@ -10,6 +10,21 @@ p {
   gap: 6px;
 }
 
+/* The gentle caution under a ritual's title or button. */
+.note {
+  font-size: 10.5px;
+  line-height: 1.3;
+  opacity: 0.75;
+}
+
+.grid .note {
+  grid-column: 1 / -1;
+}
+
+.note[hidden] {
+  display: none;
+}
+
 #title {
   color: var(--accent);
   font-weight: 600;

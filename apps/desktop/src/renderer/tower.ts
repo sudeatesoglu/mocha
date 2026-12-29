@@ -77,10 +77,9 @@ if (!context) throw new Error('2D canvas context is unavailable');
 
 // The Tower has no error channel of its own: a broken skin only logs here.
 // Main loads this page with the look in the query and again when it changes.
-const { appearance, animations } = await loadLook(
-  lookFromSearch(location.search),
-  loadImage,
-  (message) => console.warn(message),
+const skinLook = lookFromSearch(location.search);
+const { appearance, animations } = await loadLook(skinLook, loadImage, (message) =>
+  console.warn(message),
 );
 const animator = createPetAnimator(animations, { random: Math.random });
 const effects = createEffects();
@@ -115,7 +114,12 @@ const render = (): void => {
   context.translate(offset.x, offset.y);
   const { frame } = animator;
   appearance.draw(context, { frame, hovered: false, gaze });
-  drawAccessories(context, { head: appearance.head(frame), neck: appearance.neck(frame) }, look);
+  drawAccessories(
+    context,
+    { head: appearance.head(frame), neck: appearance.neck(frame) },
+    look,
+    skinLook,
+  );
   effects.draw(context, {
     head: appearance.head(animator.frame),
     feet: appearance.feet(animator.frame),

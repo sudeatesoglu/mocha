@@ -312,13 +312,13 @@ export function createMemoryRepository(db: DatabaseSync) {
     },
 
     /**
-     * Deletes every conversation, summary, memory and insight, then
+     * Deletes every conversation, summary, memory, insight and the profile, then
      * rewrites the file so nothing of them is left in it (ADR-0013).
      */
     forgetEverything(): void {
       inTransaction(() => {
         db.exec('DELETE FROM messages; DELETE FROM conversations;');
-        db.exec('DELETE FROM memories; DELETE FROM insights;');
+        db.exec('DELETE FROM memories; DELETE FROM insights; DELETE FROM profile;');
       });
       db.exec("INSERT INTO memories_fts (memories_fts) VALUES ('optimize')");
       db.exec('PRAGMA wal_checkpoint(TRUNCATE)');

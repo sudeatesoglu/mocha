@@ -8,6 +8,7 @@ import {
   parseSummary,
   summaryPrompt,
 } from './memory.ts';
+import { parseSummaryProfile } from './profile.ts';
 
 describe('memoryQuery', () => {
   it('searches for the words worth searching, quoted', () => {
@@ -119,6 +120,12 @@ describe('summaryPrompt', () => {
     ]);
     expect(prompt.turns[0]?.content).toMatch(/Reply with JSON only/);
   });
+
+  it('asks for an optional profile in the same JSON, with the forbidden things named', () => {
+    const ask = summaryPrompt([{ role: 'user', content: 'hi' }]).turns[0]?.content ?? '';
+    expect(ask).toContain('"profile"');
+    expect(ask).toMatch(/never health, religion, politics, sexuality, relationships, money/);
+  });
 });
 
 describe('parseSummary', () => {
@@ -138,6 +145,31 @@ describe('parseSummary', () => {
 
     expect(parseSummary(many)?.remember).toEqual(['Aaa', 'Bbb', 'Ccc']);
     expect(parseSummary(odd)).toEqual({ summary: 'S', remember: [] });
+  });
+
+  it('keeps the summary and the memories when the profile is junk or missing', () => {
+    for (const profile of ['junk', 7, null, [1], { interests: 'x', addressAs: {} }, undefined]) {
+      const answer = JSON.stringify({
+        summary: 'We talked.',
+        remember: ['Is learning Rust'],
+        profile,
+      });
+      expect(parseSummary(answer)).toEqual({
+        summary: 'We talked.',
+        remember: ['Is learning Rust'],
+      });
+      expect(parseSummaryProfile(answer)).toEqual({});
+    }
+  });
+
+  it('reads the profile from the same answer', () => {
+    const answer = JSON.stringify({
+      summary: 'We talked.',
+      remember: [],
+      profile: { addressAs: 'Jane', interests: ['Ravens', 5] },
+    });
+    expect(parseSummary(answer)?.summary).toBe('We talked.');
+    expect(parseSummaryProfile(answer)).toEqual({ addressAs: 'Jane', interests: ['Ravens'] });
   });
 
   it('caps the summary', () => {

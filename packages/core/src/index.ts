@@ -14,6 +14,27 @@ export {
 } from './ai/memory.ts';
 export { MOCHA_PERSONA } from './ai/persona.ts';
 export {
+  cleanProfileValue,
+  emptyProfile,
+  fitProfile,
+  forbiddenCategory,
+  MAX_PROFILE_BYTES,
+  MAX_PROFILE_ITEMS,
+  MAX_PROFILE_VALUE_CHARS,
+  mergeProfile,
+  PROFILE_LISTS,
+  type Profile,
+  type ProfileItem,
+  type ProfileList,
+  type ProfileUpdate,
+  parseProfile,
+  parseProfileUpdate,
+  parseSummaryProfile,
+  profileBytes,
+  profileItemSchema,
+  workRhythm,
+} from './ai/profile.ts';
+export {
   CHARS_PER_TOKEN,
   type ChatTurn,
   COMMENT_ANGLES,

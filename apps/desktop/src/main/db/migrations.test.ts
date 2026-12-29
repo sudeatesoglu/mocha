@@ -78,10 +78,28 @@ describe('runMigrations', () => {
 
     runMigrations(db, MIGRATIONS);
 
-    expect(version(db)).toBe(6);
+    expect(version(db)).toBe(MIGRATIONS.length);
     expect(db.prepare('SELECT id, summary, ended_at FROM conversations').all()).toEqual([
       { id: 1, summary: 'About Rust.', ended_at: null },
     ]);
     expect(db.prepare('SELECT text FROM messages').all()).toEqual([{ text: 'hi' }]);
+  });
+
+  it('adds a profile table of one row, in version 7', () => {
+    const db = new DatabaseSync(':memory:');
+    runMigrations(db, MIGRATIONS.slice(0, 6));
+    expect(tables(db)).not.toContainEqual({ name: 'profile' });
+
+    runMigrations(db, MIGRATIONS);
+
+    expect(version(db)).toBe(7);
+    expect(tables(db)).toContainEqual({ name: 'profile' });
+    db.exec("INSERT INTO profile (id, json, updated_at) VALUES (1, '{}', 0)");
+    expect(() =>
+      db.exec("INSERT INTO profile (id, json, updated_at) VALUES (2, '{}', 0)"),
+    ).toThrow();
+    expect(() =>
+      db.exec("INSERT INTO profile (id, json, updated_at) VALUES (1, '{}', 0)"),
+    ).toThrow();
   });
 });

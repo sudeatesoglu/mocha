@@ -4,16 +4,20 @@
 // which hold the rules and are unit-tested; keep logic out of this file.
 import { execFileSync, spawn } from 'node:child_process';
 import {
+  closeSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
+  openSync,
   readFileSync,
+  readSync,
   realpathSync,
   rmSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { parseArgs, USAGE } from './args.ts';
+import { readAsarFile } from './asar.ts';
 import { capture } from './capture.ts';
 import { settingsFixture } from './fixture.ts';
 import { injectScript } from './inject.ts';
@@ -27,6 +31,13 @@ import {
   stillRunning,
   stopDev,
 } from './launch.ts';
+import {
+  assertAppProtocol,
+  assertSmokeBundle,
+  listTargets,
+  type PackagedDeps,
+  startPackagedVerified,
+} from './packaged.ts';
 import {
   assertRunFolder,
   makeRunFolder,
@@ -71,6 +82,29 @@ const deps: LaunchDeps = {
   exists: (path) => existsSync(path),
 };
 
+const packagedDeps: PackagedDeps = {
+  ...deps,
+  spawn: (executable, args) => {
+    // The program is started itself, never through `open`, which would reuse a running app.
+    const child = spawn(executable, args, { stdio: 'ignore', detached: true });
+    child.unref();
+    return child.pid ?? 0;
+  },
+  realpath: (path) => realpathSync(path),
+  readAsarFile: (asar, file) => {
+    const fd = openSync(asar, 'r');
+    try {
+      return readAsarFile((offset, length) => {
+        const bytes = Buffer.alloc(length);
+        if (readSync(fd, bytes, 0, length, offset) !== length) throw new Error('short read');
+        return bytes;
+      }, file);
+    } finally {
+      closeSync(fd);
+    }
+  },
+};
+
 const debug: DebugDeps = {
   fetchText: async (url) => (await fetch(url, { redirect: 'error' })).text(),
   open: (url) =>
@@ -107,6 +141,27 @@ if (command.kind === 'start') {
     }),
   );
   out({ folder, ...(await startVerified(deps, { folder }, () => checked(folder))) });
+} else if (command.kind === 'start-packaged') {
+  if (installedMochaRunning(run('ps', ['-axo', 'command']))) {
+    process.stderr.write(`${INSTALLED_WARNING}\n`);
+  }
+  // Refused before any folder is made, so a wrong bundle leaves nothing behind.
+  assertSmokeBundle(packagedDeps, command.app, tmpdir());
+  const folder = makeRunFolder(folderFs, tmpdir());
+  seedSettings(
+    folderFs,
+    folder,
+    settingsFixture({
+      ...(command.look === undefined ? {} : { look: command.look }),
+      perch: command.perch,
+      sounds: command.sounds,
+    }),
+  );
+  const options = { bundle: command.app, folder, tmpdir: tmpdir() };
+  const record = await startPackagedVerified(packagedDeps, options, async () => {
+    assertAppProtocol(await listTargets(debug));
+  });
+  out({ folder, ...record });
 } else if (command.kind === 'stop') {
   const result = await stopDev(deps, assertRunFolder(folderFs, command.folder, tmpdir()));
   out(result);

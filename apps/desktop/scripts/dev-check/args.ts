@@ -8,6 +8,13 @@ export type Command =
       readonly perch: boolean;
       readonly sounds: boolean;
     }
+  | {
+      readonly kind: 'start-packaged';
+      readonly app: string;
+      readonly look?: FixtureLook;
+      readonly perch: boolean;
+      readonly sounds: boolean;
+    }
   | { readonly kind: 'stop'; readonly folder: string }
   | { readonly kind: 'clean'; readonly folder: string }
   | { readonly kind: 'inject'; readonly folder: string; readonly script: string }
@@ -20,7 +27,7 @@ export type Command =
   | { readonly kind: 'error'; readonly message: string };
 
 export const USAGE =
-  'usage: pnpm dev-check start [--look baby|adult] [--perch] [--sounds] | stop <folder> | clean <folder> | inject <folder> <script.json> | capture <folder> [--seconds N] [--every MS]';
+  'usage: pnpm dev-check start [--look baby|adult] [--perch] [--sounds] | start-packaged <Mocha Smoke.app> [--look baby|adult] [--perch] [--sounds] | stop <folder> | clean <folder> | inject <folder> <script.json> | capture <folder> [--seconds N] [--every MS]';
 
 /** The defaults of `capture`. */
 export const DEFAULT_SECONDS = 10;
@@ -47,8 +54,14 @@ export function parseArgs(argv: readonly string[]): Command {
     return { kind: 'inject', folder, script };
   }
   if (command === 'capture') return parseCapture(rest);
-  if (command !== 'start')
+  if (command !== 'start' && command !== 'start-packaged') {
     return error(command === undefined ? 'no command' : `unknown command "${command}"`);
+  }
+  let app: string | undefined;
+  if (command === 'start-packaged') {
+    app = rest.shift();
+    if (app === undefined || app.startsWith('--')) return error('start-packaged needs an app path');
+  }
 
   let look: FixtureLook | undefined;
   let perch = false;
@@ -65,9 +78,10 @@ export function parseArgs(argv: readonly string[]): Command {
       index += 1;
     } else return error(`unknown argument "${arg}"`);
   }
-  return look === undefined
-    ? { kind: 'start', perch, sounds }
-    : { kind: 'start', look, perch, sounds };
+  const options = look === undefined ? { perch, sounds } : { look, perch, sounds };
+  return app === undefined
+    ? { kind: 'start', ...options }
+    : { kind: 'start-packaged', app, ...options };
 }
 
 function parseCapture(rest: readonly string[]): Command {

@@ -5,12 +5,14 @@ import {
   assertAppProtocol,
   assertSmokeBundle,
   type BundleDeps,
+  listTargets,
   PACKAGED_CDP_PORT,
   type PackagedDeps,
   packagedArgs,
   SMOKE_ID,
   SMOKE_NAME,
   startPackaged,
+  startPackagedVerified,
 } from './packaged.ts';
 
 const TMP = '/private/tmp';
@@ -273,5 +275,50 @@ describe('assertAppProtocol', () => {
 
   it('refuses an app with no window', () => {
     expect(() => assertAppProtocol([])).toThrow('no window');
+  });
+});
+
+describe('startPackagedVerified', () => {
+  it('returns the record when the check passes', async () => {
+    const { deps, calls } = machine();
+    const record = await startPackagedVerified(deps, OPTIONS, async () => {});
+    expect(record.root).toBe(100);
+    expect(kills(calls)).toEqual([]);
+  });
+
+  it('stops everything the run started when the check fails', async () => {
+    const { deps, calls } = machine();
+    await expect(
+      startPackagedVerified(deps, OPTIONS, async () => {
+        throw new Error('a window did not load');
+      }),
+    ).rejects.toThrow('a window did not load');
+    expect(kills(calls)).toEqual(['kill 101', 'kill 100']);
+  });
+});
+
+describe('listTargets', () => {
+  const debug = (body: string, urls: string[] = []) => ({
+    fetchText: async (url: string) => {
+      urls.push(url);
+      return body;
+    },
+    open: async () => {
+      throw new Error('not used');
+    },
+    realpath: (path: string) => path,
+  });
+
+  it('reads the page list from 127.0.0.1 on the packaged port, skipping odd entries', async () => {
+    const urls: string[] = [];
+    const targets = await listTargets(
+      debug(JSON.stringify([{ type: 'page', url: `${APP_ORIGIN}a` }, { type: 1 }, {}]), urls),
+    );
+    expect(targets).toEqual([{ type: 'page', url: `${APP_ORIGIN}a` }]);
+    expect(urls).toEqual(['http://127.0.0.1:9333/json']);
+  });
+
+  it('refuses an answer that is not a list', async () => {
+    await expect(listTargets(debug('{}'))).rejects.toThrow('no list of targets');
   });
 });

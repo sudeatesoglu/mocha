@@ -27,6 +27,16 @@ pnpm dev-check clean <folder>
 
 `stop` stops the run and keeps the folder. It looks at the list again before each stop, so a process that left on its own because another one did is not an error, and it waits up to ten seconds for the rest to go. It prints `{"stopped": [...], "stillAlive": [...]}` and exits with an error only when something of the run is still alive. `clean` deletes the folder, the record and the screenshot folder (`<folder>.shots`), and refuses while the run, or any recorded part of it, is alive.
 
+## A packaged smoke build
+
+`pnpm dev-check start-packaged <Mocha Smoke.app> [--look baby|adult] [--perch] [--sounds]` runs a packaged build the same way, for checks that only a packaged app can answer, such as whether every window loads from `app://mocha/` (#287). It exists so that such a run never touches the installed Mocha. The build is made by hand and renamed (productName "Mocha Smoke", identifier `io.github.sudeatesoglu.mocha-smoke`); the command does not build or package anything.
+
+- **Only a smoke build.** It refuses, and starts nothing and makes no folder, unless the bundle is a `.app` strictly inside the system temporary folder (links are resolved first), its `Info.plist` name and identifier are the smoke ones, and the `productName` in its `app.asar` `package.json` is "Mocha Smoke". The asar name is what the app reports as its own, so a bundle that still says "Mocha" is refused whatever else it says.
+- **Its own data and keychain.** The program inside the bundle is started directly (never through `open`) with `--user-data-dir=<run folder>`, `--use-mock-keychain` and `--remote-debugging-port=9333`. The run folder and its `settings.json` are the same as for `start`. The mock keychain keeps Chromium from creating or reading any keychain item. Nothing reads the installed app's data folder or its keychain item.
+- **The same proofs.** Port 9333 must be free before the start, must come up on 127.0.0.1 only, and must be held by a process the run recorded; `mocha.db` must appear in the run folder. If any of these fails the run stops what it started and reports why. Afterwards every window the app shows must have loaded from `app://mocha/`, none from `file://`, or the run is stopped.
+- **No inspector.** The inspector is switched off in a packaged build, so `inject` (the fake cursor) and `capture` do not work on it; they are for `start` runs.
+- **Stop and clean** are the same commands as for a development run: `pnpm dev-check stop <folder>` (it exits with an error only when something of the run is still alive) and `pnpm dev-check clean <folder>`.
+
 ## A cursor script
 
 `inject` plays a script: a JSON list with one command per entry.

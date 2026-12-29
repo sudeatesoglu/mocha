@@ -1,4 +1,5 @@
 import { basename, join } from 'node:path';
+import { type DebugDeps, loopbackUrl } from './inspector.ts';
 import { DATABASE_FILE, POLL_MS, pidFileFor, START_WAIT_MS } from './launch.ts';
 import { mergeRecord, type PidRecord, parsePs, recordOf, stillOurs } from './pids.ts';
 import { exposed, parseLsof } from './ports.ts';
@@ -192,4 +193,41 @@ export function assertAppProtocol(targets: readonly Target[]): string[] {
   const other = pages.find((url) => !url.startsWith(APP_ORIGIN));
   if (other !== undefined) throw new Error(`a window did not load from ${APP_ORIGIN}: ${other}`);
   return pages;
+}
+
+/**
+ * Starts the run, then proves with `verify` that it is the run's own and loaded right. When that
+ * fails, everything the run started is stopped and the error is raised.
+ */
+export async function startPackagedVerified(
+  deps: PackagedDeps,
+  options: PackagedOptions,
+  verify: () => Promise<void>,
+): Promise<PidRecord> {
+  const record = await startPackaged(deps, options);
+  try {
+    await verify();
+  } catch (error) {
+    await stopRecord(deps, record);
+    throw error;
+  }
+  return record;
+}
+
+/** The targets of the packaged app's debugger, read from 127.0.0.1 only. */
+export async function listTargets(deps: DebugDeps): Promise<Target[]> {
+  const text = await deps.fetchText(
+    loopbackUrl(
+      `http://127.0.0.1:${PACKAGED_CDP_PORT}/json`,
+      PACKAGED_CDP_PORT,
+      'http:',
+    ).toString(),
+  );
+  const list: unknown = JSON.parse(text);
+  if (!Array.isArray(list)) throw new Error('the debugger gave no list of targets');
+  return list.flatMap((item: Record<string, unknown>) =>
+    typeof item['type'] === 'string' && typeof item['url'] === 'string'
+      ? [{ type: item['type'], url: item['url'] }]
+      : [],
+  );
 }

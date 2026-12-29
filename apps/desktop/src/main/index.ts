@@ -212,7 +212,8 @@ function createTrayIcon() {
 // default folder.
 let devDataRejected = false;
 const devData = devUserDataFolder({
-  value: process.env['MOCHA_DEV_USER_DATA'],
+  // A packaged build never reads the variable (the helper checks again).
+  value: app.isPackaged ? undefined : process.env['MOCHA_DEV_USER_DATA'],
   isPackaged: app.isPackaged,
   appData: app.getPath('appData'),
   tmpdir: tmpdir(),

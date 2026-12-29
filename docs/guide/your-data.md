@@ -8,12 +8,14 @@ To notice when you step away, Mocha reads only how long it has been since your l
 
 It writes two files to `~/Library/Application Support/Mocha/`:
 
-- `settings.json`: where you placed Mocha, your break settings, quiet hours, whether sounds are on, what Mocha wears and what stands in its room, the browser extension's pairing code, what you let Mocha know, and until when it is hushed, and your AI choices, with a Claude key only in encrypted form.
+- `settings.json`: where you placed Mocha, your break settings, quiet hours, whether sounds are on, which look Mocha has (Baby or Adult), what it wears with each look and what stands in its room, whether it now and then flies to a new perch and the spot you last put it, the browser extension's pairing code, what you let Mocha know, until when it is hushed, when you last opened the chat and which weekly insight you have been told about, and your AI choices, with a Claude key only in encrypted form.
 - `mocha.db`: when your work stretches and breaks started and ended, Mocha's mood and energy, and what Mocha found, with nothing about what you do in them.
 
-If you chat with Mocha, `mocha.db` also keeps the chat for 90 days, a short summary of each conversation and what Mocha remembers about you. If you turn on the weekly insight, it keeps the latest one until the next replaces it. You can see, change and forget each memory in the Tower, and **Forget everything** (in the Tower or in Settings) leaves nothing of them in the file.
+If you chat with Mocha, `mocha.db` also keeps the chat for 90 days, a short summary of each conversation and what Mocha remembers about you. **New chat** ends the chat you are in and keeps it; the next message starts a new one. In the Tower, **Past chats** lists them, and you can delete one: its messages and its summary go, but the memories Mocha made from it stay, until you forget them one by one or with **Forget everything**. If you turn on the weekly insight, it keeps the latest one until the next replaces it. You can see, change and forget each memory in the Tower, and **Forget everything** (in the Tower or in Settings) leaves nothing of them in the file.
 
 Deleting the files resets Mocha.
+
+When you run Mocha from source instead of the installed app, it keeps its data in a separate **Mocha Dev** folder, so it never touches the files above.
 
 ## AI
 
@@ -22,7 +24,7 @@ AI is off until you turn it on in **Settings → AI**, and each use of it has it
 - **On this computer, with Ollama:** the model runs on your Mac and nothing leaves it.
 - **Claude, with your own API key:** what each feature you turn on allows goes to Anthropic, under your own account and their privacy policy. Mocha keeps your key only encrypted by the macOS keychain and never shows it again.
 
-The chat's model sees your messages, today's numbers, Mocha's mood and energy, and what Mocha remembers. It sees your browsing only if you turn on **Let the chat see what you browse**: then Mocha keeps the last half hour of the browser details you allow, in memory only, never on disk, and forgets it when you pause, the Mac sleeps or Mocha quits. What you and Mocha say in the chat is kept like any chat; what Mocha remembers about you never includes sites or pages. Mocha keeps no logs of what is asked or answered.
+The chat's model sees your messages, today's numbers, Mocha's mood and energy, and what Mocha remembers. With **Let Mocha see my last week’s numbers in chat**, which is off until you turn it on, it also sees the past seven days' numbers per day (minutes worked, breaks taken and the longest work without a break), ending yesterday, and only while the chat is on; with Ollama they stay on your Mac, with Claude they go to Anthropic together with your messages. It sees your browsing only if you turn on **Let the chat see what you browse**: then Mocha keeps the last half hour of the browser details you allow, in memory only, never on disk, and forgets it when you pause, the Mac sleeps or Mocha quits. What you and Mocha say in the chat is kept like any chat; what Mocha remembers about you never includes sites or pages. Mocha keeps no logs of what is asked or answered.
 
 The weekly insight's model sees only the past seven days' numbers per day: minutes worked, breaks taken and the longest work without a break, and the week's totals worked out from them. Never when a session started, never your browsing, chats or memories.
 

@@ -17,6 +17,9 @@ export const NEAR_RADIUS_PX = 120;
 /** The cursor must rest near Mocha this long before it is startled, in ms. */
 export const NEAR_REST_MS = 2_000;
 
+/** A cursor that moves more than this many px starts a new rest; less is jitter. */
+export const NEAR_MOVE_PX = 4;
+
 /** The least time between two stares, in ms. */
 export const STARE_COOLDOWN_MS = 5 * MINUTE_MS;
 
@@ -69,27 +72,38 @@ export function nearCursor(input: {
 }
 
 export interface NearRest {
-  /** Advances by `dtMs`. Returns true once, when the cursor has rested near long enough. */
-  update(input: { near: boolean; dtMs: number }): boolean;
+  /**
+   * Advances by `dtMs`; `cursor` is where the cursor is now. Returns true once, when the cursor
+   * has rested near long enough.
+   */
+  update(input: { near: boolean; dtMs: number; cursor: { x: number; y: number } }): boolean;
   /** A click or a key: the rest starts over and may fire again. */
   disturb(): void;
 }
 
 /**
  * Notices a cursor that rests near Mocha for NEAR_REST_MS. It fires once per
- * rest; leaving, a click or a key re-arms it.
+ * rest; leaving, moving more than NEAR_MOVE_PX from where the rest began, a click or a key
+ * starts a new rest.
  */
 export function createNearRest(): NearRest {
   let restedMs = 0;
   let fired = false;
+  /** Where the current rest began. */
+  let anchor: { x: number; y: number } | undefined;
 
   return {
-    update({ near, dtMs }) {
-      if (!near) {
+    update({ near, dtMs, cursor }) {
+      if (
+        !near ||
+        (anchor && Math.hypot(cursor.x - anchor.x, cursor.y - anchor.y) > NEAR_MOVE_PX)
+      ) {
         restedMs = 0;
         fired = false;
+        anchor = cursor;
         return false;
       }
+      anchor ??= cursor;
       if (fired) return false;
       restedMs += dtMs;
       if (restedMs < NEAR_REST_MS) return false;
@@ -99,6 +113,7 @@ export function createNearRest(): NearRest {
     disturb() {
       restedMs = 0;
       fired = false;
+      anchor = undefined;
     },
   };
 }
@@ -121,12 +136,19 @@ export interface StareGate {
 
 /**
  * Decides when Mocha may stare. It refuses while Mocha keeps quiet, within
- * NO_STARE_AFTER_KEY_MS of a key, within the cooldown, past the hourly cap,
+ * NO_STARE_AFTER_KEY_MS of a key, within the cooldown (STARE_COOLDOWN_MS unless given), past the hourly cap,
  * and with Reduce motion on: any startle, and an idle stare within
  * REDUCED_IDLE_GAP_MS of the last. Only allowed stares are recorded, so a
  * refused request never starts a cooldown.
  */
-export function createStareGate({ now }: { now: () => number }): StareGate {
+export function createStareGate({
+  now,
+  cooldownMs = STARE_COOLDOWN_MS,
+}: {
+  now: () => number;
+  /** The least time between two stares; only development shortens it. */
+  cooldownMs?: number;
+}): StareGate {
   let last: number | undefined;
   let hour: number[] = [];
 
@@ -137,7 +159,7 @@ export function createStareGate({ now }: { now: () => number }): StareGate {
       const at = now();
       hour = hour.filter((time) => at - time < HOUR_MS);
       if (last !== undefined) {
-        if (at - last < STARE_COOLDOWN_MS) return false;
+        if (at - last < cooldownMs) return false;
         if (reducedMotion && at - last < REDUCED_IDLE_GAP_MS) return false;
       }
       if (hour.length >= STARE_HOURLY_CAP) return false;

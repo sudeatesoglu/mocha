@@ -18,6 +18,7 @@ import {
 import { lookFromSearch } from '../shared/looks.ts';
 import { OVERLAY_SCALE, overlaySize } from '../shared/overlay.ts';
 import { drawAccessories } from './accessories.ts';
+import { createBreathPuff } from './breath-puff.ts';
 import { createBrowserScheduler } from './browser-scheduler.ts';
 import { clipBytes } from './clip-bytes.ts';
 import { loadLook } from './default-skin.ts';
@@ -29,6 +30,7 @@ import { createInteractivity } from './interactivity.ts';
 import { loadImage } from './load-image.ts';
 import { createPressGesture } from './press-gesture.ts';
 import { createSoundPlayer } from './sound-player.ts';
+import { createPendingGape, type SoundMoment, soundReaction } from './sound-reaction.ts';
 import { canStare, createStareHold, isReaction } from './stare-hold.ts';
 import { wingFrame } from './wing-frame.ts';
 
@@ -118,11 +120,16 @@ const animator = createPetAnimator(animations, { random: Math.random });
 // animation and an effect.
 const reactions = createReactionDetector();
 const effects = createEffects();
+// The cloud of the out-breath, once per breathe cycle.
+const breathPuff = createBreathPuff(animations);
 // Sounds, while the user has them on; main says so and when to play.
 const sounds = createSoundPlayer(() => new AudioContext(), clipBytes);
 // A pointer that rests on Mocha asks main for a caw; main decides. It
 // replaces the chirp that hovering used to play.
 const dwell = createHoverDwell(CAW_DWELL_MS, () => window.mocha.requestCaw());
+
+// A caw that came during the hover hop waits for the hop to end (sound-reaction.ts).
+const pendingGape = createPendingGape();
 
 function react(reaction: Reaction | undefined): void {
   // Opening the Tower is a request to the app, not a reaction of Mocha's.
@@ -134,17 +141,20 @@ function react(reaction: Reaction | undefined): void {
   // A dizzy spell outlasts the petting cooldown; do not cut it short.
   if (reaction === 'pet' && animator.current === 'dizzy') return;
   if (reaction === 'pet') {
+    pendingGape.drop();
     stareHold.end(); // the reaction shows at once, not behind a held stare frame
     animator.play('hop');
     effects.add('heart');
     window.mocha.petted(); // lifts Mocha's mood, within its cap
   } else if (reaction === 'dizzy') {
+    pendingGape.drop();
     stareHold.end();
     animator.play('dizzy');
     effects.add('stars');
   } else if (reaction === 'slip') {
     // A dizzy Mocha is already off balance; let that play out.
     if (animator.current === 'dizzy') return;
+    pendingGape.drop();
     stareHold.end();
     animator.play('slip');
     effects.add('dust');
@@ -190,13 +200,20 @@ const render = (): void => {
   const frame = shownFrame();
   appearance.draw(context, { frame, hovered: access.interactive, gaze });
   // What Mocha wears is part of Mocha: clicks on it count, effects do not.
-  drawAccessories(context, { head: appearance.head(frame), neck: appearance.neck(frame) }, look);
+  drawAccessories(
+    context,
+    { head: appearance.head(frame), neck: appearance.neck(frame) },
+    look,
+    lookFromSearch(location.search),
+  );
   // Read the pixels once per drawing, not on every mouse move, and before
   // effects: a heart or a star is not part of Mocha's body.
   pixels = context.getImageData(0, 0, spriteSize, spriteSize);
   effects.draw(context, {
     head: appearance.head(frame),
     feet: appearance.feet(frame),
+    // The cloud drifts to the right of the beak, so only art that faces right has it.
+    beak: nativeFacing === 'right' ? appearance.beak(frame) : undefined,
   });
   // Mocha may have moved under a still cursor.
   refreshHitTest();
@@ -211,11 +228,17 @@ const loop = createGameLoop({
     // A double click settles here, once no third click followed.
     react(reactions.update(stepMs));
     // Advance both every step; `||` would skip effects when the animator changed.
-    const animated = animator.update(stepMs);
+    let animated = animator.update(stepMs);
+    // The hover hop is over: the caw that waited for it opens the beak now.
+    const gape = pendingGape.settle(soundMoment());
+    if (gape) animated = animator.play(gape) || animated;
     // The one-shot of a stare is over: hold its last frame instead of the base pose.
     if (stareHold.active) stareHold.settle(animator.current);
+    // Breathing out: a small cloud leaves the beak.
+    const breathedOut = breathPuff.update(animator.current, stepMs);
+    if (breathedOut) effects.add('breath');
     const affected = effects.update(stepMs);
-    return animated || affected;
+    return animated || affected || breathedOut;
   },
   render,
 });
@@ -248,6 +271,7 @@ window.addEventListener('mousemove', (event) => {
 canvas.addEventListener('pointerdown', (event) => {
   if (event.button !== 0) return;
   dwell.cancel(); // a press is not a rest
+  pendingGape.drop();
   canvas.setPointerCapture(event.pointerId);
   press.down({ x: event.screenX, y: event.screenY });
 });
@@ -318,6 +342,7 @@ window.mocha.onRestingChange((next) => {
 let flying = false;
 window.mocha.onFlightChange(({ phase, dx, stroke }) => {
   dwell.cancel(); // no caw in flight
+  pendingGape.drop();
   flying = phase !== 'end';
   stareHold.end(); // main ends a stare before take-off; this is a belt to the braces
   turn(facingAfter(facing, dx));
@@ -401,7 +426,24 @@ window.mocha.onFound(() => {
 });
 
 window.mocha.onSoundsChange((enabled) => sounds.setEnabled(enabled));
-window.mocha.onSound((kind) => sounds.play(kind));
+const soundMoment = (): SoundMoment => ({
+  animations,
+  current: animator.current,
+  flying,
+  ritualPose: ritualPose !== null,
+  asleep: paused || resting,
+  staring: stareHold.active,
+});
+window.mocha.onSound((kind) => {
+  sounds.play(kind);
+  // A caw opens the beak, when the skin has the art; the one-shot ends by itself.
+  const reaction = soundReaction(kind, soundMoment());
+  if (reaction === 'after-hop') pendingGape.wait();
+  if (reaction === 'now') {
+    animator.play('gape');
+    loop.invalidate();
+  }
+});
 
 // Low energy: Mocha holds its tired pose instead of idle.
 window.mocha.onTiredChange((tired) => {

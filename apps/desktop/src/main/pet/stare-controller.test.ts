@@ -1,5 +1,6 @@
 import {
   LANDING_STARE_DELAY_MS,
+  NEAR_MOVE_PX,
   NEAR_REST_MS,
   NO_STARE_AFTER_KEY_MS,
   nextIdleStareDelay,
@@ -337,7 +338,8 @@ describe('the startle', () => {
     state.cursor = { x: 600, y: 100 };
     advance(CURSOR_POLL_MS);
     state.cursor = near;
-    advance(NEAR_REST_MS - CURSOR_POLL_MS);
+    // The first poll in the new place only marks where the rest begins.
+    advance(NEAR_REST_MS);
     expect(sent).toEqual([]);
     advance(CURSOR_POLL_MS);
 
@@ -469,5 +471,136 @@ describe('start and stop', () => {
 
     // One idle timer and one cursor poll.
     expect(timers.size).toBe(2);
+  });
+});
+
+describe('the development overrides', () => {
+  const NEAR = { x: -50, y: 100 };
+
+  it('stares after the given delay instead of 15 to 30 minutes', () => {
+    const { controller, state, sent, advance } = setup({ idleDelayMs: 5_000 });
+    state.random = 0.999;
+    controller.start();
+
+    advance(4_999);
+    expect(sent).toEqual([]);
+    advance(1);
+
+    expect(kinds(sent)).toEqual(['stare']);
+  });
+
+  it('looks again after the given delay, not after a minute, when a stare was refused', () => {
+    const { controller, state, sent, advance } = setup({ idleDelayMs: 5_000 });
+    state.quiet = true;
+    controller.start();
+    advance(5_000);
+    expect(sent).toEqual([]);
+
+    state.quiet = false;
+    advance(5_000);
+
+    expect(kinds(sent)).toEqual(['stare']);
+  });
+
+  it('plans the next idle stare after the given delay too', () => {
+    const { controller, sent, advance } = setup({ idleDelayMs: 10_000, cooldownMs: 4_000 });
+    controller.start();
+    advance(10_000);
+    advance(STARE_HOLD_MIN_MS);
+    expect(kinds(sent)).toEqual(['stare', 'end']);
+
+    advance(10_000 - STARE_HOLD_MIN_MS);
+
+    expect(kinds(sent)).toEqual(['stare', 'end', 'stare']);
+  });
+
+  it('looks again a second after the cooldown when a startle came just before the idle stare', () => {
+    const { controller, state, sent, advance } = setup({ idleDelayMs: 90_000, cooldownMs: 90_000 });
+    state.cursor = NEAR;
+    controller.start();
+    advance(NEAR_REST_MS); // a startle at 2 s, so the cooldown runs until 92 s
+    expect(kinds(sent)).toEqual(['startle']);
+
+    advance(90_000 - NEAR_REST_MS); // the idle timer is due at 90 s and is refused
+    expect(kinds(sent)).toEqual(['startle', 'end']);
+    advance(2_999); // 92.999 s: the cooldown ended at 92 s, and one more second is waited
+    expect(kinds(sent)).toEqual(['startle', 'end']);
+    advance(1);
+
+    expect(kinds(sent)).toEqual(['startle', 'end', 'stare']);
+  });
+
+  it('still retries after the plain delay when no cooldown is running', () => {
+    const { controller, state, sent, advance } = setup({ idleDelayMs: 5_000, cooldownMs: 1_000 });
+    state.quiet = true;
+    controller.start();
+    advance(5_000);
+    state.quiet = false;
+    advance(4_999);
+    expect(sent).toEqual([]);
+    advance(1);
+
+    expect(kinds(sent)).toEqual(['stare']);
+  });
+
+  it('allows a second trigger once the given cooldown is up, and not before', () => {
+    const { controller, state, sent, advance } = setup({
+      idleDelayMs: 10_000,
+      cooldownMs: 4_000,
+    });
+    controller.start();
+    advance(10_000); // the idle stare, at 10 s
+    advance(STARE_HOLD_MIN_MS); // over at 11.5 s
+    state.cursor = NEAR;
+    advance(NEAR_REST_MS); // rested near at 13.5 s: only 3.5 s since the stare
+    expect(kinds(sent)).toEqual(['stare', 'end']);
+
+    controller.disturb();
+    advance(NEAR_REST_MS); // rested again at 15.5 s: 5.5 s since the stare
+
+    expect(kinds(sent)).toEqual(['stare', 'end', 'startle']);
+  });
+
+  it('keeps the five-minute cooldown when none is given', () => {
+    const { controller, state, sent, advance } = setup({ idleDelayMs: 5_000 });
+    controller.start();
+    advance(5_000);
+    advance(STARE_HOLD_MAX_MS);
+    state.cursor = NEAR;
+    advance(NEAR_REST_MS + 100);
+
+    expect(kinds(sent)).toEqual(['stare', 'end']);
+    expect(STARE_COOLDOWN_MS).toBe(5 * MINUTE);
+  });
+});
+
+describe('the startle comes again', () => {
+  const NEAR = { x: -50, y: 100 };
+
+  it('after the cursor moves more than 4 px and rests 2 s, without leaving the zone', () => {
+    const { controller, state, sent, advance } = setup({ cooldownMs: 1_000 });
+    state.cursor = NEAR;
+    controller.start();
+    advance(NEAR_REST_MS);
+    expect(kinds(sent)).toEqual(['startle']);
+    advance(STARE_HOLD_MAX_MS);
+
+    state.cursor = { x: NEAR.x + NEAR_MOVE_PX + 1, y: NEAR.y };
+    advance(NEAR_REST_MS + CURSOR_POLL_MS);
+
+    expect(kinds(sent)).toEqual(['startle', 'end', 'startle']);
+  });
+
+  it('not for a jitter of 4 px or less', () => {
+    const { controller, state, sent, advance } = setup({ cooldownMs: 1_000 });
+    state.cursor = NEAR;
+    controller.start();
+    advance(NEAR_REST_MS);
+    advance(STARE_HOLD_MAX_MS);
+
+    state.cursor = { x: NEAR.x + NEAR_MOVE_PX, y: NEAR.y };
+    advance(NEAR_REST_MS * 5);
+
+    expect(kinds(sent)).toEqual(['startle', 'end']);
   });
 });

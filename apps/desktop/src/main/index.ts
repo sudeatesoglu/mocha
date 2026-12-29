@@ -1,5 +1,6 @@
-import { existsSync } from 'node:fs';
+import { existsSync, realpathSync, statSync } from 'node:fs';
 import { readFile, realpath, rename, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
   BARE_LOOK,
@@ -94,6 +95,7 @@ import { createMemoryRepository } from './db/memory-repository.ts';
 import { createNeedsRepository } from './db/needs-repository.ts';
 import { openDatabase } from './db/open-database.ts';
 import { createSessionRepository } from './db/session-repository.ts';
+import { devUserDataFolder } from './dev-user-data.ts';
 import { registerAiHandlers } from './ipc/register-ai-handlers.ts';
 import { type ChatAccess, registerChatHandlers } from './ipc/register-chat-handlers.ts';
 import { registerIpcHandlers } from './ipc/register-ipc-handlers.ts';
@@ -197,15 +199,37 @@ function createTrayIcon() {
   return icon;
 }
 
-// Development keeps its own data, so a development build never upgrades
-// the installed app's database or writes test runs into its history. Set
-// before the lock and before ready, so Chromium's storage moves too.
-if (devServerUrl) app.setPath('userData', join(app.getPath('appData'), 'Mocha Dev'));
+// An unpackaged run (the dev server, `electron-vite preview`, `electron .` on a
+// local build) keeps its own data, so it never upgrades the installed app's
+// database or writes test runs into its history. Set before the lock and before
+// ready, so Chromium's storage moves too. MOCHA_DEV_USER_DATA asks for a
+// throwaway folder inside the system temporary folder instead; a bad value
+// stops the run, and never falls back to Mocha Dev. A packaged build keeps the
+// default folder.
+let devDataRejected = false;
+const devData = devUserDataFolder({
+  // A packaged build never reads the variable (the helper checks again).
+  value: app.isPackaged ? undefined : process.env['MOCHA_DEV_USER_DATA'],
+  isPackaged: app.isPackaged,
+  appData: app.getPath('appData'),
+  tmpdir: tmpdir(),
+  realpath: realpathSync,
+  isDirectory: (path) => statSync(path).isDirectory(),
+});
+if (devData && 'error' in devData) {
+  console.error(`[dev] MOCHA_DEV_USER_DATA ${devData.error}; not starting.`);
+  devDataRejected = true;
+  app.exit(1);
+} else if (devData) {
+  app.setPath('userData', devData.path);
+}
 // The app:// scheme must be declared before ready (a no-op for the pages in development).
 registerAppScheme(protocol);
 
 // Only one Mocha at a time: a second launch exits immediately.
-if (!app.requestSingleInstanceLock()) {
+if (devDataRejected) {
+  // Already exiting; nothing else may start.
+} else if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
   app.whenReady().then(async () => {
@@ -383,6 +407,9 @@ if (!app.requestSingleInstanceLock()) {
     // Focus sessions ("Focus with Mocha") go through the break rules
     // (ADR-0009). In development, MOCHA_DEV_FOCUS_MS shortens every session.
     const devFocusMs = devServerUrl ? Number(process.env['MOCHA_DEV_FOCUS_MS']) : Number.NaN;
+    // MOCHA_DEV_STARE_MS shortens the idle stare and the pause between stares, so each
+    // trigger can be seen. Only in development; packaged builds ignore it.
+    const devStareMs = devServerUrl ? Number(process.env['MOCHA_DEV_STARE_MS']) : Number.NaN;
     const startFocus = (minutes: FocusMinutes) =>
       breaks.dispatch({
         type: 'startFocus',
@@ -1351,6 +1378,9 @@ if (!app.requestSingleInstanceLock()) {
       random: Math.random,
       after,
       every,
+      ...(devStareMs > 0 && Number.isFinite(devStareMs)
+        ? { idleDelayMs: devStareMs, cooldownMs: devStareMs }
+        : {}),
       cursor: () => {
         const origin = window.getContentBounds();
         const point = screen.getCursorScreenPoint();

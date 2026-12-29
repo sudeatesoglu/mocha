@@ -160,6 +160,7 @@ export {
   ritualById,
   ritualDuration,
   ritualProgress,
+  STRETCH_CAUTION,
 } from './habits/rituals.ts';
 export { type SessionKind, sessionBoundary, sessionKind } from './habits/session-boundary.ts';
 export {
@@ -256,6 +257,7 @@ export {
   LANDING_STARE_CHANCE,
   LANDING_STARE_DELAY_MS,
   landingStares,
+  NEAR_MOVE_PX,
   NEAR_RADIUS_PX,
   NEAR_REST_MS,
   type NearRest,

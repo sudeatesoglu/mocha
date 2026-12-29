@@ -17,6 +17,55 @@ Mocha is a small desktop pet that sits on your screen and nudges you to take bre
 
 </div>
 
+## Two looks
+
+<table align="center">
+  <tr>
+    <td align="center">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/hero-dark.png">
+        <img src="docs/assets/readme/hero-light.png" width="240" alt="Baby Mocha, a small pixel-art raven in a top hat, breathing and blinking">
+      </picture>
+      <br><b>Baby</b>
+    </td>
+    <td align="center">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/adult-hero-dark.png">
+        <img src="docs/assets/readme/adult-hero-light.png" width="256" alt="Adult Mocha, a tall dark-blue pixel-art raven with raised head feathers, breathing and blinking">
+      </picture>
+      <br><b>Adult</b>
+    </td>
+  </tr>
+</table>
+
+<p align="center">Mocha comes in two looks. Choose Baby or Adult in <b>Settings → Appearance</b>.</p>
+
+<table align="center">
+  <tr>
+    <td align="center">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/adult-dressed-dark.png">
+        <img src="docs/assets/readme/adult-dressed-light.png" width="192" alt="Adult Mocha in a red scarf and a teal feather, hopping after a breath">
+      </picture>
+      <br><b>Dressed</b>
+    </td>
+    <td align="center">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/adult-breathe-dark.png">
+        <img src="docs/assets/readme/adult-breathe-light.png" width="192" alt="Adult Mocha breathes in and out, and a small pale cloud leaves its beak on the out-breath">
+      </picture>
+      <br><b>Breathe</b>
+    </td>
+    <td align="center">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/adult-stretch-dark.png">
+        <img src="docs/assets/readme/adult-stretch-light.png" width="192" alt="Adult Mocha shrugs its shoulders, reaches up, leans to one side and tilts its head">
+      </picture>
+      <br><b>Stretch</b>
+    </td>
+  </tr>
+</table>
+
 ## Meet Mocha
 
 <table>
@@ -70,7 +119,7 @@ Mocha is a small desktop pet that sits on your screen and nudges you to take bre
         <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/stretch-dark.png">
         <img src="docs/assets/readme/stretch-light.png" width="144" alt="Mocha rolls its shoulders, reaches up high and leans to each side">
       </picture>
-      <br><b>Stretch with it</b><br>It does every step with you.
+      <br><b>Stretch with it</b><br>It does every step with you. Move gently and only as far as feels comfortable. Skip any step that hurts or doesn't suit your body.
     </td>
     <td align="center" width="25%">
       <picture>
@@ -214,7 +263,7 @@ pnpm install
 pnpm dev
 ```
 
-Built with Electron, TypeScript and a small hand-written Canvas 2D engine. `pnpm lint && pnpm typecheck && pnpm test:coverage && pnpm build` runs every check, and `pnpm --filter @mocha/desktop generate:skin`, `generate:readme-art` and `generate:icon` redraw the placeholder skin, the README art and the app icon. Run them on Node 24: other versions compress the same pixels into different PNG bytes. In development, `MOCHA_DEV_WORK_MS=60000 pnpm dev` shortens the work stretch and `MOCHA_DEV_FOCUS_MS=60000` every focus session, so reminders and breaks can be tried without waiting. Development keeps its data in `~/Library/Application Support/Mocha Dev`, apart from the installed app's.
+Built with Electron, TypeScript and a small hand-written Canvas 2D engine. `pnpm lint && pnpm typecheck && pnpm test:coverage && pnpm build` runs every check, and `pnpm --filter @mocha/desktop generate:skin`, `generate:readme-art` and `generate:icon` redraw the placeholder skin, the README art and the app icon. Run them on Node 24: other versions compress the same pixels into different PNG bytes. In development, `MOCHA_DEV_WORK_MS=60000 pnpm dev` shortens the work stretch and `MOCHA_DEV_FOCUS_MS=60000` every focus session, so reminders and breaks can be tried without waiting. `MOCHA_DEV_STARE_MS=20000` makes the idle stare come after 20 s and cuts the pause between stares to 20 s, so each trigger can be seen. Every unpackaged run (`pnpm dev`, `electron-vite preview`, or `electron .` on a local build) keeps its data in `~/Library/Application Support/Mocha Dev`, apart from the installed app's; only a packaged build uses the installed app's folder. To check a development run without a person, `pnpm dev-check` (in `apps/desktop`) starts it on a throwaway folder and drives it with a fake cursor and screenshots; see [Checking the dev app](docs/dev-check.md). `MOCHA_DEV_USER_DATA=<an existing folder inside the system temporary folder>` makes an unpackaged run keep its data there instead, so a check can use a throwaway folder; any other value stops the run, and a packaged build ignores it.
 
 The browser extension lives in `apps/extension`: `pnpm build` puts it in `apps/extension/dist`, which Chrome loads unpacked. `pnpm docs:dev` serves the documentation site from `docs/`.
 

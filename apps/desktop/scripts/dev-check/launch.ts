@@ -1,0 +1,113 @@
+import { descendants, type PidRecord, parsePidRecord, parsePs, stillOurs } from './pids.ts';
+import { exposed, parseLsof } from './ports.ts';
+
+/** The fixed debug ports; both listen on 127.0.0.1 only. */
+export const CDP_PORT = 9223;
+export const INSPECT_PORT = 9229;
+
+/** What the launcher needs from the machine, injected so tests start and stop nothing real. */
+export interface LaunchDeps {
+  /** Starts the dev app with these arguments and environment; returns the PID of what it spawned. */
+  spawn(args: string[], env: Record<string, string>): number;
+  /** The output of `ps -axo pid,ppid`. */
+  ps(): string;
+  /** The output of `lsof -nP -iTCP:<port> -sTCP:LISTEN`. */
+  lsof(port: number): string;
+  /** Stops one process, by PID. */
+  kill(pid: number): void;
+  sleep(ms: number): Promise<void>;
+  readFile(path: string): string;
+  writeFile(path: string, data: string): void;
+  exists(path: string): boolean;
+}
+
+/** How long to wait for the ports, and how often to look. */
+export const START_WAIT_MS = 120_000;
+export const POLL_MS = 500;
+/** The file the app creates in its data folder, and the proof of which folder that is. */
+export const DATABASE_FILE = 'mocha.db';
+
+/** Where the PIDs of the run in `folder` are written: next to the folder, not inside the app's data. */
+export const pidFileFor = (folder: string): string => `${folder}.pids.json`;
+
+const listening = (deps: LaunchDeps, port: number) => parseLsof(deps.lsof(port));
+
+/** Stops what `record` started, one process at a time, deepest first; says which it stopped. */
+async function stopRecord(deps: LaunchDeps, record: PidRecord): Promise<number[]> {
+  const stopped: number[] = [];
+  for (const pid of stillOurs(record, parsePs(deps.ps()))) {
+    deps.kill(pid);
+    stopped.push(pid);
+    await deps.sleep(POLL_MS);
+  }
+  return stopped;
+}
+
+export interface StartOptions {
+  /** The run's throwaway data folder, passed as MOCHA_DEV_USER_DATA. */
+  readonly folder: string;
+  /** Other development variables, such as MOCHA_DEV_STARE_MS. */
+  readonly env?: Record<string, string>;
+}
+
+/**
+ * Starts the dev app on the throwaway folder with both debug ports on 127.0.0.1, and writes down
+ * every process it started. It refuses when a port is busy, and stops what it started when the
+ * ports never come up or listen on more than the loopback.
+ */
+export async function startDev(deps: LaunchDeps, options: StartOptions): Promise<PidRecord> {
+  for (const port of [CDP_PORT, INSPECT_PORT]) {
+    if (listening(deps, port).length > 0)
+      throw new Error(`port ${port} is busy; nothing was started`);
+  }
+  const root = deps.spawn(
+    [
+      'exec',
+      'electron-vite',
+      'dev',
+      '--remoteDebuggingPort',
+      String(CDP_PORT),
+      '--inspect',
+      String(INSPECT_PORT),
+    ],
+    { ...options.env, MOCHA_DEV_USER_DATA: options.folder },
+  );
+  const record = (): PidRecord => ({ root, pids: descendants(root, parsePs(deps.ps())) });
+  // Written at once, so a run that never comes up can still be stopped.
+  deps.writeFile(pidFileFor(options.folder), JSON.stringify({ root, pids: [root] }));
+
+  let waited = 0;
+  while (listening(deps, CDP_PORT).length === 0 || listening(deps, INSPECT_PORT).length === 0) {
+    if (waited >= START_WAIT_MS) {
+      await stopRecord(deps, record());
+      throw new Error('the debug ports did not come up');
+    }
+    await deps.sleep(POLL_MS);
+    waited += POLL_MS;
+  }
+
+  // The app makes its database in its data folder when it starts. Seeing it in the run folder
+  // proves the app really uses that folder, and so not Mocha Dev or the installed app's.
+  while (!deps.exists(`${options.folder}/${DATABASE_FILE}`)) {
+    if (waited >= START_WAIT_MS) {
+      await stopRecord(deps, record());
+      throw new Error('the app did not make its database in the run folder; stopped');
+    }
+    await deps.sleep(POLL_MS);
+    waited += POLL_MS;
+  }
+
+  const wide = exposed([...listening(deps, CDP_PORT), ...listening(deps, INSPECT_PORT)]);
+  const started = record();
+  deps.writeFile(pidFileFor(options.folder), JSON.stringify(started));
+  if (wide.length > 0) {
+    await stopRecord(deps, started);
+    throw new Error(`a debug port listens beyond 127.0.0.1 (${wide[0]?.address}); stopped`);
+  }
+  return started;
+}
+
+/** Stops the run in `folder`: only the processes it recorded, and only while still under its root. */
+export async function stopDev(deps: LaunchDeps, folder: string): Promise<number[]> {
+  return stopRecord(deps, parsePidRecord(deps.readFile(pidFileFor(folder))));
+}

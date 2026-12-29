@@ -2,6 +2,7 @@ import { basename, join } from 'node:path';
 import { type DebugDeps, loopbackUrl } from './inspector.ts';
 import {
   CDP_PORT,
+  chromeLogFor,
   DATABASE_FILE,
   type LaunchDeps,
   POLL_MS,
@@ -23,10 +24,20 @@ export const PACKAGED_CDP_PORT = 9333;
 /** Every window of the packaged app loads from here (never `file://`). */
 export const APP_ORIGIN = 'app://mocha/';
 
+/**
+ * Where the windows of a packaged app load from: `app` is the app protocol (#287), `file` is
+ * the app.asar itself, which is what a build without that protocol does.
+ */
+export const ORIGINS = ['app', 'file'] as const;
+export type Origin = (typeof ORIGINS)[number];
+/** Every window of a `file` run is a file inside the app's own archive. */
+export const ASAR_MARK = '/Contents/Resources/app.asar/';
+
 /** What a packaged run writes next to its folder; its absence means a development run. */
 export interface RunMarker {
   readonly kind: 'packaged';
   readonly port: number;
+  readonly origin: Origin;
 }
 
 /** Reads a run marker. Anything that is not exactly a packaged run on its port is refused. */
@@ -47,7 +58,11 @@ export function parseRunMarker(text: string): RunMarker {
   ) {
     throw new Error('the run marker is not a packaged run on the packaged port; refused');
   }
-  return { kind: 'packaged', port: PACKAGED_CDP_PORT };
+  // A marker written before `origin` existed means the app protocol.
+  const origin = 'origin' in value ? value.origin : 'app';
+  if (origin !== 'app' && origin !== 'file')
+    throw new Error('the run marker has an unknown origin; refused');
+  return { kind: 'packaged', port: PACKAGED_CDP_PORT, origin };
 }
 
 /** What the bundle check reads, injected so tests need no real bundle. */
@@ -119,6 +134,9 @@ export const packagedArgs = (folder: string): string[] => [
   `--user-data-dir=${folder}`,
   '--use-mock-keychain',
   `--remote-debugging-port=${PACKAGED_CDP_PORT}`,
+  // Chromium's own log, next to the run folder, for `check-packaged` to read.
+  '--enable-logging=file',
+  `--log-file=${chromeLogFor(folder)}`,
 ];
 
 /** What the packaged start needs from the machine, injected so tests start and stop nothing real. */
@@ -141,6 +159,8 @@ export interface PackagedOptions {
   readonly folder: string;
   /** The system temporary folder the bundle must be in. */
   readonly tmpdir: string;
+  /** Where the windows must load from; the app protocol unless said otherwise. */
+  readonly origin?: Origin;
 }
 
 /**
@@ -173,7 +193,11 @@ export async function startPackaged(
   if (listening().length > 0) {
     throw new Error(`port ${PACKAGED_CDP_PORT} is busy; nothing was started`);
   }
-  const marker: RunMarker = { kind: 'packaged', port: PACKAGED_CDP_PORT };
+  const marker: RunMarker = {
+    kind: 'packaged',
+    port: PACKAGED_CDP_PORT,
+    origin: options.origin ?? 'app',
+  };
   const root = deps.spawn(executable, packagedArgs(options.folder));
   const file = pidFileFor(options.folder);
   let record = recordOf(root, parsePs(deps.ps()));
@@ -241,6 +265,20 @@ export function assertAppProtocol(targets: readonly Target[]): string[] {
 }
 
 /**
+ * Whether every window loaded from where `origin` says. For `file`: at least one page, and every
+ * page a `file://` address inside the app's own `app.asar`, so nothing outside the bundle.
+ */
+export function assertPageOrigin(targets: readonly Target[], origin: Origin): string[] {
+  if (origin === 'app') return assertAppProtocol(targets);
+  const pages = targets.filter((target) => target.type === 'page').map((target) => target.url);
+  if (pages.length === 0) throw new Error('the app has no window');
+  const other = pages.find((url) => !url.startsWith('file://') || !url.includes(ASAR_MARK));
+  if (other !== undefined)
+    throw new Error(`a window did not load from the app's archive: ${other}`);
+  return pages;
+}
+
+/**
  * Starts the run, then proves with `verify` that it is the run's own and loaded right. When that
  * fails, everything the run started is stopped and the error is raised.
  */
@@ -288,7 +326,10 @@ export interface WindowDeps {
  * window that has not loaded yet shows as `about:blank`), then applies the strict check. A
  * window from `file://` or anywhere else is not blank, so it fails at once.
  */
-export async function awaitAppProtocol(deps: WindowDeps): Promise<string[]> {
+export async function awaitAppProtocol(
+  deps: WindowDeps,
+  origin: Origin = 'app',
+): Promise<string[]> {
   let targets = await deps.targets();
   const loading = (list: readonly Target[]) => {
     const pages = list.filter((target) => target.type === 'page');
@@ -298,7 +339,7 @@ export async function awaitAppProtocol(deps: WindowDeps): Promise<string[]> {
     await deps.sleep(POLL_MS);
     targets = await deps.targets();
   }
-  return assertAppProtocol(targets);
+  return assertPageOrigin(targets, origin);
 }
 
 /** What the checks of a packaged run read. */
@@ -313,7 +354,11 @@ export interface OwnedDeps extends Pick<LaunchDeps, 'readFile' | 'ps' | 'lsof'> 
  * its start time), and every window loaded from `app://mocha/`. Another browser on that port, a
  * port open to the network or a window from `file://` is refused, never captured.
  */
-export async function assertPackagedOwned(deps: OwnedDeps, folder: string): Promise<void> {
+export async function assertPackagedOwned(
+  deps: OwnedDeps,
+  folder: string,
+  origin: Origin = 'app',
+): Promise<void> {
   const listeners = parseLsof(deps.lsof(PACKAGED_CDP_PORT));
   if (listeners.length === 0) {
     throw new Error(`nothing of the run listens on port ${PACKAGED_CDP_PORT}`);
@@ -326,7 +371,7 @@ export async function assertPackagedOwned(deps: OwnedDeps, folder: string): Prom
   if (listeners.some((listener) => !ours.includes(listener.pid))) {
     throw new Error(`port ${PACKAGED_CDP_PORT} is held by a process this run did not start`);
   }
-  assertAppProtocol(await deps.targets());
+  assertPageOrigin(await deps.targets(), origin);
 }
 
 /** What choosing the capture port reads. */
@@ -350,8 +395,8 @@ export async function capturePort(
     await devCheck();
     return CDP_PORT;
   }
-  const { port } = parseRunMarker(deps.readFile(marker));
-  await assertPackagedOwned(deps, folder);
+  const { port, origin } = parseRunMarker(deps.readFile(marker));
+  await assertPackagedOwned(deps, folder, origin);
   return port;
 }
 

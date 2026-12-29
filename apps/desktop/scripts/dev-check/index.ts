@@ -4,21 +4,27 @@
 // which hold the rules and are unit-tested; keep logic out of this file.
 import { execFileSync, spawn } from 'node:child_process';
 import {
+  appendFileSync,
   closeSync,
+  copyFileSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
   openSync,
+  readdirSync,
   readFileSync,
   readSync,
   realpathSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { parseArgs, USAGE } from './args.ts';
 import { readAsarFile } from './asar.ts';
 import { capture } from './capture.ts';
+import { checkPackaged } from './check.ts';
+import { collect } from './collect.ts';
 import { settingsFixture } from './fixture.ts';
 import { injectScript } from './inject.ts';
 import { connectVerified, type DebugDeps, type SocketLike } from './inspector.ts';
@@ -49,6 +55,7 @@ import {
   seedSettings,
   shotsFolderOf,
 } from './run-folder.ts';
+import { scanFiles } from './scan.ts';
 
 const run = (command: string, args: string[]): string => {
   try {
@@ -159,9 +166,12 @@ if (command.kind === 'start') {
       sounds: command.sounds,
     }),
   );
-  const options = { bundle: command.app, folder, tmpdir: tmpdir() };
+  const options = { bundle: command.app, folder, tmpdir: tmpdir(), origin: command.origin };
   const record = await startPackagedVerified(packagedDeps, options, async () => {
-    await awaitAppProtocol({ targets: () => listTargets(debug), sleep: deps.sleep });
+    await awaitAppProtocol(
+      { targets: () => listTargets(debug), sleep: deps.sleep },
+      command.origin,
+    );
   });
   out({ folder, ...record });
 } else if (command.kind === 'stop') {
@@ -199,6 +209,56 @@ if (command.kind === 'start') {
     files: await capture(
       { ...debug, ...clock, writeFile: (path, data) => writeFileSync(path, data) },
       { port, outDir, seconds: command.seconds, everyMs: command.everyMs },
+    ),
+  });
+} else if (command.kind === 'check-packaged') {
+  const folder = assertRunFolder(folderFs, command.folder, tmpdir());
+  const summary = await checkPackaged(
+    { ...deps, ...debug, targets: () => listTargets(debug) },
+    folder,
+    command.seconds,
+  );
+  out(summary);
+  if (!summary.ok) process.exitCode = 1;
+} else if (command.kind === 'scan') {
+  const names = readdirSync(command.dir, { recursive: true, encoding: 'utf8' }).filter((name) =>
+    statSync(`${command.dir}/${name}`).isFile(),
+  );
+  const problems = scanFiles(
+    names.map((name) =>
+      name.endsWith('.png')
+        ? { name }
+        : { name, text: readFileSync(`${command.dir}/${name}`, 'utf8') },
+    ),
+  );
+  if (problems.length > 0) {
+    process.stderr.write(`${problems.join('\n')}\n`);
+    process.exitCode = 1;
+  } else {
+    out({ scanned: names.length });
+  }
+} else if (command.kind === 'collect') {
+  const folder = assertRunFolder(folderFs, command.folder, tmpdir());
+  mkdirSync(command.outDir, { recursive: true });
+  out({
+    files: collect(
+      {
+        readFile: (path) => readFileSync(path, 'utf8'),
+        appendFile: (path, data) => appendFileSync(path, data),
+        listDir: (path) => readdirSync(path),
+        copyFile: (from, to) => copyFileSync(from, to),
+      },
+      {
+        folder,
+        outDir: command.outDir,
+        label: command.label,
+        checkFile: command.check,
+        redactions: {
+          runFolder: [...new Set([command.folder, folder])],
+          bundle: [...new Set([command.bundle, realpathSync(command.bundle)])],
+          home: process.env['HOME'],
+        },
+      },
     ),
   });
 } else {

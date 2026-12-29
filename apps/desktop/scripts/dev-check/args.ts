@@ -1,4 +1,5 @@
 import { FIXTURE_LOOKS, type FixtureLook } from './fixture.ts';
+import { ORIGINS, type Origin } from './packaged.ts';
 
 /** What the command line asks for. */
 export type Command =
@@ -11,6 +12,7 @@ export type Command =
   | {
       readonly kind: 'start-packaged';
       readonly app: string;
+      readonly origin: Origin;
       readonly look?: FixtureLook;
       readonly perch: boolean;
       readonly sounds: boolean;
@@ -24,10 +26,20 @@ export type Command =
       readonly seconds: number;
       readonly everyMs: number;
     }
+  | { readonly kind: 'check-packaged'; readonly folder: string; readonly seconds: number }
+  | { readonly kind: 'scan'; readonly dir: string }
+  | {
+      readonly kind: 'collect';
+      readonly folder: string;
+      readonly outDir: string;
+      readonly label: FixtureLook;
+      readonly check: string;
+      readonly bundle: string;
+    }
   | { readonly kind: 'error'; readonly message: string };
 
 export const USAGE =
-  'usage: pnpm dev-check start [--look baby|adult] [--perch] [--sounds] | start-packaged <Mocha Smoke.app> [--look baby|adult] [--perch] [--sounds] | stop <folder> | clean <folder> | inject <folder> <script.json> | capture <folder> [--seconds N] [--every MS]';
+  'usage: pnpm dev-check start [--look baby|adult] [--perch] [--sounds] | start-packaged <Mocha Smoke.app> [--look baby|adult] [--perch] [--sounds] [--origin app|file] | check-packaged <folder> [--seconds N] | scan <dir> | collect <folder> <outDir> --label baby|adult --check <file> --bundle <app> | stop <folder> | clean <folder> | inject <folder> <script.json> | capture <folder> [--seconds N] [--every MS]';
 
 /** The defaults of `capture`. */
 export const DEFAULT_SECONDS = 10;
@@ -54,6 +66,14 @@ export function parseArgs(argv: readonly string[]): Command {
     return { kind: 'inject', folder, script };
   }
   if (command === 'capture') return parseCapture(rest);
+  if (command === 'check-packaged') return parseCheck(rest);
+  if (command === 'scan') {
+    const [dir, ...extra] = rest;
+    if (dir === undefined || dir.startsWith('--')) return error('scan needs a folder');
+    if (extra.length > 0) return error('scan takes one folder');
+    return { kind: 'scan', dir };
+  }
+  if (command === 'collect') return parseCollect(rest);
   if (command !== 'start' && command !== 'start-packaged') {
     return error(command === undefined ? 'no command' : `unknown command "${command}"`);
   }
@@ -66,11 +86,17 @@ export function parseArgs(argv: readonly string[]): Command {
   let look: FixtureLook | undefined;
   let perch = false;
   let sounds = false;
+  let origin: Origin = 'app';
   for (let index = 0; index < rest.length; index += 1) {
     const arg = rest[index];
     if (arg === '--perch') perch = true;
     else if (arg === '--sounds') sounds = true;
-    else if (arg === '--look') {
+    else if (arg === '--origin' && app !== undefined) {
+      const value = rest[index + 1];
+      if (!ORIGINS.includes(value as Origin)) return error('--origin needs app or file');
+      origin = value as Origin;
+      index += 1;
+    } else if (arg === '--look') {
       const value = rest[index + 1];
       if (value === undefined || value.startsWith('--')) return error('--look needs baby or adult');
       if (!FIXTURE_LOOKS.includes(value as FixtureLook)) return error(`unknown look "${value}"`);
@@ -81,7 +107,7 @@ export function parseArgs(argv: readonly string[]): Command {
   const options = look === undefined ? { perch, sounds } : { look, perch, sounds };
   return app === undefined
     ? { kind: 'start', ...options }
-    : { kind: 'start-packaged', app, ...options };
+    : { kind: 'start-packaged', app, origin, ...options };
 }
 
 function parseCapture(rest: readonly string[]): Command {
@@ -100,4 +126,55 @@ function parseCapture(rest: readonly string[]): Command {
     else everyMs = value;
   }
   return { kind: 'capture', folder, seconds, everyMs };
+}
+
+/** The defaults and limits of `check-packaged`. */
+export const DEFAULT_CHECK_SECONDS = 10;
+export const MAX_CHECK_SECONDS = 600;
+
+function parseCheck(rest: readonly string[]): Command {
+  const [folder, ...flags] = rest;
+  if (folder === undefined || folder.startsWith('--'))
+    return error('check-packaged needs a folder');
+  let seconds = DEFAULT_CHECK_SECONDS;
+  if (flags.length > 0) {
+    const value = Number(flags[1]);
+    if (flags[0] !== '--seconds' || flags.length !== 2) {
+      return error(`unknown argument "${flags[0]}"`);
+    }
+    if (!(value > 0 && value <= MAX_CHECK_SECONDS)) {
+      return error(`--seconds must be above 0 and at most ${MAX_CHECK_SECONDS}`);
+    }
+    seconds = value;
+  }
+  return { kind: 'check-packaged', folder, seconds };
+}
+
+function parseCollect(rest: readonly string[]): Command {
+  const [folder, outDir, ...flags] = rest;
+  if (
+    folder === undefined ||
+    outDir === undefined ||
+    folder.startsWith('--') ||
+    outDir.startsWith('--')
+  ) {
+    return error('collect needs a folder and an output folder');
+  }
+  const given = new Map<string, string>();
+  for (let index = 0; index < flags.length; index += 2) {
+    const name = flags[index] as string;
+    const value = flags[index + 1];
+    if (!['--label', '--check', '--bundle'].includes(name))
+      return error(`unknown argument "${name}"`);
+    if (value === undefined || value.startsWith('--')) return error(`${name} needs a value`);
+    given.set(name, value);
+  }
+  const label = given.get('--label');
+  const check = given.get('--check');
+  const bundle = given.get('--bundle');
+  if (label === undefined || check === undefined || bundle === undefined) {
+    return error('collect needs --label, --check and --bundle');
+  }
+  if (!FIXTURE_LOOKS.includes(label as FixtureLook)) return error(`unknown look "${label}"`);
+  return { kind: 'collect', folder, outDir, label: label as FixtureLook, check, bundle };
 }

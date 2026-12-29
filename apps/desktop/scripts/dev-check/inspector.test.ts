@@ -107,6 +107,37 @@ describe('debuggerUrl', () => {
   });
 });
 
+describe('createRpc events', () => {
+  it('hands what the debugger sends on its own to the listener, and matches no call to it', async () => {
+    const { fake } = socket((m) => ({ result: { echoed: m.method } }));
+    const seen: Array<{ method: string; params: unknown }> = [];
+    const rpc = createRpc(fake, (event) => seen.push(event));
+    fake.onmessage?.({ data: JSON.stringify({ method: 'Log.entryAdded', params: { a: 1 } }) });
+    fake.onmessage?.({ data: JSON.stringify({ method: 'Runtime.executionContextCreated' }) });
+    expect(seen).toEqual([
+      { method: 'Log.entryAdded', params: { a: 1 } },
+      { method: 'Runtime.executionContextCreated', params: undefined },
+    ]);
+    expect(await rpc.call('A', {})).toEqual({ echoed: 'A' });
+  });
+
+  it('ignores a message that is neither an answer nor an event', () => {
+    const { fake } = socket(() => ({ result: {} }));
+    const seen: unknown[] = [];
+    createRpc(fake, (event) => seen.push(event));
+    fake.onmessage?.({ data: '{}' });
+    expect(seen).toEqual([]);
+  });
+
+  it('ignores events when nobody listens', () => {
+    const { fake } = socket(() => ({ result: {} }));
+    createRpc(fake);
+    expect(() =>
+      fake.onmessage?.({ data: JSON.stringify({ method: 'Log.entryAdded', params: {} }) }),
+    ).not.toThrow();
+  });
+});
+
 describe('createRpc', () => {
   it('matches each answer to its call by id', async () => {
     const { fake, sent } = socket((m) => ({ result: { echoed: m.method } }));

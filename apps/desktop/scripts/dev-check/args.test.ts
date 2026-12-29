@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseArgs } from './args.ts';
+import { DEFAULT_CHECK_SECONDS, MAX_CHECK_SECONDS, parseArgs } from './args.ts';
 
 describe('parseArgs: start', () => {
   it('starts with nothing set when there are no flags', () => {
@@ -125,6 +125,7 @@ describe('parseArgs: start-packaged', () => {
     expect(parseArgs(['start-packaged', '/tmp/x/Mocha Smoke.app'])).toEqual({
       kind: 'start-packaged',
       app: '/tmp/x/Mocha Smoke.app',
+      origin: 'app',
       perch: false,
       sounds: false,
     });
@@ -133,6 +134,7 @@ describe('parseArgs: start-packaged', () => {
     ).toEqual({
       kind: 'start-packaged',
       app: '/tmp/x/A.app',
+      origin: 'app',
       look: 'adult',
       perch: true,
       sounds: true,
@@ -151,5 +153,122 @@ describe('parseArgs: start-packaged', () => {
       kind: 'error',
       message: 'unknown argument "--loud"',
     });
+  });
+});
+
+describe('parseArgs: start-packaged --origin', () => {
+  it('takes app or file, in any place after the path', () => {
+    expect(parseArgs(['start-packaged', '/a.app', '--origin', 'file', '--perch'])).toEqual({
+      kind: 'start-packaged',
+      app: '/a.app',
+      origin: 'file',
+      perch: true,
+      sounds: false,
+    });
+    expect(parseArgs(['start-packaged', '/a.app', '--origin', 'app'])).toMatchObject({
+      origin: 'app',
+    });
+  });
+
+  it.each([[['--origin']], [['--origin', 'web']], [['--origin', '--perch']]])(
+    'refuses %j',
+    (flags) => {
+      expect(parseArgs(['start-packaged', '/a.app', ...flags])).toEqual({
+        kind: 'error',
+        message: '--origin needs app or file',
+      });
+    },
+  );
+
+  it('is not an argument of start, which has no packaged windows', () => {
+    expect(parseArgs(['start', '--origin', 'file'])).toEqual({
+      kind: 'error',
+      message: 'unknown argument "--origin"',
+    });
+  });
+});
+
+describe('parseArgs: check-packaged', () => {
+  it('takes a folder and, optionally, the seconds to watch', () => {
+    expect(parseArgs(['check-packaged', '/tmp/run'])).toEqual({
+      kind: 'check-packaged',
+      folder: '/tmp/run',
+      seconds: DEFAULT_CHECK_SECONDS,
+    });
+    expect(parseArgs(['check-packaged', '/tmp/run', '--seconds', '30'])).toEqual({
+      kind: 'check-packaged',
+      folder: '/tmp/run',
+      seconds: 30,
+    });
+  });
+
+  it.each([
+    [[], 'check-packaged needs a folder'],
+    [['--seconds'], 'check-packaged needs a folder'],
+    [['/tmp/run', '--every', '5'], 'unknown argument "--every"'],
+    [['/tmp/run', '--seconds'], 'unknown argument "--seconds"'],
+    [['/tmp/run', '--seconds', '0'], `--seconds must be above 0 and at most ${MAX_CHECK_SECONDS}`],
+    [['/tmp/run', '--seconds', 'x'], `--seconds must be above 0 and at most ${MAX_CHECK_SECONDS}`],
+    [
+      ['/tmp/run', '--seconds', '601'],
+      `--seconds must be above 0 and at most ${MAX_CHECK_SECONDS}`,
+    ],
+  ])('refuses %j', (rest, message) => {
+    expect(parseArgs(['check-packaged', ...rest])).toEqual({ kind: 'error', message });
+  });
+});
+
+describe('parseArgs: scan', () => {
+  it('takes one folder', () => {
+    expect(parseArgs(['scan', '/tmp/out'])).toEqual({ kind: 'scan', dir: '/tmp/out' });
+  });
+
+  it.each([
+    [[], 'scan needs a folder'],
+    [['--x'], 'scan needs a folder'],
+    [['/a', '/b'], 'scan takes one folder'],
+  ])('refuses %j', (rest, message) => {
+    expect(parseArgs(['scan', ...rest])).toEqual({ kind: 'error', message });
+  });
+});
+
+describe('parseArgs: collect', () => {
+  const full = [
+    '/tmp/run',
+    '/tmp/out',
+    '--label',
+    'adult',
+    '--check',
+    '/tmp/c.json',
+    '--bundle',
+    '/tmp/M.app',
+  ];
+
+  it('takes a run folder, an output folder, a look, the check file and the bundle', () => {
+    expect(parseArgs(['collect', ...full])).toEqual({
+      kind: 'collect',
+      folder: '/tmp/run',
+      outDir: '/tmp/out',
+      label: 'adult',
+      check: '/tmp/c.json',
+      bundle: '/tmp/M.app',
+    });
+  });
+
+  it.each([
+    [[], 'collect needs a folder and an output folder'],
+    [['/tmp/run'], 'collect needs a folder and an output folder'],
+    [['--x', '/tmp/out'], 'collect needs a folder and an output folder'],
+    [['/tmp/run', '--x'], 'collect needs a folder and an output folder'],
+    [['/tmp/run', '/tmp/out', '--loud', 'x'], 'unknown argument "--loud"'],
+    [['/tmp/run', '/tmp/out', '--label'], '--label needs a value'],
+    [['/tmp/run', '/tmp/out', '--label', '--check'], '--label needs a value'],
+    [['/tmp/run', '/tmp/out', '--label', 'adult'], 'collect needs --label, --check and --bundle'],
+    [
+      ['/tmp/run', '/tmp/out', '--label', 'raven', '--check', 'c', '--bundle', 'b'],
+      'unknown look "raven"',
+    ],
+  ])('refuses %j', (rest, message) => {
+    expect(parseArgs(['collect', ...rest])).toEqual({ kind: 'error', message });
   });
 });

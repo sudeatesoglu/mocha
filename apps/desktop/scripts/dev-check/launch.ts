@@ -41,7 +41,6 @@ export const pidFileFor = (folder: string): string => `${folder}.pids.json`;
 export const chromeLogFor = (folder: string): string => `${folder}.chrome.log`;
 
 /** Where a packaged run says what kind of run it is; a development run has no such file. */
-
 export const runMarkerFor = (folder: string): string => `${folder}.run.json`;
 
 const listening = (deps: LaunchDeps, port: number) => parseLsof(deps.lsof(port));

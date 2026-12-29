@@ -8,7 +8,14 @@ import {
   loopbackUrl,
   type Rpc,
 } from './inspector.ts';
-import { chromeLogFor, POLL_MS, runMarkerFor } from './launch.ts';
+import {
+  chromeLogFor,
+  type LaunchDeps,
+  POLL_MS,
+  runMarkerFor,
+  type StopResult,
+  stopDev,
+} from './launch.ts';
 import {
   assertPackagedOwned,
   type OwnedDeps,
@@ -43,6 +50,13 @@ export interface LogReport {
 const cut = (line: string): string =>
   line.length > MAX_LINE_CHARS ? `${line.slice(0, MAX_LINE_CHARS)}…` : line;
 
+/** What one line of Chromium's log is: the name of the deny pattern it matches, noise, or neither. */
+function kindOfLine(line: string): { denied: string } | 'noise' | undefined {
+  const hit = DENY_PATTERNS.find(({ pattern }) => pattern.test(line));
+  if (hit !== undefined) return { denied: hit.name };
+  return /:ERROR:/.test(line) ? 'noise' : undefined;
+}
+
 /** Sorts the lines of Chromium's log into the app's errors and the noise at error level. */
 export function classifyLog(text: string): LogReport {
   const denied: string[] = [];
@@ -50,10 +64,11 @@ export function classifyLog(text: string): LogReport {
   let deniedCount = 0;
   let noiseCount = 0;
   for (const line of text.split('\n')) {
-    if (DENY_PATTERNS.some(({ pattern }) => pattern.test(line))) {
+    const kind = kindOfLine(line);
+    if (typeof kind === 'object') {
       deniedCount += 1;
       if (denied.length < MAX_LINES) denied.push(cut(line));
-    } else if (/:ERROR:/.test(line)) {
+    } else if (kind === 'noise') {
       noiseCount += 1;
       if (noise.length < MAX_LINES) noise.push(cut(line));
     }
@@ -236,4 +251,55 @@ export async function checkPackaged(
     chromium,
     pet,
   };
+}
+
+/** What is said about Chromium's log after a run stopped: names and counts, never line text. */
+export interface LogCounts {
+  /** How many lines matched each deny pattern. */
+  readonly denied: Record<string, number>;
+  readonly noise: number;
+}
+
+/**
+ * Counts the lines of Chromium's log by deny pattern and as noise. It reports no line text, for a
+ * log that is printed where anyone can read it.
+ */
+export function countLog(text: string): LogCounts {
+  const denied: Record<string, number> = {};
+  let noise = 0;
+  for (const line of text.split('\n')) {
+    const kind = kindOfLine(line);
+    if (typeof kind === 'object') denied[kind.denied] = (denied[kind.denied] ?? 0) + 1;
+    else if (kind === 'noise') noise += 1;
+  }
+  return { denied, noise };
+}
+
+/** What `stop` reads: everything it needs to stop a run, and to know whether it is a packaged one. */
+export type StopDeps = LaunchDeps;
+
+export interface StopReport extends StopResult {
+  /** Only for a packaged run: what its Chromium log held once every process had exited. */
+  readonly log?: LogCounts | { readonly missing: true };
+  /** False when something is still alive, or the log of a packaged run has an error of the app. */
+  readonly ok: boolean;
+}
+
+/**
+ * Stops the run in `folder`, everything it recorded first. Then, for a packaged run only (it has
+ * a marker) and only when nothing of it is alive, reads Chromium's log once: a missing log or any
+ * line that matches a deny pattern fails, noise is counted. A development run is stopped as before.
+ */
+export async function stopRun(deps: StopDeps, folder: string): Promise<StopReport> {
+  const result = await stopDev(deps, folder);
+  const alive = result.stillAlive.length > 0;
+  if (!deps.exists(runMarkerFor(folder)) || alive) return { ...result, ok: !alive };
+  let log: StopReport['log'];
+  try {
+    log = countLog(deps.readFile(chromeLogFor(folder)));
+  } catch {
+    log = { missing: true };
+  }
+  const clean = 'denied' in log && Object.keys(log.denied).length === 0;
+  return { ...result, log, ok: clean };
 }

@@ -2,7 +2,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { rendererErrorReportSchema } from './schemas.ts';
 import { isTrustedSenderUrl, senderUrl, validated } from './validate.ts';
 
-const PROD_URL = 'file:///Applications/Mocha.app/Contents/Resources/app/out/renderer/index.html';
+const PROD_URL = 'app://mocha/index.html';
+const FILE_URL = 'file:///Applications/Mocha.app/Contents/Resources/app/out/renderer/index.html';
 const DEV_URL = 'http://localhost:5173/';
 const APP_URL = 'app://mocha/reminder.html';
 
@@ -15,7 +16,13 @@ describe('isTrustedSenderUrl', () => {
     expect(isTrustedSenderUrl(`${PROD_URL}?window=overlay#top`, [PROD_URL])).toBe(true);
   });
 
-  it('rejects a different local file', () => {
+  it('rejects another page of the app', () => {
+    expect(isTrustedSenderUrl('app://mocha/tower.html', [PROD_URL])).toBe(false);
+  });
+
+  it('never trusts file: pages, not even the exact URL the app used to load', () => {
+    expect(isTrustedSenderUrl(FILE_URL, [FILE_URL])).toBe(false);
+    expect(isTrustedSenderUrl(FILE_URL, [PROD_URL])).toBe(false);
     expect(isTrustedSenderUrl('file:///Users/someone/Downloads/evil.html', [PROD_URL])).toBe(false);
   });
 
@@ -58,8 +65,8 @@ describe('isTrustedSenderUrl', () => {
     });
 
     it('rejects a different scheme in both directions', () => {
-      expect(isTrustedSenderUrl(PROD_URL, [APP_URL])).toBe(false);
-      expect(isTrustedSenderUrl(APP_URL, [PROD_URL])).toBe(false);
+      expect(isTrustedSenderUrl(FILE_URL, [APP_URL])).toBe(false);
+      expect(isTrustedSenderUrl(APP_URL, [FILE_URL])).toBe(false);
       expect(isTrustedSenderUrl('file://mocha/reminder.html', [APP_URL])).toBe(false);
       expect(isTrustedSenderUrl('https://mocha/reminder.html', [APP_URL])).toBe(false);
     });

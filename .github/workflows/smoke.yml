@@ -117,9 +117,8 @@ jobs:
         working-directory: apps/desktop
         shell: bash
         run: |
-          # `--origin file` until #287 (the app protocol) is in the app; #287 removes it.
           node scripts/dev-check/index.ts start-packaged "$SMOKE_OUT/mac-arm64/Mocha Smoke.app" \
-            --look adult --origin file | tee "$RUNNER_TEMP/start-adult.json"
+            --look adult | tee "$RUNNER_TEMP/start-adult.json"
           echo "RUN_FOLDER=$(node -p "require(process.env.RUNNER_TEMP + '/start-adult.json').folder")" >> "$GITHUB_ENV"
 
       - name: Check the Adult look
@@ -174,9 +173,8 @@ jobs:
         working-directory: apps/desktop
         shell: bash
         run: |
-          # `--origin file` until #287 (the app protocol) is in the app; #287 removes it.
           node scripts/dev-check/index.ts start-packaged "$SMOKE_OUT/mac-arm64/Mocha Smoke.app" \
-            --look baby --origin file | tee "$RUNNER_TEMP/start-baby.json"
+            --look baby | tee "$RUNNER_TEMP/start-baby.json"
           echo "RUN_FOLDER=$(node -p "require(process.env.RUNNER_TEMP + '/start-baby.json').folder")" >> "$GITHUB_ENV"
 
       - name: Check the Baby look

@@ -8,7 +8,7 @@ vi.mock('electron', () => ({
   ipcMain: { on: (channel: string, handler: Handler) => ipc.handlers.set(channel, handler) },
 }));
 
-const TRUSTED = 'file:///app/out/renderer/reminder.html';
+const TRUSTED = 'app://mocha/reminder.html';
 const reminderContents = { id: 7 };
 
 describe('registerReminderHandlers', () => {

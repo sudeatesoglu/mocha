@@ -1,8 +1,7 @@
 import { existsSync, realpathSync, statSync } from 'node:fs';
-import { readFile, rename, writeFile } from 'node:fs/promises';
+import { readFile, realpath, rename, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { pathToFileURL } from 'node:url';
 import {
   BARE_LOOK,
   type BrowserCapability,
@@ -41,6 +40,7 @@ import {
   nativeImage,
   net,
   powerMonitor,
+  protocol,
   safeStorage,
   screen,
   session,
@@ -137,6 +137,8 @@ import { keepQuiet } from './talk/keep-quiet.ts';
 import { createSaidLately } from './talk/said-lately.ts';
 import { trayIconBitmap } from './tray/tray-icon.ts';
 import { trayMenuTemplate } from './tray/tray-menu.ts';
+import { appPageUrl, type RendererPage } from './windows/app-protocol.ts';
+import { registerAppScheme, serveAppScheme } from './windows/app-protocol-register.ts';
 import { createBubbleWindow } from './windows/create-bubble-window.ts';
 import { createOverlayWindow } from './windows/create-overlay-window.ts';
 import { createSettingsWindow } from './windows/create-settings-window.ts';
@@ -153,31 +155,25 @@ import { createWindowDragger } from './windows/window-dragger.ts';
 // the imported modules, which are unit-tested; this file stays thin.
 
 const preloadPath = join(import.meta.dirname, '../preload/index.cjs');
-const rendererFile = join(import.meta.dirname, '../renderer/index.html');
 // Set by electron-vite in development only.
 const devServerUrl = app.isPackaged ? undefined : process.env['ELECTRON_RENDERER_URL'];
 
 // The reminder, ritual, comment, settings and Tower windows each have their own preload and page.
-type Page = 'comment' | 'reminder' | 'ritual' | 'settings' | 'tower';
+type Page = Exclude<RendererPage, 'index'>;
 const pagePreload = (page: Page) => join(import.meta.dirname, `../preload/${page}.cjs`);
-const pageFile = (page: Page) => join(import.meta.dirname, `../renderer/${page}.html`);
-const pageUrl = (page: Page) =>
-  devServerUrl ? new URL(`${page}.html`, devServerUrl).href : pathToFileURL(pageFile(page)).href;
+// Every page is a URL: the dev server's in development, app://mocha/<page>.html otherwise.
+// Nothing is loaded from file://.
+const pageUrl = (page: RendererPage) =>
+  devServerUrl ? new URL(`${page}.html`, devServerUrl).href : appPageUrl(page);
 // A page that draws Mocha learns its look from the query (?look=baby); the
 // name comes from the looks list, never from a file or a page. The sender
 // check ignores the query.
-const loadPage = (target: BrowserWindow, page: Page, look?: LookName) => {
-  if (look === undefined) {
-    return devServerUrl ? target.loadURL(pageUrl(page)) : target.loadFile(pageFile(page));
-  }
-  return devServerUrl
-    ? target.loadURL(`${pageUrl(page)}?look=${look}`)
-    : target.loadFile(pageFile(page), { query: { look } });
+const loadPage = (target: BrowserWindow, page: RendererPage, look?: LookName) => {
+  const url = new URL(pageUrl(page));
+  if (look !== undefined) url.searchParams.set('look', look);
+  return target.loadURL(url.href);
 };
-const loadOverlay = (target: BrowserWindow, look: LookName) =>
-  devServerUrl
-    ? target.loadURL(`${devServerUrl}?look=${look}`)
-    : target.loadFile(rendererFile, { query: { look } });
+const loadOverlay = (target: BrowserWindow, look: LookName) => loadPage(target, 'index', look);
 
 const every = (ms: number, callback: () => void) => {
   const id = setInterval(callback, ms);
@@ -227,6 +223,8 @@ if (devData && 'error' in devData) {
 } else if (devData) {
   app.setPath('userData', devData.path);
 }
+// The app:// scheme must be declared before ready (a no-op for the pages in development).
+registerAppScheme(protocol);
 
 // Only one Mocha at a time: a second launch exits immediately.
 if (devDataRejected) {
@@ -235,6 +233,14 @@ if (devDataRejected) {
   app.quit();
 } else {
   app.whenReady().then(async () => {
+    // First, before any window loads: app://mocha/<page> is served from the built renderer.
+    if (!devServerUrl) {
+      serveAppScheme(protocol, {
+        root: join(import.meta.dirname, '../renderer'),
+        readFile,
+        realpath,
+      });
+    }
     // Deny every permission request (camera, notifications, geolocation...).
     // Features that need one will allow it explicitly (least privilege).
     session.defaultSession.setPermissionRequestHandler((_contents, _permission, callback) =>
@@ -242,7 +248,7 @@ if (devDataRejected) {
     );
     session.defaultSession.setPermissionCheckHandler(() => false);
 
-    const trustedUrls = [devServerUrl ?? pathToFileURL(rendererFile).href];
+    const trustedUrls = [pageUrl('index')];
     registerIpcHandlers(trustedUrls, console);
 
     const settingsPath = join(app.getPath('userData'), 'settings.json');

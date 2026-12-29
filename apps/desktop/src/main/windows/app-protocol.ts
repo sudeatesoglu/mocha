@@ -1,9 +1,10 @@
 import { extname, resolve, sep } from 'node:path';
 
 /**
- * A safe handler for the `app://mocha/<page>` protocol, which will serve the
+ * A safe handler for the `app://mocha/<page>` protocol, which serves the
  * renderer pages instead of `file://` (#45). This file has no Electron import,
- * so every rule is tested without an app. It is not wired in yet.
+ * so every rule is tested without an app; `app-protocol-register.ts` hands it to
+ * Electron.
  *
  * It serves files from ONE folder, the built renderer (`root`), and nothing
  * else. It never serves the user's data folder (userData): skins from there,
@@ -13,6 +14,22 @@ import { extname, resolve, sep } from 'node:path';
 /** The scheme and host of every page: `app://mocha/index.html`. */
 export const APP_SCHEME = 'app';
 export const APP_HOST = 'mocha';
+
+/** The pages the renderer build makes, each its own `<name>.html` (the overlay is `index`). */
+export const RENDERER_PAGES = [
+  'index',
+  'comment',
+  'reminder',
+  'ritual',
+  'settings',
+  'tower',
+] as const;
+export type RendererPage = (typeof RENDERER_PAGES)[number];
+
+/** The URL of a page when it is served by the handler: `app://mocha/tower.html`. */
+export function appPageUrl(page: RendererPage): string {
+  return `${APP_SCHEME}://${APP_HOST}/${page}.html`;
+}
 
 /**
  * What to give `protocol.registerSchemesAsPrivileged` for the scheme (before

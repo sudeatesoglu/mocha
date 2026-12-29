@@ -9,7 +9,11 @@ export default defineConfig({
     // Coverage is global: one report and one set of thresholds for the repo.
     coverage: {
       provider: 'v8',
-      include: ['{packages,apps}/*/src/**/*.{ts,tsx}', 'apps/*/scripts/dev-check/**/*.ts'],
+      include: [
+        '{packages,apps}/*/src/**/*.{ts,tsx}',
+        'apps/*/scripts/dev-check/**/*.ts',
+        'apps/*/scripts/check-fuses/**/*.ts',
+      ],
       exclude: [
         '**/*.{test,spec}.{ts,tsx}',
         '**/__tests__/**',
@@ -21,6 +25,7 @@ export default defineConfig({
         'apps/extension/src/{background,options,page-activity}.ts',
         // The harness's command line only wires the real machine into its modules.
         'apps/desktop/scripts/dev-check/index.ts',
+        'apps/desktop/scripts/check-fuses/index.ts',
       ],
       reporter: ['text', 'html', 'lcov'],
       thresholds: {

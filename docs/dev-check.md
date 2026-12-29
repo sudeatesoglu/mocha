@@ -52,9 +52,8 @@ pnpm dev-check clean <folder>
 The job has no secrets and no signing variable, a read-only token, pinned actions, no stored credentials, a 30-minute limit and a concurrency group. It:
 
 1. builds the app like `release.yml` does (`electron-vite build`, then `electron-builder --mac dir --arm64`, with the same `electron-builder.yml` and fuses), renamed to Mocha Smoke, into a new folder in the system temporary folder, and signs it ad hoc and verifies it (`codesign --verify --deep --strict`) when electron-builder skipped the signing;
-2. reads the fuses out of the built binary with `check-fuses <app>` and fails unless each is what `electron-builder.yml` sets and the file protocol fuse (`GrantFileProtocolExtraPrivileges`) is Disabled (it needs no dependency of its own: the fuses library is found through electron-builder);
-3. for each look (Adult, then Baby): `start-packaged --look <look>`, `check-packaged`, `capture --seconds 3`, `collect`, then `stop` and `clean`, which run even when an earlier step failed;
-4. scans what will be uploaded with `pnpm dev-check scan <folder>` and uploads it as the `packaged-smoke` artifact (kept 7 days) only when the scan passes.
+2. for each look (Adult, then Baby): `start-packaged --look <look>`, `check-packaged`, `capture --seconds 3`, `collect`, then `stop` and `clean`, which run even when an earlier step failed;
+3. scans what will be uploaded with `pnpm dev-check scan <folder>` and uploads it as the `packaged-smoke` artifact (kept 7 days) only when the scan passes.
 
 `collect <folder> <outDir> --label baby|adult --check <file> --bundle <app>` adds one look to the artifact: the check's JSON to `summary.log`, and the screenshots as `adult-000.png`, `baby-000.png` and so on. It replaces only the exact run folder, the exact bundle path and the home folder with `<run>`, `<bundle>` and `~`. `scan` then fails the job on anything that is left in a file name or in the text of a file: an email address, a `/Users/` path or a private IP address (10/8, 172.16/12, 192.168/16, 169.254/16; 127.0.0.1 is allowed). It names the file and the kind, never the value.
 

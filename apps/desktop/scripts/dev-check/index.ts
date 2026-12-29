@@ -19,17 +19,13 @@ import {
   statSync,
   writeFileSync,
 } from 'node:fs';
-import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { parse as parseYaml } from 'yaml';
 import { parseArgs, USAGE } from './args.ts';
 import { readAsarFile } from './asar.ts';
 import { capture } from './capture.ts';
 import { checkPackaged } from './check.ts';
 import { collect } from './collect.ts';
 import { settingsFixture } from './fixture.ts';
-import { checkFuses } from './fuses.ts';
 import { injectScript } from './inject.ts';
 import { connectVerified, type DebugDeps, type SocketLike } from './inspector.ts';
 import { INSTALLED_WARNING, installedMochaRunning } from './installed.ts';
@@ -224,25 +220,6 @@ if (command.kind === 'start') {
   );
   out(summary);
   if (!summary.ok) process.exitCode = 1;
-} else if (command.kind === 'check-fuses') {
-  // Only a smoke build in the temporary folder is read. The fuses library is a dependency of
-  // electron-builder, so it is found through it, and no new dependency is added.
-  const { bundle } = assertSmokeBundle(packagedDeps, command.app, tmpdir());
-  const viaBuilder = createRequire(createRequire(import.meta.url).resolve('electron-builder'));
-  const fuses = createRequire(viaBuilder.resolve('app-builder-lib'))('@electron/fuses') as {
-    getCurrentFuseWire(app: string): Promise<Record<string, unknown>>;
-    FuseV1Options: Record<string, string | number>;
-  };
-  const config = parseYaml(
-    readFileSync(join(import.meta.dirname, '../../electron-builder.yml'), 'utf8'),
-  );
-  for (const line of checkFuses(
-    await fuses.getCurrentFuseWire(bundle),
-    config?.electronFuses,
-    fuses.FuseV1Options,
-  )) {
-    process.stdout.write(`${line}\n`);
-  }
 } else if (command.kind === 'scan') {
   const names = readdirSync(command.dir, { recursive: true, encoding: 'utf8' }).filter((name) =>
     statSync(`${command.dir}/${name}`).isFile(),

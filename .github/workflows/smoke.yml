@@ -119,7 +119,7 @@ jobs:
         run: |
           # Reads the fuses out of the built binary and fails unless they are what electron-builder.yml
           # sets, and the file protocol fuse is Disabled.
-          node scripts/dev-check/index.ts check-fuses "$SMOKE_OUT/mac-arm64/Mocha Smoke.app"
+          node scripts/check-fuses/index.ts "$SMOKE_OUT/mac-arm64/Mocha Smoke.app"
 
       - name: Start the Adult look
         working-directory: apps/desktop

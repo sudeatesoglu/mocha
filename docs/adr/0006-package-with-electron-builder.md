@@ -33,5 +33,5 @@ We will package with **electron-builder**:
 
 - Packages are self-contained and small apart from the Electron runtime itself (about 130 MB per DMG).
 - Downloaded builds are quarantined by Gatekeeper and must be allowed once by the user (documented in the README) until Developer ID signing and notarization in v1.0. Then the hardened runtime is enabled.
-- `GrantFileProtocolExtraPrivileges` is off. Every window loads from the custom `app://` protocol, so `file://` pages get no extra powers (#45).
+- `GrantFileProtocolExtraPrivileges` is off. Every window loads from the custom `app://` protocol, so `file://` pages get no extra powers (#45). The packaged smoke job reads the fuses back out of the built binary (`scripts/check-fuses`) and fails unless each is what `electron-builder.yml` sets and this one is Disabled, so the fuse is shown on a real build, not assumed from the config.
 - Windows and Linux targets can be added to the same configuration later.

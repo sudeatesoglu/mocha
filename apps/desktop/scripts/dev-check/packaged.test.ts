@@ -1,0 +1,277 @@
+import { describe, expect, it } from 'vitest';
+import { POLL_MS, pidFileFor, START_WAIT_MS } from './launch.ts';
+import {
+  APP_ORIGIN,
+  assertAppProtocol,
+  assertSmokeBundle,
+  type BundleDeps,
+  PACKAGED_CDP_PORT,
+  type PackagedDeps,
+  packagedArgs,
+  SMOKE_ID,
+  SMOKE_NAME,
+  startPackaged,
+} from './packaged.ts';
+
+const TMP = '/private/tmp';
+const BUNDLE = `${TMP}/smoke/Mocha Smoke.app`;
+const PROGRAM = `${BUNDLE}/Contents/MacOS/Mocha Smoke`;
+const T = 'Mon Dec 28 01:26:50 2026';
+
+const plistOf = (
+  options: { name?: string; id?: string; program?: string | null } = {},
+): string => `<?xml version="1.0"?><plist><dict>
+  <key>CFBundleName</key>
+  <string>${options.name ?? SMOKE_NAME}</string>
+  <key>CFBundleIdentifier</key>
+  <string>${options.id ?? SMOKE_ID}</string>
+  ${
+    options.program === null
+      ? ''
+      : `<key>CFBundleExecutable</key><string>${options.program ?? 'Mocha Smoke'}</string>`
+  }
+</dict></plist>`;
+
+/** A pretend bundle: what its plist and asar say, and which paths exist; every read is noted. */
+function bundle(
+  options: {
+    plist?: string;
+    product?: string;
+    program?: boolean;
+    real?: Record<string, string>;
+  } = {},
+) {
+  const reads: string[] = [];
+  const deps: BundleDeps = {
+    realpath: (path) => {
+      const real = options.real?.[path] ?? path;
+      if (real === 'missing') throw new Error('ENOENT');
+      return real;
+    },
+    readFile: (path) => {
+      reads.push(path);
+      return options.plist ?? plistOf();
+    },
+    readAsarFile: (asar, file) => {
+      reads.push(`${asar}:${file}`);
+      return options.product ?? JSON.stringify({ name: 'mocha', productName: SMOKE_NAME });
+    },
+    exists: (path) => options.program !== false && path === PROGRAM,
+  };
+  return { deps, reads };
+}
+
+describe('assertSmokeBundle', () => {
+  it('accepts a smoke build inside the temporary folder and names its program', () => {
+    const { deps, reads } = bundle();
+    expect(assertSmokeBundle(deps, BUNDLE, TMP)).toEqual({ bundle: BUNDLE, executable: PROGRAM });
+    expect(reads).toEqual([
+      `${BUNDLE}/Contents/Info.plist`,
+      `${BUNDLE}/Contents/Resources/app.asar:package.json`,
+    ]);
+  });
+
+  it.each([
+    ['outside the temporary folder', '/Applications/Mocha Smoke.app'],
+    ['the temporary folder itself', TMP],
+    ['not an app', `${TMP}/smoke/Mocha Smoke`],
+  ])('refuses a path that is %s, before reading anything', (_why, path) => {
+    const { deps, reads } = bundle();
+    expect(() => assertSmokeBundle(deps, path, TMP)).toThrow('inside the temporary folder');
+    expect(reads).toEqual([]);
+  });
+
+  it('judges the real path, so a link out of the temporary folder is refused', () => {
+    const { deps } = bundle({ real: { [BUNDLE]: '/Applications/Mocha.app' } });
+    expect(() => assertSmokeBundle(deps, BUNDLE, TMP)).toThrow('inside the temporary folder');
+  });
+
+  it('refuses a path that does not exist', () => {
+    const { deps } = bundle({ real: { [BUNDLE]: 'missing' } });
+    expect(() => assertSmokeBundle(deps, BUNDLE, TMP)).toThrow('ENOENT');
+  });
+
+  it('refuses a bundle with another name', () => {
+    const { deps } = bundle({ plist: plistOf({ name: 'Mocha' }) });
+    expect(() => assertSmokeBundle(deps, BUNDLE, TMP)).toThrow('is not named');
+  });
+
+  it('refuses a bundle with another identifier', () => {
+    const { deps } = bundle({ plist: plistOf({ id: 'io.github.sudeatesoglu.mocha' }) });
+    expect(() => assertSmokeBundle(deps, BUNDLE, TMP)).toThrow('identifier');
+  });
+
+  it.each([
+    ['still says Mocha', JSON.stringify({ productName: 'Mocha' })],
+    ['has no product name', JSON.stringify({ name: SMOKE_NAME })],
+    ['is not an object', 'null'],
+  ])('refuses an app inside that %s', (_why, product) => {
+    const { deps } = bundle({ product });
+    expect(() => assertSmokeBundle(deps, BUNDLE, TMP)).toThrow('app inside the bundle');
+  });
+
+  it.each([null, '', '../../../bin/sh', 'a/b'])('refuses the program name %j', (program) => {
+    const { deps } = bundle({ plist: plistOf({ program }) });
+    expect(() => assertSmokeBundle(deps, BUNDLE, TMP)).toThrow('names no program');
+  });
+
+  it('refuses a bundle whose program is missing', () => {
+    const { deps } = bundle({ program: false });
+    expect(() => assertSmokeBundle(deps, BUNDLE, TMP)).toThrow('has no program');
+  });
+});
+
+describe('packagedArgs', () => {
+  it('gives the run its own folder, a mock keychain and a loopback debug port of its own', () => {
+    expect(packagedArgs('/tmp/run')).toEqual([
+      '--user-data-dir=/tmp/run',
+      '--use-mock-keychain',
+      '--remote-debugging-port=9333',
+    ]);
+    expect([9223, 9229]).not.toContain(PACKAGED_CDP_PORT);
+  });
+});
+
+/** A pretend machine for the packaged start. */
+function machine(
+  options: {
+    ports?: 'up' | 'never' | 'wide' | 'foreign';
+    busy?: boolean;
+    nodb?: boolean;
+    late?: boolean;
+    product?: string;
+  } = {},
+) {
+  const calls: string[] = [];
+  const files = new Map<string, string>();
+  const parts = bundle(options.product === undefined ? {} : { product: options.product });
+  let rows = `  1 0 ${T}`;
+  let up = false;
+  let slept = 0;
+  const deps: PackagedDeps = {
+    ...parts.deps,
+    spawn: (executable, args) => {
+      calls.push(`spawn ${executable} ${args.join(' ')}`);
+      rows = options.late
+        ? `  1 0 ${T}\n  100 1 ${T}\n  555 1 ${T}`
+        : `  1 0 ${T}\n  100 1 ${T}\n  101 100 ${T}\n  555 1 ${T}`;
+      return 100;
+    },
+    ps: () => rows,
+    lsof: (port) => {
+      calls.push(`lsof ${port}`);
+      if (options.busy) return `X 555 me 17u IPv4 0x1 0t0 TCP 127.0.0.1:${port} (LISTEN)`;
+      if (!up) return '';
+      if (options.ports === 'wide') return `X 101 me 17u IPv6 0x1 0t0 TCP *:${port} (LISTEN)`;
+      const pid = options.ports === 'foreign' ? 555 : 101;
+      return `X ${pid} me 17u IPv4 0x1 0t0 TCP 127.0.0.1:${port} (LISTEN)`;
+    },
+    kill: (pid) => {
+      calls.push(`kill ${pid}`);
+      rows = rows
+        .split('\n')
+        .filter((line) => Number(line.trim().split(/\s+/)[0]) !== pid)
+        .join('\n');
+    },
+    sleep: async (ms) => {
+      slept += ms;
+      if (options.late && slept >= POLL_MS && !rows.includes('  101 ')) rows += `\n  101 100 ${T}`;
+      if (options.ports !== 'never' && slept >= 2 * POLL_MS) up = true;
+    },
+    exists: (path) =>
+      path === `/private/tmp/run/mocha.db` ? !options.nodb && up : parts.deps.exists(path),
+    writeFile: (path, data) => void files.set(path, data),
+  };
+  return { deps, calls, files };
+}
+
+const OPTIONS = { bundle: BUNDLE, folder: `${TMP}/run`, tmpdir: TMP };
+const kills = (calls: string[]) => calls.filter((call) => call.startsWith('kill'));
+
+describe('startPackaged', () => {
+  it('starts the program directly with the run arguments and records what it started', async () => {
+    const { deps, calls, files } = machine();
+
+    const record = await startPackaged(deps, OPTIONS);
+
+    expect(calls.filter((call) => call.startsWith('spawn'))).toEqual([
+      `spawn ${PROGRAM} --user-data-dir=${TMP}/run --use-mock-keychain --remote-debugging-port=9333`,
+    ]);
+    expect(calls.filter((call) => call.startsWith('lsof'))).toSatisfy((all: string[]) =>
+      all.every((call) => call === 'lsof 9333'),
+    );
+    expect(record).toEqual({ root: 100, pids: [101], starts: { 100: T, 101: T } });
+    expect(JSON.parse(files.get(pidFileFor(OPTIONS.folder)) ?? '')).toEqual(record);
+  });
+
+  it('notes a process that appears after the start, with its own start time', async () => {
+    const { deps, files } = machine({ late: true });
+    const record = await startPackaged(deps, OPTIONS);
+    expect(record.pids).toEqual([101]);
+    expect(JSON.parse(files.get(pidFileFor(OPTIONS.folder)) ?? '')).toEqual(record);
+  });
+
+  it('refuses a bundle that still says Mocha, and starts nothing', async () => {
+    const { deps, calls, files } = machine({ product: JSON.stringify({ productName: 'Mocha' }) });
+    await expect(startPackaged(deps, OPTIONS)).rejects.toThrow('app inside the bundle');
+    expect(calls).toEqual([]);
+    expect(files.size).toBe(0);
+  });
+
+  it('refuses, and starts nothing, when the debug port is busy', async () => {
+    const { deps, calls, files } = machine({ busy: true });
+    await expect(startPackaged(deps, OPTIONS)).rejects.toThrow('port 9333 is busy');
+    expect(calls).toEqual(['lsof 9333']);
+    expect(files.size).toBe(0);
+  });
+
+  it('stops what it started when the port never comes up', async () => {
+    const { deps, calls } = machine({ ports: 'never' });
+    await expect(startPackaged(deps, OPTIONS)).rejects.toThrow('did not come up');
+    expect(kills(calls)).toEqual(['kill 101', 'kill 100']);
+    expect(START_WAIT_MS).toBeGreaterThan(POLL_MS);
+  });
+
+  it('stops what it started when the database does not appear in the run folder', async () => {
+    const { deps, calls } = machine({ nodb: true });
+    await expect(startPackaged(deps, OPTIONS)).rejects.toThrow('did not make its database');
+    expect(kills(calls)).toEqual(['kill 101', 'kill 100']);
+  });
+
+  it('stops what it started when the port listens beyond 127.0.0.1', async () => {
+    const { deps, calls } = machine({ ports: 'wide' });
+    await expect(startPackaged(deps, OPTIONS)).rejects.toThrow('beyond 127.0.0.1 (*)');
+    expect(kills(calls)).toEqual(['kill 101', 'kill 100']);
+  });
+
+  it('stops what it started when another process holds the port, and never stops that one', async () => {
+    const { deps, calls } = machine({ ports: 'foreign' });
+    await expect(startPackaged(deps, OPTIONS)).rejects.toThrow('did not start');
+    expect(kills(calls)).toEqual(['kill 101', 'kill 100']);
+    expect(kills(calls)).not.toContain('kill 555');
+  });
+});
+
+describe('assertAppProtocol', () => {
+  const page = (url: string) => ({ type: 'page', url });
+
+  it('returns the pages when every window loaded from the app protocol', () => {
+    expect(
+      assertAppProtocol([
+        page(`${APP_ORIGIN}index.html`),
+        page(`${APP_ORIGIN}tower.html`),
+        { type: 'service_worker', url: 'file:///ignored' },
+      ]),
+    ).toEqual([`${APP_ORIGIN}index.html`, `${APP_ORIGIN}tower.html`]);
+  });
+
+  it('refuses a window loaded from a file', () => {
+    expect(() =>
+      assertAppProtocol([page(`${APP_ORIGIN}index.html`), page('file:///x/index.html')]),
+    ).toThrow('did not load from app://mocha/: file:///x/index.html');
+  });
+
+  it('refuses an app with no window', () => {
+    expect(() => assertAppProtocol([])).toThrow('no window');
+  });
+});

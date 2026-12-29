@@ -1,0 +1,195 @@
+import { basename, join } from 'node:path';
+import { DATABASE_FILE, POLL_MS, pidFileFor, START_WAIT_MS } from './launch.ts';
+import { mergeRecord, type PidRecord, parsePs, recordOf, stillOurs } from './pids.ts';
+import { exposed, parseLsof } from './ports.ts';
+import { isStrictlyInside } from './run-folder.ts';
+
+/** What a smoke build calls itself; the installed app is "Mocha" and is never accepted. */
+export const SMOKE_NAME = 'Mocha Smoke';
+export const SMOKE_ID = 'io.github.sudeatesoglu.mocha-smoke';
+/** The debug port of a packaged run: loopback only, and not one of the development ports. */
+export const PACKAGED_CDP_PORT = 9333;
+/** Every window of the packaged app loads from here (never `file://`). */
+export const APP_ORIGIN = 'app://mocha/';
+
+/** What the bundle check reads, injected so tests need no real bundle. */
+export interface BundleDeps {
+  /** Resolves symlinks; throws when the path does not exist. */
+  realpath(path: string): string;
+  /** The text of a file in the bundle (`Contents/Info.plist`). */
+  readFile(path: string): string;
+  /** The text of one file inside an `app.asar`, read without unpacking it. */
+  readAsarFile(asar: string, file: string): string;
+  exists(path: string): boolean;
+}
+
+/** The value of a string key in an XML property list, or undefined. */
+function plistString(plist: string, key: string): string | undefined {
+  const match = new RegExp(`<key>${key}</key>\\s*<string>([^<]*)</string>`).exec(plist);
+  return match?.[1];
+}
+
+/** The program inside a bundle, and the real path of the bundle. */
+export interface SmokeBundle {
+  readonly bundle: string;
+  readonly executable: string;
+}
+
+/**
+ * Refuses unless `path` is a smoke build: a `.app` strictly inside the real temporary folder
+ * whose Info.plist name and identifier, and whose asar `productName`, are the smoke ones. The
+ * asar name is what the app reports as its own, so it decides which data folder and keychain
+ * item it would use; a bundle that still says "Mocha" is refused whatever else it says.
+ */
+export function assertSmokeBundle(deps: BundleDeps, path: string, tmpdir: string): SmokeBundle {
+  const bundle = deps.realpath(path);
+  if (!isStrictlyInside(bundle, deps.realpath(tmpdir)) || !bundle.endsWith('.app')) {
+    throw new Error('not an app bundle inside the temporary folder; nothing was started');
+  }
+  const contents = join(bundle, 'Contents');
+  const plist = deps.readFile(join(contents, 'Info.plist'));
+  if (plistString(plist, 'CFBundleName') !== SMOKE_NAME) {
+    throw new Error(`the bundle is not named "${SMOKE_NAME}"; nothing was started`);
+  }
+  if (plistString(plist, 'CFBundleIdentifier') !== SMOKE_ID) {
+    throw new Error(`the bundle identifier is not ${SMOKE_ID}; nothing was started`);
+  }
+  const product: unknown = JSON.parse(
+    deps.readAsarFile(join(contents, 'Resources', 'app.asar'), 'package.json'),
+  );
+  const productName =
+    typeof product === 'object' && product !== null && 'productName' in product
+      ? product.productName
+      : undefined;
+  if (productName !== SMOKE_NAME) {
+    throw new Error(`the app inside the bundle is not named "${SMOKE_NAME}"; nothing was started`);
+  }
+  const program = plistString(plist, 'CFBundleExecutable');
+  if (program === undefined || program === '' || program !== basename(program)) {
+    throw new Error('the bundle names no program; nothing was started');
+  }
+  const executable = join(contents, 'MacOS', program);
+  if (!deps.exists(executable)) throw new Error('the bundle has no program; nothing was started');
+  return { bundle, executable };
+}
+
+/**
+ * What the packaged app is started with: its own data folder, a mock keychain (so its cookie
+ * store never creates or reads a keychain item), and the debug port on a port of its own.
+ */
+export const packagedArgs = (folder: string): string[] => [
+  `--user-data-dir=${folder}`,
+  '--use-mock-keychain',
+  `--remote-debugging-port=${PACKAGED_CDP_PORT}`,
+];
+
+/** What the packaged start needs from the machine, injected so tests start and stop nothing real. */
+export interface PackagedDeps extends BundleDeps {
+  /** Starts the program directly (never through `open`); returns its PID. */
+  spawn(executable: string, args: string[]): number;
+  /** The output of `ps -axo pid,ppid,lstart`. */
+  ps(): string;
+  /** The output of `lsof -nP -iTCP:<port> -sTCP:LISTEN`. */
+  lsof(port: number): string;
+  kill(pid: number): void;
+  sleep(ms: number): Promise<void>;
+  writeFile(path: string, data: string): void;
+}
+
+export interface PackagedOptions {
+  /** The smoke `.app` bundle. */
+  readonly bundle: string;
+  /** The run's throwaway data folder (already made and seeded). */
+  readonly folder: string;
+  /** The system temporary folder the bundle must be in. */
+  readonly tmpdir: string;
+}
+
+/** Stops what `record` still owns, one process at a time, deepest first. */
+async function stopRecord(deps: PackagedDeps, record: PidRecord): Promise<void> {
+  for (const pid of stillOurs(record, parsePs(deps.ps()))) {
+    deps.kill(pid);
+    await deps.sleep(POLL_MS);
+  }
+}
+
+/**
+ * Starts the smoke build on the run folder and writes down every process it started. Refuses a
+ * bundle that is not the smoke build, and a busy debug port. Stops what it started, and raises,
+ * when the port never comes up, the database does not appear in the run folder, the port listens
+ * beyond 127.0.0.1, or a process the run did not start holds it. There is no inspector: the
+ * packaged app has it switched off.
+ */
+export async function startPackaged(
+  deps: PackagedDeps,
+  options: PackagedOptions,
+): Promise<PidRecord> {
+  const { executable } = assertSmokeBundle(deps, options.bundle, options.tmpdir);
+  const listening = () => parseLsof(deps.lsof(PACKAGED_CDP_PORT));
+  if (listening().length > 0) {
+    throw new Error(`port ${PACKAGED_CDP_PORT} is busy; nothing was started`);
+  }
+  const root = deps.spawn(executable, packagedArgs(options.folder));
+  const file = pidFileFor(options.folder);
+  let record = recordOf(root, parsePs(deps.ps()));
+  // Written at once, so a run that never comes up can still be stopped.
+  deps.writeFile(file, JSON.stringify(record));
+  const track = (): PidRecord => {
+    const next = mergeRecord(record, parsePs(deps.ps()));
+    if (JSON.stringify(next) !== JSON.stringify(record)) deps.writeFile(file, JSON.stringify(next));
+    record = next;
+    return record;
+  };
+  const fail = async (message: string): Promise<never> => {
+    await stopRecord(deps, track());
+    throw new Error(message);
+  };
+
+  let waited = 0;
+  while (listening().length === 0) {
+    if (waited >= START_WAIT_MS) return fail('the debug port did not come up; stopped');
+    await deps.sleep(POLL_MS);
+    waited += POLL_MS;
+    track();
+  }
+  // The app makes its database in its data folder when it starts; seeing it in the run folder
+  // proves the app uses that folder, and so not the installed app's.
+  while (!deps.exists(join(options.folder, DATABASE_FILE))) {
+    if (waited >= START_WAIT_MS) {
+      return fail('the app did not make its database in the run folder; stopped');
+    }
+    await deps.sleep(POLL_MS);
+    waited += POLL_MS;
+    track();
+  }
+
+  const listeners = listening();
+  const started = track();
+  const wide = exposed(listeners);
+  if (wide.length > 0) {
+    return fail(`the debug port listens beyond 127.0.0.1 (${wide[0]?.address}); stopped`);
+  }
+  const ours = stillOurs(started, parsePs(deps.ps()));
+  if (listeners.some((listener) => !ours.includes(listener.pid))) {
+    return fail('the debug port is held by a process this run did not start; stopped');
+  }
+  return started;
+}
+
+/** One entry of the debugger's target list (`/json`). */
+export interface Target {
+  readonly type: string;
+  readonly url: string;
+}
+
+/**
+ * Whether every window of the packaged app loaded from `app://mocha/`: at least one page, and
+ * none from `file://` or anywhere else. Returns the page URLs.
+ */
+export function assertAppProtocol(targets: readonly Target[]): string[] {
+  const pages = targets.filter((target) => target.type === 'page').map((target) => target.url);
+  if (pages.length === 0) throw new Error('the app has no window');
+  const other = pages.find((url) => !url.startsWith(APP_ORIGIN));
+  if (other !== undefined) throw new Error(`a window did not load from ${APP_ORIGIN}: ${other}`);
+  return pages;
+}

@@ -26,6 +26,7 @@ All notable changes to Mocha are documented here. The format follows [Keep a Cha
 ### Security
 
 - Every window now loads from a private `app://` address that serves only the app's own page files: a path that tries to leave that folder, by `..`, encoded slashes or a link, is refused, and only the app's file types are served. The app accepts messages only from those exact pages and no longer from `file://` pages ([#278](https://github.com/sudeatesoglu/mocha/pull/278), [#280](https://github.com/sudeatesoglu/mocha/pull/280), [#287](https://github.com/sudeatesoglu/mocha/pull/287))
+- The packaged app now has Electron's file-protocol fuse turned off, so `file://` pages get no extra powers; CI reads the fuses out of every packaged build and fails if any is wrong ([#45](https://github.com/sudeatesoglu/mocha/issues/45), [#319](https://github.com/sudeatesoglu/mocha/pull/319))
 - Opening Settings no longer asks the macOS keychain for anything from Mocha's own code: the keychain is touched only when you save a Claude key or Mocha uses the key you saved ([#266](https://github.com/sudeatesoglu/mocha/pull/266))
 - Running Mocha from source (`pnpm dev`, a preview or a local build) now always keeps its data in its own **Mocha Dev** folder, so a test run cannot upgrade or write into the installed app's database and history ([#305](https://github.com/sudeatesoglu/mocha/pull/305))
 

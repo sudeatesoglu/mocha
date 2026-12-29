@@ -74,3 +74,48 @@ describe('parseArgs: stop, clean and the rest', () => {
     expect(parseArgs(['dance'])).toEqual({ kind: 'error', message: 'unknown command "dance"' });
   });
 });
+
+describe('parseArgs: inject and capture', () => {
+  it('reads inject with a folder and a script', () => {
+    expect(parseArgs(['inject', '/tmp/mocha-check-a', 'steps.json'])).toEqual({
+      kind: 'inject',
+      folder: '/tmp/mocha-check-a',
+      script: 'steps.json',
+    });
+  });
+
+  it.each([
+    [['inject'], 'inject needs a folder and a script'],
+    [['inject', '/tmp/x'], 'inject needs a folder and a script'],
+    [['inject', '/tmp/x', 'a.json', 'b.json'], 'inject takes a folder and a script'],
+    [['inject', '--look', 'a.json'], 'inject takes a folder and a script'],
+    [['inject', '/tmp/x', '--perch'], 'inject takes a folder and a script'],
+  ])('refuses %j', (argv, message) => {
+    expect(parseArgs(argv)).toEqual({ kind: 'error', message });
+  });
+
+  it('reads capture with its defaults, or with seconds and every in any order', () => {
+    expect(parseArgs(['capture', '/tmp/x'])).toEqual({
+      kind: 'capture',
+      folder: '/tmp/x',
+      seconds: 10,
+      everyMs: 200,
+    });
+    expect(parseArgs(['capture', '/tmp/x', '--every', '500', '--seconds', '6'])).toEqual({
+      kind: 'capture',
+      folder: '/tmp/x',
+      seconds: 6,
+      everyMs: 500,
+    });
+  });
+
+  it.each([
+    [['capture'], 'capture needs a folder'],
+    [['capture', '--seconds', '5'], 'capture needs a folder'],
+    [['capture', '/tmp/x', '--loud', '1'], 'unknown argument "--loud"'],
+    [['capture', '/tmp/x', '--seconds'], '--seconds needs a number'],
+    [['capture', '/tmp/x', '--every', 'fast'], '--every needs a number'],
+  ])('refuses %j', (argv, message) => {
+    expect(parseArgs(argv)).toEqual({ kind: 'error', message });
+  });
+});

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { descendants, parsePidRecord, parsePs, recordOf, stillOurs } from './pids.ts';
+import { descendants, mergeRecord, parsePidRecord, parsePs, recordOf, stillOurs } from './pids.ts';
 
 const T1 = 'Mon Dec 28 01:26:50 2026';
 const T2 = 'Mon Dec 28 02:10:00 2026';
@@ -58,6 +58,35 @@ describe('recordOf', () => {
   });
 });
 
+describe('mergeRecord', () => {
+  it('adds what appeared since, with its own start time, and keeps what was noted before', () => {
+    const early = recordOf(100, parsePs(`  100 1 ${T1}\n  101 100 ${T1}`));
+    const later = mergeRecord(early, parsePs(`${PS}`));
+    expect(later.pids).toEqual([103, 102, 101]);
+    expect(later.starts).toEqual({ 100: T1, 101: T1, 102: T1, 103: T1 });
+  });
+
+  it('keeps a child that has since left the root, so an orphan is still known', () => {
+    const early = recordOf(100, parsePs(PS));
+    const later = mergeRecord(early, parsePs(`  1 0 ${T1}\n  101 1 ${T1}\n  102 101 ${T1}`));
+    expect(later).toEqual(early);
+  });
+
+  it('never replaces a start time that was noted, so a reused PID is not taken for ours', () => {
+    const early = recordOf(100, parsePs(`  100 1 ${T1}\n  101 100 ${T1}`));
+    const later = mergeRecord(early, parsePs(`  100 1 ${T1}\n  101 100 ${T2}`));
+    expect(later.starts[101]).toBe(T1);
+    expect(later.pids).toEqual([101]);
+    expect(stillOurs(later, parsePs(`  100 1 ${T1}\n  101 100 ${T2}`))).toEqual([100]);
+  });
+
+  it('notes the root once it shows up, even if it was not there at first', () => {
+    const early = recordOf(100, parsePs(`  1 0 ${T1}`));
+    expect(early.starts).toEqual({});
+    expect(mergeRecord(early, parsePs(`  100 1 ${T2}`)).starts).toEqual({ 100: T2 });
+  });
+});
+
 describe('stillOurs', () => {
   const record = recordOf(100, parsePs(PS));
 
@@ -67,7 +96,19 @@ describe('stillOurs', () => {
 
   it('leaves alone a root whose PID the system reused later (another start time)', () => {
     const rows = parsePs(PS.replace(`100     1 ${T1}`, `100     1 ${T2}`));
-    expect(stillOurs(record, rows)).toEqual([]);
+    expect(stillOurs(record, rows)).not.toContain(100);
+  });
+
+  it('still gives the children when the root has died and its PID was reused', () => {
+    const rows = parsePs(PS.replace(`100     1 ${T1}`, `100     1 ${T2}`));
+    expect(stillOurs(record, rows)).toEqual([103, 102, 101]);
+  });
+
+  it('still gives the children when the root has died and they were left under launchd', () => {
+    const rows = parsePs(
+      PS.replace('  100     1', '  999     1').replace('101   100', '101     1'),
+    );
+    expect(stillOurs(record, rows)).toEqual([103, 102, 101]);
   });
 
   it('leaves alone a child whose PID the system reused later, and still stops the others', () => {
@@ -75,9 +116,9 @@ describe('stillOurs', () => {
     expect(stillOurs(record, rows)).toEqual([103, 101, 100]);
   });
 
-  it('leaves alone a recorded child that is no longer under the root', () => {
+  it('still gives a recorded child that is no longer under the root, its start time being the proof', () => {
     const rows = parsePs(PS.replace('102   101', '102     1'));
-    expect(stillOurs(record, rows)).toEqual([103, 101, 100]);
+    expect(stillOurs(record, rows)).toEqual([103, 102, 101, 100]);
   });
 
   it('is empty when nothing of the run is left', () => {

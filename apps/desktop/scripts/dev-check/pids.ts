@@ -47,21 +47,37 @@ export interface PidRecord {
   readonly starts: Readonly<Record<string, string>>;
 }
 
+/**
+ * What `previous` knew, plus whatever is under its root now. The harness calls this on every poll
+ * while the app comes up, so a process that appears late (the Electron main process, its helpers)
+ * is noted with its own start time as soon as it is seen. A PID already noted with another start
+ * time is not noted again: the first sighting is the one that proves identity.
+ */
+export function mergeRecord(previous: PidRecord, rows: readonly ProcessRow[]): PidRecord {
+  const starts: Record<string, string> = { ...previous.starts };
+  const startOf = (pid: number) => rows.find((candidate) => candidate.pid === pid)?.start;
+  const note = (pid: number): boolean => {
+    const start = startOf(pid);
+    if (start === undefined) return false;
+    if (starts[pid] === undefined) starts[pid] = start;
+    return starts[pid] === start;
+  };
+  note(previous.root);
+  const current = descendants(previous.root, rows).filter(note);
+  const pids = [...current, ...previous.pids.filter((pid) => !current.includes(pid))];
+  return { root: previous.root, pids, starts };
+}
+
 /** The record of a root and what is under it now. */
 export function recordOf(root: number, rows: readonly ProcessRow[]): PidRecord {
-  const pids = descendants(root, rows);
-  const starts: Record<string, string> = {};
-  for (const pid of [root, ...pids]) {
-    const row = rows.find((candidate) => candidate.pid === pid);
-    if (row) starts[pid] = row.start;
-  }
-  return { root, pids, starts };
+  return mergeRecord({ root, pids: [], starts: {} }, rows);
 }
 
 /**
  * The recorded processes that are still the ones we started: the same PID with the same start
- * time. A PID the system gave to something else later has a different start time and is left
- * alone, root and children alike; a root that is gone or reused means nothing is ours. Deepest
+ * time, which on its own proves identity. A PID the system gave to something else later has a
+ * different start time and is left alone. A child whose root has died (an orphan now under
+ * launchd) is still ours and still counted. Children first in the order they were noted, deepest
  * first, the root last.
  */
 export function stillOurs(record: PidRecord, rows: readonly ProcessRow[]): number[] {
@@ -70,11 +86,8 @@ export function stillOurs(record: PidRecord, rows: readonly ProcessRow[]): numbe
     const recorded = record.starts[pid];
     return row !== undefined && row.start !== '' && row.start === recorded;
   };
-  if (!same(record.root)) return [];
-  const ours = descendants(record.root, rows).filter(
-    (pid) => record.pids.includes(pid) && same(pid),
-  );
-  ours.push(record.root);
+  const ours = record.pids.filter(same);
+  if (same(record.root)) ours.push(record.root);
   return ours;
 }
 

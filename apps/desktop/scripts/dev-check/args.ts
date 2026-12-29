@@ -10,10 +10,21 @@ export type Command =
     }
   | { readonly kind: 'stop'; readonly folder: string }
   | { readonly kind: 'clean'; readonly folder: string }
+  | { readonly kind: 'inject'; readonly folder: string; readonly script: string }
+  | {
+      readonly kind: 'capture';
+      readonly folder: string;
+      readonly seconds: number;
+      readonly everyMs: number;
+    }
   | { readonly kind: 'error'; readonly message: string };
 
 export const USAGE =
-  'usage: pnpm dev-check start [--look baby|adult] [--perch] [--sounds] | stop <folder> | clean <folder>';
+  'usage: pnpm dev-check start [--look baby|adult] [--perch] [--sounds] | stop <folder> | clean <folder> | inject <folder> <script.json> | capture <folder> [--seconds N] [--every MS]';
+
+/** The defaults of `capture`. */
+export const DEFAULT_SECONDS = 10;
+export const DEFAULT_EVERY_MS = 200;
 
 const error = (message: string): Command => ({ kind: 'error', message });
 
@@ -26,6 +37,16 @@ export function parseArgs(argv: readonly string[]): Command {
     if (extra.length > 0) return error(`${command} takes one folder`);
     return { kind: command, folder };
   }
+  if (command === 'inject') {
+    const [folder, script, ...extra] = rest;
+    if (folder === undefined || script === undefined)
+      return error('inject needs a folder and a script');
+    if (extra.length > 0 || folder.startsWith('--') || script.startsWith('--')) {
+      return error('inject takes a folder and a script');
+    }
+    return { kind: 'inject', folder, script };
+  }
+  if (command === 'capture') return parseCapture(rest);
   if (command !== 'start')
     return error(command === undefined ? 'no command' : `unknown command "${command}"`);
 
@@ -47,4 +68,22 @@ export function parseArgs(argv: readonly string[]): Command {
   return look === undefined
     ? { kind: 'start', perch, sounds }
     : { kind: 'start', look, perch, sounds };
+}
+
+function parseCapture(rest: readonly string[]): Command {
+  const [folder, ...flags] = rest;
+  if (folder === undefined || folder.startsWith('--')) return error('capture needs a folder');
+  let seconds = DEFAULT_SECONDS;
+  let everyMs = DEFAULT_EVERY_MS;
+  for (let index = 0; index < flags.length; index += 2) {
+    const name = flags[index];
+    const value = Number(flags[index + 1]);
+    if (name !== '--seconds' && name !== '--every') return error(`unknown argument "${name}"`);
+    if (flags[index + 1] === undefined || !Number.isFinite(value)) {
+      return error(`${name} needs a number`);
+    }
+    if (name === '--seconds') seconds = value;
+    else everyMs = value;
+  }
+  return { kind: 'capture', folder, seconds, everyMs };
 }

@@ -108,7 +108,10 @@ if (command.kind === 'start') {
   );
   out({ folder, ...(await startVerified(deps, { folder }, () => checked(folder))) });
 } else if (command.kind === 'stop') {
-  out(await stopDev(deps, assertRunFolder(folderFs, command.folder, tmpdir())));
+  const result = await stopDev(deps, assertRunFolder(folderFs, command.folder, tmpdir()));
+  out(result);
+  // Exits with an error only when something of the run is still alive.
+  if (result.stillAlive.length > 0) process.exitCode = 1;
 } else if (command.kind === 'clean') {
   const folder = assertRunFolder(folderFs, command.folder, tmpdir());
   if (stillRunning(deps, folder).length > 0) {

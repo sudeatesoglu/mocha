@@ -7,6 +7,7 @@ import {
   POLL_MS,
   pidFileFor,
   START_WAIT_MS,
+  STOP_WAIT_MS,
   startDev,
   startVerified,
   stillRunning,
@@ -159,7 +160,7 @@ describe('stopDev', () => {
 
     const stopped = await stopDev(deps, '/tmp/run');
 
-    expect(stopped).toEqual([102, 101, 100]);
+    expect(stopped).toEqual({ stopped: [102, 101, 100], stillAlive: [] });
     expect(calls).toEqual(['kill 102', 'kill 101', 'kill 100']);
     expect(calls).not.toContain('kill 555');
   });
@@ -171,7 +172,7 @@ describe('stopDev', () => {
     deps.ps = () => `  1 0 ${T}\n  100 1 Mon Dec 28 03:00:00 2026`;
     calls.length = 0;
 
-    expect(await stopDev(deps, '/tmp/run')).toEqual([]);
+    expect(await stopDev(deps, '/tmp/run')).toEqual({ stopped: [], stillAlive: [] });
     expect(calls).toEqual([]);
     expect(files.has(pidFileFor('/tmp/run'))).toBe(true);
   });
@@ -180,20 +181,31 @@ describe('stopDev', () => {
     const { deps, calls } = machine();
     await startDev(deps, { folder: '/tmp/run' });
     // The wrapper died; its children now belong to launchd. 555 is not ours and stays alone.
-    deps.ps = () => `  1 0 ${T}\n  101 1 ${T}\n  102 101 ${T}\n  555 1 ${T}`;
+    let rows = `  1 0 ${T}\n  101 1 ${T}\n  102 101 ${T}\n  555 1 ${T}`;
+    deps.ps = () => rows;
+    const kill = deps.kill;
+    deps.kill = (pid) => {
+      kill(pid);
+      rows = rows.replace(new RegExp(`^ +${pid} .*\\n?`, 'm'), '');
+    };
     calls.length = 0;
 
-    expect(await stopDev(deps, '/tmp/run')).toEqual([102, 101]);
+    expect(await stopDev(deps, '/tmp/run')).toEqual({ stopped: [102, 101], stillAlive: [] });
     expect(calls).toEqual(['kill 102', 'kill 101']);
   });
 
   it('leaves alone an orphaned child whose PID the system reused', async () => {
     const { deps, calls } = machine();
     await startDev(deps, { folder: '/tmp/run' });
-    deps.ps = () => `  1 0 ${T}\n  101 1 ${T}\n  102 1 Mon Dec 28 03:00:00 2026`;
+    let rows = `  1 0 ${T}\n  101 1 ${T}\n  102 1 Mon Dec 28 03:00:00 2026`;
+    deps.ps = () => rows;
+    deps.kill = (pid) => {
+      calls.push(`kill ${pid}`);
+      rows = rows.replace(new RegExp(`^ +${pid} .*\\n?`, 'm'), '');
+    };
     calls.length = 0;
 
-    expect(await stopDev(deps, '/tmp/run')).toEqual([101]);
+    expect(await stopDev(deps, '/tmp/run')).toEqual({ stopped: [101], stillAlive: [] });
     expect(calls).toEqual(['kill 101']);
   });
 
@@ -203,8 +215,103 @@ describe('stopDev', () => {
     await stopDev(deps, '/tmp/run');
     calls.length = 0;
 
-    expect(await stopDev(deps, '/tmp/run')).toEqual([]);
+    expect(await stopDev(deps, '/tmp/run')).toEqual({ stopped: [], stillAlive: [] });
     expect(calls).toEqual([]);
+  });
+
+  const errno = (code: string) => Object.assign(new Error(code), { code });
+
+  it('looks again before each kill: a process that left by itself is not killed or waited for', async () => {
+    const { deps, calls } = machine();
+    await startDev(deps, { folder: '/tmp/run' });
+    const kill = deps.kill;
+    // Stopping 102 makes its parent 101 exit on its own.
+    deps.kill = (pid) => {
+      kill(pid);
+      if (pid === 102) kill(101);
+    };
+    calls.length = 0;
+
+    expect(await stopDev(deps, '/tmp/run')).toEqual({ stopped: [102, 100], stillAlive: [] });
+    expect(calls).toEqual(['kill 102', 'kill 101', 'kill 100']);
+  });
+
+  it('counts a process that is gone when it is signalled (ESRCH) as stopped, and goes on', async () => {
+    const { deps, calls } = machine();
+    await startDev(deps, { folder: '/tmp/run' });
+    const kill = deps.kill;
+    deps.kill = (pid) => {
+      if (pid === 101) {
+        kill(pid);
+        throw errno('ESRCH');
+      }
+      kill(pid);
+    };
+    calls.length = 0;
+
+    expect(await stopDev(deps, '/tmp/run')).toEqual({ stopped: [102, 101, 100], stillAlive: [] });
+    expect(calls).toEqual(['kill 102', 'kill 101', 'kill 100']);
+  });
+
+  it('raises any other error from kill, such as a permission error, and stops going on', async () => {
+    const { deps } = machine();
+    await startDev(deps, { folder: '/tmp/run' });
+    deps.kill = () => {
+      throw errno('EPERM');
+    };
+    await expect(stopDev(deps, '/tmp/run')).rejects.toThrow('EPERM');
+  });
+
+  it('raises an error that has no code too', async () => {
+    const { deps } = machine();
+    await startDev(deps, { folder: '/tmp/run' });
+    deps.kill = () => {
+      throw 'broken';
+    };
+    await expect(stopDev(deps, '/tmp/run')).rejects.toBe('broken');
+  });
+
+  it('waits a bounded time for a process that stays, and says it is still alive', async () => {
+    const { deps } = machine();
+    await startDev(deps, { folder: '/tmp/run' });
+    const kill = deps.kill;
+    // 101 ignores the signal.
+    deps.kill = (pid) => {
+      if (pid !== 101) kill(pid);
+    };
+    let slept = 0;
+    const sleep = deps.sleep;
+    deps.sleep = async (ms) => {
+      slept += ms;
+      await sleep(ms);
+    };
+
+    const result = await stopDev(deps, '/tmp/run');
+
+    expect(result).toEqual({ stopped: [102, 101, 100], stillAlive: [101] });
+    expect(slept).toBeGreaterThanOrEqual(STOP_WAIT_MS);
+    expect(slept).toBeLessThanOrEqual(STOP_WAIT_MS + 5 * POLL_MS);
+  });
+
+  it('stops waiting as soon as a slow process is gone', async () => {
+    const { deps } = machine();
+    await startDev(deps, { folder: '/tmp/run' });
+    const kill = deps.kill;
+    let pending: number | undefined;
+    // 101 needs a moment: it leaves one poll after it was signalled.
+    deps.kill = (pid) => {
+      if (pid === 101) pending = pid;
+      else kill(pid);
+    };
+    const sleep = deps.sleep;
+    deps.sleep = async (ms) => {
+      await sleep(ms);
+      if (pending !== undefined && ms === POLL_MS) {
+        kill(pending);
+        pending = undefined;
+      }
+    };
+    expect(await stopDev(deps, '/tmp/run')).toEqual({ stopped: [102, 101, 100], stillAlive: [] });
   });
 
   it('refuses a folder with no record', async () => {

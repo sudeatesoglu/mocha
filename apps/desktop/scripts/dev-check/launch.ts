@@ -39,15 +39,46 @@ export const pidFileFor = (folder: string): string => `${folder}.pids.json`;
 
 const listening = (deps: LaunchDeps, port: number) => parseLsof(deps.lsof(port));
 
-/** Stops what `record` started, one process at a time, deepest first; says which it stopped. */
-async function stopRecord(deps: LaunchDeps, record: PidRecord): Promise<number[]> {
+/** How long `stop` waits for the processes it signalled to be gone. */
+export const STOP_WAIT_MS = 10_000;
+
+/** What a stop did: who it stopped, and who of the run is still alive afterwards. */
+export interface StopResult {
+  readonly stopped: number[];
+  readonly stillAlive: number[];
+}
+
+/** Whether `kill` failed only because the process was already gone. */
+const alreadyGone = (error: unknown): boolean =>
+  typeof error === 'object' && error !== null && 'code' in error && error.code === 'ESRCH';
+
+/**
+ * Stops what `record` started, one process at a time, deepest first. The list is looked at again
+ * before every kill, because stopping one process can make its parent or a sibling exit by
+ * itself. A process that is already gone counts as stopped; any other failure (a permission
+ * error, say) is raised. Afterwards it waits, for a bounded time, until none of the run is alive,
+ * and says who is still there.
+ */
+async function stopRecord(deps: LaunchDeps, record: PidRecord): Promise<StopResult> {
   const stopped: number[] = [];
-  for (const pid of stillOurs(record, parsePs(deps.ps()))) {
-    deps.kill(pid);
-    stopped.push(pid);
+  const alive = () => stillOurs(record, parsePs(deps.ps()));
+  for (
+    let next = alive().find((pid) => !stopped.includes(pid));
+    next !== undefined;
+    next = alive().find((pid) => !stopped.includes(pid))
+  ) {
+    try {
+      deps.kill(next);
+    } catch (error) {
+      if (!alreadyGone(error)) throw error;
+    }
+    stopped.push(next);
     await deps.sleep(POLL_MS);
   }
-  return stopped;
+  for (let waited = 0; waited < STOP_WAIT_MS && alive().length > 0; waited += POLL_MS) {
+    await deps.sleep(POLL_MS);
+  }
+  return { stopped, stillAlive: alive() };
 }
 
 export interface StartOptions {
@@ -128,7 +159,7 @@ export async function startDev(deps: LaunchDeps, options: StartOptions): Promise
  * Stops the run in `folder`: only the processes it recorded and whose start time still matches,
  * even when the root has died and its children were left running on their own.
  */
-export async function stopDev(deps: LaunchDeps, folder: string): Promise<number[]> {
+export async function stopDev(deps: LaunchDeps, folder: string): Promise<StopResult> {
   return stopRecord(deps, parsePidRecord(deps.readFile(pidFileFor(folder))));
 }
 

@@ -26,14 +26,16 @@ import { INSTALLED_WARNING, installedMochaRunning } from './installed.ts';
 import {
   assertOwnPorts,
   type LaunchDeps,
-  pidFileFor,
+  removeRecords,
   startVerified,
   stillRunning,
   stopDev,
 } from './launch.ts';
 import {
+  assertNotPackaged,
   assertSmokeBundle,
   awaitAppProtocol,
+  capturePort,
   listTargets,
   type PackagedDeps,
   startPackagedVerified,
@@ -174,9 +176,10 @@ if (command.kind === 'start') {
   }
   removeShotsFolder(folderFs, folder, tmpdir());
   removeRunFolder(folderFs, folder, tmpdir());
-  rmSync(pidFileFor(folder), { force: true });
+  removeRecords({ removeFile: (path) => rmSync(path, { force: true }) }, folder);
 } else if (command.kind === 'inject') {
   const folder = assertRunFolder(folderFs, command.folder, tmpdir());
+  assertNotPackaged(deps, folder);
   assertOwnPorts(deps, folder);
   const rpc = await connectVerified(debug, folder);
   try {
@@ -186,14 +189,16 @@ if (command.kind === 'start') {
   }
 } else if (command.kind === 'capture') {
   const folder = assertRunFolder(folderFs, command.folder, tmpdir());
-  await checked(folder);
+  const port = await capturePort({ ...deps, targets: () => listTargets(debug) }, folder, () =>
+    checked(folder),
+  );
   const outDir = shotsFolderOf(folder);
   mkdirSync(outDir, { recursive: true });
   out({
     outDir,
     files: await capture(
       { ...debug, ...clock, writeFile: (path, data) => writeFileSync(path, data) },
-      { outDir, seconds: command.seconds, everyMs: command.everyMs },
+      { port, outDir, seconds: command.seconds, everyMs: command.everyMs },
     ),
   });
 } else {

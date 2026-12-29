@@ -37,6 +37,9 @@ export const DATABASE_FILE = 'mocha.db';
 /** Where the PIDs of the run in `folder` are written: next to the folder, not inside the app's data. */
 export const pidFileFor = (folder: string): string => `${folder}.pids.json`;
 
+/** Where a packaged run says what kind of run it is; a development run has no such file. */
+export const runMarkerFor = (folder: string): string => `${folder}.run.json`;
+
 const listening = (deps: LaunchDeps, port: number) => parseLsof(deps.lsof(port));
 
 /** How long `stop` waits for the processes it signalled to be gone. */
@@ -167,7 +170,7 @@ export async function stopDev(deps: LaunchDeps, folder: string): Promise<StopRes
 }
 
 /** The recorded processes of the run in `folder` that are still alive, orphans included. */
-export function stillRunning(deps: LaunchDeps, folder: string): number[] {
+export function stillRunning(deps: Pick<LaunchDeps, 'readFile' | 'ps'>, folder: string): number[] {
   return stillOurs(parsePidRecord(deps.readFile(pidFileFor(folder))), parsePs(deps.ps()));
 }
 
@@ -204,4 +207,16 @@ export function assertOwnPorts(deps: LaunchDeps, folder: string): void {
       throw new Error(`port ${port} is held by a process this run did not start; refused`);
     }
   }
+}
+
+/** What deleting a run's records needs. */
+export interface RecordDeps {
+  /** Deletes a file; no error when it is not there. */
+  removeFile(path: string): void;
+}
+
+/** Deletes the PID record and the run marker of the run in `folder`, after the guards of `clean`. */
+export function removeRecords(deps: RecordDeps, folder: string): void {
+  deps.removeFile(pidFileFor(folder));
+  deps.removeFile(runMarkerFor(folder));
 }

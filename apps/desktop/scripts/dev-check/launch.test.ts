@@ -6,6 +6,8 @@ import {
   type LaunchDeps,
   POLL_MS,
   pidFileFor,
+  removeRecords,
+  runMarkerFor,
   START_WAIT_MS,
   STOP_WAIT_MS,
   startDev,
@@ -411,5 +413,18 @@ describe('assertOwnPorts', () => {
     expect(() => assertOwnPorts(deps, '/tmp/run')).toThrow(
       `nothing of the run listens on port ${port}`,
     );
+  });
+});
+
+describe('runMarkerFor and removeRecords', () => {
+  it('puts the marker next to the folder, beside the PID file', () => {
+    expect(runMarkerFor('/tmp/run')).toBe('/tmp/run.run.json');
+    expect(pidFileFor('/tmp/run')).toBe('/tmp/run.pids.json');
+  });
+
+  it('deletes the PID record and the run marker, and nothing else', () => {
+    const removed: string[] = [];
+    removeRecords({ removeFile: (path) => void removed.push(path) }, '/tmp/run');
+    expect(removed).toEqual(['/tmp/run.pids.json', '/tmp/run.run.json']);
   });
 });

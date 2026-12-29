@@ -1,15 +1,20 @@
 import { describe, expect, it } from 'vitest';
-import { POLL_MS, pidFileFor, START_WAIT_MS } from './launch.ts';
+import { CDP_PORT, POLL_MS, pidFileFor, runMarkerFor, START_WAIT_MS } from './launch.ts';
 import {
   APP_ORIGIN,
   assertAppProtocol,
+  assertNotPackaged,
+  assertPackagedOwned,
   assertSmokeBundle,
   awaitAppProtocol,
   type BundleDeps,
+  capturePort,
   listTargets,
+  type OwnedDeps,
   PACKAGED_CDP_PORT,
   type PackagedDeps,
   packagedArgs,
+  parseRunMarker,
   SMOKE_ID,
   SMOKE_NAME,
   startPackaged,
@@ -232,6 +237,23 @@ describe('startPackaged', () => {
     );
     expect(record).toEqual({ root: 100, pids: [101], starts: { 100: T, 101: T } });
     expect(JSON.parse(files.get(pidFileFor(OPTIONS.folder)) ?? '')).toEqual(record);
+    expect(JSON.parse(files.get(runMarkerFor(OPTIONS.folder)) ?? '')).toEqual({
+      kind: 'packaged',
+      port: 9333,
+    });
+  });
+
+  it('writes the marker right after the PID file, before it waits for anything', async () => {
+    const { deps, files } = machine({ ports: 'never' });
+    const order: string[] = [];
+    const write = deps.writeFile;
+    deps.writeFile = (path, data) => {
+      order.push(path);
+      write(path, data);
+    };
+    await expect(startPackaged(deps, OPTIONS)).rejects.toThrow('did not come up');
+    expect(order.slice(0, 2)).toEqual([pidFileFor(OPTIONS.folder), runMarkerFor(OPTIONS.folder)]);
+    expect(files.has(runMarkerFor(OPTIONS.folder))).toBe(true);
   });
 
   it('notes a process that appears after the start, with its own start time', async () => {
@@ -456,5 +478,197 @@ describe('awaitAppProtocol', () => {
   it('gives up after the bounded wait when there is never a window', async () => {
     const { deps } = windows([[]]);
     await expect(awaitAppProtocol(deps)).rejects.toThrow('no window');
+  });
+});
+
+describe('parseRunMarker', () => {
+  it('reads a packaged run on the packaged port', () => {
+    expect(parseRunMarker('{"kind":"packaged","port":9333}')).toEqual({
+      kind: 'packaged',
+      port: 9333,
+    });
+  });
+
+  it.each([
+    'not json',
+    'null',
+    '3',
+    '[]',
+    '{}',
+    '{"kind":"packaged"}',
+    '{"port":9333}',
+    '{"kind":"dev","port":9333}',
+    '{"kind":"packaged","port":9223}',
+    '{"kind":"packaged","port":"9333"}',
+    '{"kind":"packaged","port":9229}',
+  ])('refuses %s', (text) => {
+    expect(() => parseRunMarker(text)).toThrow('run marker');
+  });
+});
+
+/** Counts how often the development proof ran. */
+function counter() {
+  let count = 0;
+  return {
+    proof: async () => {
+      count += 1;
+    },
+    get count() {
+      return count;
+    },
+  };
+}
+
+describe('assertPackagedOwned and capturePort', () => {
+  const FOLDER = '/tmp/mocha-check-x';
+  const RECORD = JSON.stringify({ root: 100, pids: [101], starts: { 100: T, 101: T } });
+  const OURS = (port: number) => `X 101 me 17u IPv4 0x1 0t0 TCP 127.0.0.1:${port} (LISTEN)`;
+  const PAGES = [{ type: 'page', url: `${APP_ORIGIN}index.html` }];
+
+  /** A packaged run as the checks see it, with one thing changeable at a time. */
+  function owned(
+    over: {
+      lsof?: (port: number) => string;
+      ps?: string;
+      marker?: string | null;
+      targets?: Array<{ type: string; url: string }>;
+      dev?: boolean;
+    } = {},
+  ) {
+    const asked: string[] = [];
+    const marker = over.marker === undefined ? '{"kind":"packaged","port":9333}' : over.marker;
+    const deps: OwnedDeps & { exists(path: string): boolean } = {
+      readFile: (path) => {
+        asked.push(`read ${path}`);
+        if (path === pidFileFor(FOLDER)) return RECORD;
+        if (path === runMarkerFor(FOLDER) && marker !== null) return marker;
+        throw new Error('ENOENT');
+      },
+      exists: (path) => path === runMarkerFor(FOLDER) && marker !== null && over.dev !== true,
+      ps: () => over.ps ?? `  1 0 ${T}\n  100 1 ${T}\n  101 100 ${T}\n  555 1 ${T}`,
+      lsof: (port) => {
+        asked.push(`lsof ${port}`);
+        return (over.lsof ?? OURS)(port);
+      },
+      targets: async () => over.targets ?? PAGES,
+    };
+    return { deps, asked };
+  }
+
+  it('passes when the run holds the port on 127.0.0.1 and every window is from app://', async () => {
+    await expect(assertPackagedOwned(owned().deps, FOLDER)).resolves.toBeUndefined();
+  });
+
+  it('refuses a foreign listener, even next to one of ours', async () => {
+    const foreign = (port: number) =>
+      `${OURS(port)}\nChrome 555 me 17u IPv4 0x1 0t0 TCP 127.0.0.1:${port} (LISTEN)`;
+    await expect(assertPackagedOwned(owned({ lsof: foreign }).deps, FOLDER)).rejects.toThrow(
+      'held by a process this run did not start',
+    );
+  });
+
+  it('refuses a listener only another program holds', async () => {
+    const other = (port: number) => `Chrome 555 me 17u IPv4 0x1 0t0 TCP 127.0.0.1:${port} (LISTEN)`;
+    await expect(assertPackagedOwned(owned({ lsof: other }).deps, FOLDER)).rejects.toThrow(
+      'did not start',
+    );
+  });
+
+  it('refuses a recorded PID that the system reused for another process', async () => {
+    const reused = `  1 0 ${T}\n  101 100 Mon Dec 28 03:00:00 2026`;
+    await expect(assertPackagedOwned(owned({ ps: reused }).deps, FOLDER)).rejects.toThrow(
+      'did not start',
+    );
+  });
+
+  it('refuses a listener on 0.0.0.0 or on every address', async () => {
+    for (const address of ['0.0.0.0', '*']) {
+      const wide = (port: number) => `X 101 me 17u IPv4 0x1 0t0 TCP ${address}:${port} (LISTEN)`;
+      await expect(assertPackagedOwned(owned({ lsof: wide }).deps, FOLDER)).rejects.toThrow(
+        'beyond 127.0.0.1',
+      );
+    }
+  });
+
+  it('refuses when nothing listens', async () => {
+    await expect(assertPackagedOwned(owned({ lsof: () => '' }).deps, FOLDER)).rejects.toThrow(
+      'nothing of the run listens on port 9333',
+    );
+  });
+
+  it('refuses a window from file://, or anywhere but app://mocha/, or no window at all', async () => {
+    await expect(
+      assertPackagedOwned(
+        owned({ targets: [{ type: 'page', url: 'file:///x/index.html' }] }).deps,
+        FOLDER,
+      ),
+    ).rejects.toThrow('did not load from');
+    await expect(
+      assertPackagedOwned(
+        owned({ targets: [{ type: 'page', url: 'https://example.com/' }] }).deps,
+        FOLDER,
+      ),
+    ).rejects.toThrow('did not load from');
+    await expect(assertPackagedOwned(owned({ targets: [] }).deps, FOLDER)).rejects.toThrow(
+      'no window',
+    );
+  });
+
+  it('gives the packaged port for a packaged run, after the packaged checks and not the dev ones', async () => {
+    const { deps, asked } = owned();
+    const dev = counter();
+    expect(await capturePort(deps, FOLDER, dev.proof)).toBe(9333);
+    expect(dev.count).toBe(0);
+    expect(asked.filter((a) => a.startsWith('lsof'))).toEqual(['lsof 9333']);
+  });
+
+  it('keeps a run with no marker a development run: its own proof, and port 9223, nothing else', async () => {
+    const { deps, asked } = owned({ marker: null });
+    const dev = counter();
+    expect(await capturePort(deps, FOLDER, dev.proof)).toBe(CDP_PORT);
+    expect(dev.count).toBe(1);
+    expect(asked).toEqual([]);
+  });
+
+  it('raises what the development proof raises, and gives no port', async () => {
+    const { deps } = owned({ marker: null });
+    await expect(
+      capturePort(deps, FOLDER, async () => {
+        throw new Error('foreign owner');
+      }),
+    ).rejects.toThrow('foreign owner');
+  });
+
+  it.each([
+    'garbage',
+    '{"kind":"packaged","port":9223}',
+    '{"kind":"dev","port":9333}',
+    '{"port":9333}',
+  ])('refuses the marker %s and never falls back to 9223', async (marker) => {
+    const { deps } = owned({ marker });
+    const dev = counter();
+    await expect(capturePort(deps, FOLDER, dev.proof)).rejects.toThrow('run marker');
+    expect(dev.count).toBe(0);
+  });
+
+  it('refuses a packaged run whose port is held by another program, with no development fallback', async () => {
+    const other = (port: number) => `Chrome 555 me 17u IPv4 0x1 0t0 TCP 127.0.0.1:${port} (LISTEN)`;
+    const { deps } = owned({ lsof: other });
+    const dev = counter();
+    await expect(capturePort(deps, FOLDER, dev.proof)).rejects.toThrow('did not start');
+    expect(dev.count).toBe(0);
+  });
+});
+
+describe('assertNotPackaged', () => {
+  it('refuses inject on a packaged run, which has no inspector', () => {
+    const exists = (path: string) => path === runMarkerFor('/tmp/run');
+    expect(() => assertNotPackaged({ exists }, '/tmp/run')).toThrow(
+      'a packaged run has no inspector; inject works on start runs only',
+    );
+  });
+
+  it('lets inject go on for a run with no marker, which is a development run', () => {
+    expect(() => assertNotPackaged({ exists: () => false }, '/tmp/run')).not.toThrow();
   });
 });

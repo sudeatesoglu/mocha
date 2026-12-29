@@ -1,6 +1,16 @@
 import { basename, join } from 'node:path';
 import { type DebugDeps, loopbackUrl } from './inspector.ts';
-import { DATABASE_FILE, POLL_MS, pidFileFor, START_WAIT_MS, stopRecord } from './launch.ts';
+import {
+  CDP_PORT,
+  DATABASE_FILE,
+  type LaunchDeps,
+  POLL_MS,
+  pidFileFor,
+  runMarkerFor,
+  START_WAIT_MS,
+  stillRunning,
+  stopRecord,
+} from './launch.ts';
 import { mergeRecord, type PidRecord, parsePs, recordOf, stillOurs } from './pids.ts';
 import { exposed, parseLsof } from './ports.ts';
 import { isStrictlyInside } from './run-folder.ts';
@@ -12,6 +22,33 @@ export const SMOKE_ID = 'io.github.sudeatesoglu.mocha-smoke';
 export const PACKAGED_CDP_PORT = 9333;
 /** Every window of the packaged app loads from here (never `file://`). */
 export const APP_ORIGIN = 'app://mocha/';
+
+/** What a packaged run writes next to its folder; its absence means a development run. */
+export interface RunMarker {
+  readonly kind: 'packaged';
+  readonly port: number;
+}
+
+/** Reads a run marker. Anything that is not exactly a packaged run on its port is refused. */
+export function parseRunMarker(text: string): RunMarker {
+  let value: unknown;
+  try {
+    value = JSON.parse(text);
+  } catch {
+    throw new Error('the run marker is not JSON; refused');
+  }
+  if (
+    typeof value !== 'object' ||
+    value === null ||
+    !('kind' in value) ||
+    !('port' in value) ||
+    value.kind !== 'packaged' ||
+    value.port !== PACKAGED_CDP_PORT
+  ) {
+    throw new Error('the run marker is not a packaged run on the packaged port; refused');
+  }
+  return { kind: 'packaged', port: PACKAGED_CDP_PORT };
+}
 
 /** What the bundle check reads, injected so tests need no real bundle. */
 export interface BundleDeps {
@@ -136,11 +173,14 @@ export async function startPackaged(
   if (listening().length > 0) {
     throw new Error(`port ${PACKAGED_CDP_PORT} is busy; nothing was started`);
   }
+  const marker: RunMarker = { kind: 'packaged', port: PACKAGED_CDP_PORT };
   const root = deps.spawn(executable, packagedArgs(options.folder));
   const file = pidFileFor(options.folder);
   let record = recordOf(root, parsePs(deps.ps()));
   // Written at once, so a run that never comes up can still be stopped.
   deps.writeFile(file, JSON.stringify(record));
+  // Says that this is a packaged run, so `capture` and `inject` know which port and rules apply.
+  deps.writeFile(runMarkerFor(options.folder), JSON.stringify(marker));
   const track = (): PidRecord => {
     const next = mergeRecord(record, parsePs(deps.ps()));
     if (JSON.stringify(next) !== JSON.stringify(record)) deps.writeFile(file, JSON.stringify(next));
@@ -259,4 +299,65 @@ export async function awaitAppProtocol(deps: WindowDeps): Promise<string[]> {
     targets = await deps.targets();
   }
   return assertAppProtocol(targets);
+}
+
+/** What the checks of a packaged run read. */
+export interface OwnedDeps extends Pick<LaunchDeps, 'readFile' | 'ps' | 'lsof'> {
+  /** The windows the debugger lists now. */
+  targets(): Promise<Target[]>;
+}
+
+/**
+ * Refuses, before anything is captured, unless the debug port of the packaged run is the run's
+ * own: something listens, on 127.0.0.1 only, every listener is a process the run recorded (with
+ * its start time), and every window loaded from `app://mocha/`. Another browser on that port, a
+ * port open to the network or a window from `file://` is refused, never captured.
+ */
+export async function assertPackagedOwned(deps: OwnedDeps, folder: string): Promise<void> {
+  const listeners = parseLsof(deps.lsof(PACKAGED_CDP_PORT));
+  if (listeners.length === 0) {
+    throw new Error(`nothing of the run listens on port ${PACKAGED_CDP_PORT}`);
+  }
+  const wide = exposed(listeners);
+  if (wide.length > 0) {
+    throw new Error(`port ${PACKAGED_CDP_PORT} listens beyond 127.0.0.1 (${wide[0]?.address})`);
+  }
+  const ours = stillRunning(deps, folder);
+  if (listeners.some((listener) => !ours.includes(listener.pid))) {
+    throw new Error(`port ${PACKAGED_CDP_PORT} is held by a process this run did not start`);
+  }
+  assertAppProtocol(await deps.targets());
+}
+
+/** What choosing the capture port reads. */
+export interface RouteDeps extends OwnedDeps {
+  exists(path: string): boolean;
+}
+
+/**
+ * The debug port to capture from. With no marker the run is a development run: `devCheck` (the
+ * proof for those) runs, and the port is the development one, as before. With a marker, it must
+ * be exactly a packaged run's, and the packaged proofs run; a marker that is wrong is refused and
+ * never falls back to the development port.
+ */
+export async function capturePort(
+  deps: RouteDeps,
+  folder: string,
+  devCheck: () => Promise<void>,
+): Promise<number> {
+  const marker = runMarkerFor(folder);
+  if (!deps.exists(marker)) {
+    await devCheck();
+    return CDP_PORT;
+  }
+  const { port } = parseRunMarker(deps.readFile(marker));
+  await assertPackagedOwned(deps, folder);
+  return port;
+}
+
+/** Refuses `inject` on a packaged run: it has no inspector to inject through. */
+export function assertNotPackaged(deps: Pick<RouteDeps, 'exists'>, folder: string): void {
+  if (deps.exists(runMarkerFor(folder))) {
+    throw new Error('a packaged run has no inspector; inject works on start runs only');
+  }
 }

@@ -14,9 +14,14 @@ export interface Redactions {
  * them stays in the text, where the scan finds it. Longer strings go first.
  */
 export function redact(text: string, redactions: Redactions): string {
+  // A path also appears as a file URL (`file:///…/Mocha%20Smoke.app/…`), so its encoded spelling
+  // is hidden too.
+  const spellings = (values: readonly string[]): string[] => [
+    ...new Set(values.flatMap((value) => [value, encodeURI(value)])),
+  ];
   const pairs: Array<[string, string]> = [
-    ...redactions.bundle.map((value): [string, string] => [value, '<bundle>']),
-    ...redactions.runFolder.map((value): [string, string] => [value, '<run>']),
+    ...spellings(redactions.bundle).map((value): [string, string] => [value, '<bundle>']),
+    ...spellings(redactions.runFolder).map((value): [string, string] => [value, '<run>']),
     ...(redactions.home === undefined ? [] : [[redactions.home, '~'] as [string, string]]),
   ];
   return pairs

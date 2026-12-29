@@ -5,6 +5,7 @@ import { scanFiles } from './scan.ts';
 const RUN = '/var/folders/ab/T/mocha-check-Xy12';
 const REAL_RUN = '/private/var/folders/ab/T/mocha-check-Xy12';
 const BUNDLE = '/var/folders/ab/T/smoke-out/mac-arm64/Mocha Smoke.app';
+const REAL_BUNDLE = `/private${BUNDLE}`;
 const HOME = '/Users/runner';
 
 describe('redact', () => {
@@ -15,6 +16,18 @@ describe('redact', () => {
     expect(redact(text, redactions)).toBe(
       '<run>/mocha.db <run>.chrome.log <bundle>/Contents/MacOS/x ~/work',
     );
+  });
+
+  it('hides the file URL spelling of the bundle and the run folder too', () => {
+    const url = `file://${REAL_BUNDLE.replace(' ', '%20')}/Contents/Resources/app.asar/out/index.html`;
+    const withBoth = { ...redactions, bundle: [BUNDLE, REAL_BUNDLE] };
+    expect(redact(url, withBoth)).toBe(
+      'file://<bundle>/Contents/Resources/app.asar/out/index.html',
+    );
+    expect(redact(`file://${REAL_RUN}/x`, withBoth)).toBe('file://<run>/x');
+    expect(
+      redact(`file://${encodeURI(`${RUN} two`)}/x`, { ...withBoth, runFolder: [`${RUN} two`] }),
+    ).toBe('file://<run>/x');
   });
 
   it('replaces the bundle before the home folder it may sit in', () => {

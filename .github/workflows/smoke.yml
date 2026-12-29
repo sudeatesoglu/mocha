@@ -146,21 +146,29 @@ jobs:
         if: always()
         working-directory: apps/desktop
         run: |
+          # Tries every folder, and fails at the end if any stop failed. No folder at all
+          # (the start failed early) is fine.
+          failed=0
           for run in "$SMOKE_TMP"/mocha-check-*; do
             case "$run" in *.*) continue ;; esac
-            [ -d "$run" ] && node scripts/dev-check/index.ts stop "$run"
+            [ -d "$run" ] || continue
+            node scripts/dev-check/index.ts stop "$run" || failed=1
           done
-          exit 0
+          exit "$failed"
 
       - name: Clean the Adult look
         if: always()
         working-directory: apps/desktop
         run: |
+          # Tries every folder, and fails at the end if any clean failed. No folder at all
+          # (the start failed early) is fine.
+          failed=0
           for run in "$SMOKE_TMP"/mocha-check-*; do
             case "$run" in *.*) continue ;; esac
-            [ -d "$run" ] && node scripts/dev-check/index.ts clean "$run"
+            [ -d "$run" ] || continue
+            node scripts/dev-check/index.ts clean "$run" || failed=1
           done
-          exit 0
+          exit "$failed"
 
       - name: Start the Baby look
         working-directory: apps/desktop
@@ -195,21 +203,29 @@ jobs:
         if: always()
         working-directory: apps/desktop
         run: |
+          # Tries every folder, and fails at the end if any stop failed. No folder at all
+          # (the start failed early) is fine.
+          failed=0
           for run in "$SMOKE_TMP"/mocha-check-*; do
             case "$run" in *.*) continue ;; esac
-            [ -d "$run" ] && node scripts/dev-check/index.ts stop "$run"
+            [ -d "$run" ] || continue
+            node scripts/dev-check/index.ts stop "$run" || failed=1
           done
-          exit 0
+          exit "$failed"
 
       - name: Clean the Baby look
         if: always()
         working-directory: apps/desktop
         run: |
+          # Tries every folder, and fails at the end if any clean failed. No folder at all
+          # (the start failed early) is fine.
+          failed=0
           for run in "$SMOKE_TMP"/mocha-check-*; do
             case "$run" in *.*) continue ;; esac
-            [ -d "$run" ] && node scripts/dev-check/index.ts clean "$run"
+            [ -d "$run" ] || continue
+            node scripts/dev-check/index.ts clean "$run" || failed=1
           done
-          exit 0
+          exit "$failed"
 
       # Nothing is uploaded unless the scan passes: no email, no /Users/ path, no private address.
       - name: Scan what will be uploaded

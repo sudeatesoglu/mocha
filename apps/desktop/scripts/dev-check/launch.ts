@@ -37,9 +37,10 @@ export const DATABASE_FILE = 'mocha.db';
 /** Where the PIDs of the run in `folder` are written: next to the folder, not inside the app's data. */
 export const pidFileFor = (folder: string): string => `${folder}.pids.json`;
 
-/** Where a packaged run says what kind of run it is; a development run has no such file. */
 /** Where Chromium writes its own log for the packaged run in `folder`; `clean` removes it. */
 export const chromeLogFor = (folder: string): string => `${folder}.chrome.log`;
+
+/** Where a packaged run says what kind of run it is; a development run has no such file. */
 
 export const runMarkerFor = (folder: string): string => `${folder}.run.json`;
 

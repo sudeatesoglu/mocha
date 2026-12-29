@@ -77,7 +77,7 @@ export const AI_FEATURE_TEXTS: readonly { name: AiFeature; label: string; hint: 
   {
     name: 'chatWeek',
     label: 'Let Mocha see my last week’s numbers in chat',
-    hint: 'Minutes worked, breaks and focus sessions per day. With Claude as the model these numbers go to Anthropic with your messages. With a local model they stay on this computer.',
+    hint: 'Minutes worked, breaks taken and the longest work without a break, per day. With Claude as the model these numbers go to Anthropic with your messages. With a local model they stay on this computer.',
   },
   {
     name: 'insights',

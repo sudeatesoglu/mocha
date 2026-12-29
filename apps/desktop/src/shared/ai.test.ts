@@ -1,3 +1,4 @@
+import { dayNumbers } from '@mocha/core';
 import { describe, expect, it } from 'vitest';
 import { AI_FEATURE_TEXTS, AI_FEATURES, claudeKeyHint, localModelHint, readerHint } from './ai.ts';
 
@@ -35,5 +36,22 @@ describe('AI_FEATURE_TEXTS', () => {
   it('explains every feature, with what the model sees', () => {
     expect(AI_FEATURE_TEXTS.map(({ name }) => name)).toEqual([...AI_FEATURES]);
     for (const { hint } of AI_FEATURE_TEXTS) expect(hint).toMatch(/model sees|Anthropic/);
+  });
+
+  it('names the numbers the chat week really sends, and no others', () => {
+    // One phrase for each field dayNumbers produces; a new or renamed field fails here.
+    const phrases: Record<string, string> = {
+      day: 'per day',
+      minutesWorked: 'Minutes worked',
+      breaksTaken: 'breaks taken',
+      longestWorkWithoutBreakMinutes: 'longest work without a break',
+    };
+    const sent = dayNumbers('Mon', { activeMs: 0, breaks: 0, longestStretchMs: 0 });
+    expect(Object.keys(sent).sort()).toEqual(Object.keys(phrases).sort());
+    const hint = AI_FEATURE_TEXTS.find(({ name }) => name === 'chatWeek')?.hint ?? '';
+    for (const phrase of Object.values(phrases)) expect(hint).toContain(phrase);
+    expect(hint).not.toMatch(/focus|ritual/i);
+    expect(hint).toMatch(/Anthropic/);
+    expect(hint).toMatch(/local model they stay on this computer/);
   });
 });

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  assertOwnPorts,
   CDP_PORT,
   INSPECT_PORT,
   type LaunchDeps,
@@ -7,6 +8,8 @@ import {
   pidFileFor,
   START_WAIT_MS,
   startDev,
+  startVerified,
+  stillRunning,
   stopDev,
 } from './launch.ts';
 
@@ -15,7 +18,9 @@ const LOOPBACK = (port: number) => `Electron 9 me 17u IPv4 0x1 0t0 TCP 127.0.0.1
 const WIDE = (port: number) => `Electron 9 me 17u IPv6 0x1 0t0 TCP *:${port} (LISTEN)`;
 
 /** A pretend machine: processes, listening ports, files, a clock, and every call made on it. */
-function machine(options: { ports?: 'up' | 'never' | 'wide' | 'nodb'; busy?: number } = {}) {
+function machine(
+  options: { ports?: 'up' | 'never' | 'wide' | 'nodb'; busy?: number; late?: boolean } = {},
+) {
   const calls: string[] = [];
   const files = new Map<string, string>();
   let rows = `  1 0 ${T}`;
@@ -26,7 +31,9 @@ function machine(options: { ports?: 'up' | 'never' | 'wide' | 'nodb'; busy?: num
       calls.push(
         `spawn ${args.join(' ')} data=${env['MOCHA_DEV_USER_DATA']} stare=${env['MOCHA_DEV_STARE_MS']}`,
       );
-      rows = `  1 0 ${T}\n  100 1 ${T}\n  101 100 ${T}\n  102 101 ${T}\n  555 1 ${T}`;
+      rows = options.late
+        ? `  1 0 ${T}\n  100 1 ${T}\n  555 1 ${T}`
+        : `  1 0 ${T}\n  100 1 ${T}\n  101 100 ${T}\n  102 101 ${T}\n  555 1 ${T}`;
       return 100;
     },
     ps: () => rows,
@@ -44,6 +51,10 @@ function machine(options: { ports?: 'up' | 'never' | 'wide' | 'nodb'; busy?: num
     },
     sleep: async (ms) => {
       slept += ms;
+      // The Electron process and its helper appear a moment after the wrapper.
+      if (options.late && slept >= POLL_MS && !rows.includes('  101 ')) {
+        rows += `\n  101 100 ${T}\n  102 101 ${T}`;
+      }
       if (options.ports !== 'never' && slept >= 2 * POLL_MS) up = true;
     },
     exists: (path) => options.ports !== 'nodb' && up && path === '/tmp/run/mocha.db',
@@ -75,6 +86,25 @@ describe('startDev', () => {
       starts: { 100: T, 101: T, 102: T },
     });
     expect(JSON.parse(files.get(pidFileFor('/tmp/run')) ?? '')).toEqual(record);
+  });
+
+  it('notes a process that appears after the start, with its own start time, and writes it down', async () => {
+    const { deps, files } = machine({ late: true });
+
+    const record = await startDev(deps, { folder: '/tmp/run' });
+
+    expect(record).toEqual({ root: 100, pids: [102, 101], starts: { 100: T, 101: T, 102: T } });
+    expect(JSON.parse(files.get(pidFileFor('/tmp/run')) ?? '')).toEqual(record);
+  });
+
+  it('notes a process that appeared before the ports failed, and stops it', async () => {
+    const { deps, calls } = machine({ late: true, ports: 'never' });
+    await expect(startDev(deps, { folder: '/tmp/run' })).rejects.toThrow('did not come up');
+    expect(calls.filter((call) => call.startsWith('kill'))).toEqual([
+      'kill 102',
+      'kill 101',
+      'kill 100',
+    ]);
   });
 
   it.each([CDP_PORT, INSPECT_PORT])(
@@ -146,6 +176,27 @@ describe('stopDev', () => {
     expect(files.has(pidFileFor('/tmp/run'))).toBe(true);
   });
 
+  it('stops the recorded children when the root has died and they were left running', async () => {
+    const { deps, calls } = machine();
+    await startDev(deps, { folder: '/tmp/run' });
+    // The wrapper died; its children now belong to launchd. 555 is not ours and stays alone.
+    deps.ps = () => `  1 0 ${T}\n  101 1 ${T}\n  102 101 ${T}\n  555 1 ${T}`;
+    calls.length = 0;
+
+    expect(await stopDev(deps, '/tmp/run')).toEqual([102, 101]);
+    expect(calls).toEqual(['kill 102', 'kill 101']);
+  });
+
+  it('leaves alone an orphaned child whose PID the system reused', async () => {
+    const { deps, calls } = machine();
+    await startDev(deps, { folder: '/tmp/run' });
+    deps.ps = () => `  1 0 ${T}\n  101 1 ${T}\n  102 1 Mon Dec 28 03:00:00 2026`;
+    calls.length = 0;
+
+    expect(await stopDev(deps, '/tmp/run')).toEqual([101]);
+    expect(calls).toEqual(['kill 101']);
+  });
+
   it('does nothing for a run that is already gone', async () => {
     const { deps, calls } = machine();
     await startDev(deps, { folder: '/tmp/run' });
@@ -158,5 +209,100 @@ describe('stopDev', () => {
 
   it('refuses a folder with no record', async () => {
     await expect(stopDev(machine().deps, '/tmp/none')).rejects.toThrow('ENOENT');
+  });
+});
+
+describe('stillRunning', () => {
+  it('lists what of the run is alive, an orphaned child included, and nothing once all is gone', async () => {
+    const { deps } = machine();
+    await startDev(deps, { folder: '/tmp/run' });
+    expect(stillRunning(deps, '/tmp/run')).toEqual([102, 101, 100]);
+
+    deps.ps = () => `  1 0 ${T}\n  102 1 ${T}`;
+    expect(stillRunning(deps, '/tmp/run')).toEqual([102]);
+
+    deps.ps = () => `  1 0 ${T}\n  102 1 Mon Dec 28 03:00:00 2026`;
+    expect(stillRunning(deps, '/tmp/run')).toEqual([]);
+  });
+
+  it('refuses a folder with no record', () => {
+    expect(() => stillRunning(machine().deps, '/tmp/none')).toThrow('ENOENT');
+  });
+});
+
+describe('startVerified', () => {
+  it('gives the record when the app proves it uses the run folder', async () => {
+    const { deps, calls } = machine();
+    const record = await startVerified(deps, { folder: '/tmp/run' }, async () => undefined);
+    expect(record.root).toBe(100);
+    expect(calls.filter((call) => call.startsWith('kill'))).toEqual([]);
+  });
+
+  it('stops everything it started, and raises the error, when the app does not', async () => {
+    const { deps, calls } = machine();
+    await expect(
+      startVerified(deps, { folder: '/tmp/run' }, async () => {
+        throw new Error('the app is not using the run folder as its data folder');
+      }),
+    ).rejects.toThrow('not using the run folder');
+    expect(calls.filter((call) => call.startsWith('kill'))).toEqual([
+      'kill 102',
+      'kill 101',
+      'kill 100',
+    ]);
+  });
+});
+
+describe('assertOwnPorts', () => {
+  const FOREIGN = (port: number) =>
+    `Chrome 4242 me 17u IPv4 0x1 0t0 TCP 127.0.0.1:${port} (LISTEN)`;
+  const OURS = (port: number) => `Electron 100 me 17u IPv4 0x1 0t0 TCP 127.0.0.1:${port} (LISTEN)`;
+
+  async function running() {
+    const { deps } = machine();
+    await startDev(deps, { folder: '/tmp/run' });
+    return deps;
+  }
+
+  it('passes when our own processes hold both ports', async () => {
+    const deps = await running();
+    deps.lsof = (port) => OURS(port);
+    expect(() => assertOwnPorts(deps, '/tmp/run')).not.toThrow();
+  });
+
+  it('passes for a recorded child of the run, even when the root has died', async () => {
+    const deps = await running();
+    deps.ps = () => `  1 0 ${T}\n  101 1 ${T}\n  102 101 ${T}`;
+    deps.lsof = (port) => `Electron 101 me 17u IPv4 0x1 0t0 TCP 127.0.0.1:${port} (LISTEN)`;
+    expect(() => assertOwnPorts(deps, '/tmp/run')).not.toThrow();
+  });
+
+  it.each([CDP_PORT, INSPECT_PORT])('refuses a foreign owner of port %s', async (port) => {
+    const deps = await running();
+    deps.lsof = (asked) => (asked === port ? FOREIGN(asked) : OURS(asked));
+    expect(() => assertOwnPorts(deps, '/tmp/run')).toThrow(
+      `port ${port} is held by a process this run did not start`,
+    );
+  });
+
+  it('refuses when one of several listeners is foreign', async () => {
+    const deps = await running();
+    deps.lsof = (port) => `${OURS(port)}\n${FOREIGN(port)}`;
+    expect(() => assertOwnPorts(deps, '/tmp/run')).toThrow('did not start');
+  });
+
+  it('refuses a recorded PID that the system reused for another process', async () => {
+    const deps = await running();
+    deps.ps = () => `  1 0 ${T}\n  100 1 Mon Dec 28 03:00:00 2026`;
+    deps.lsof = (port) => OURS(port);
+    expect(() => assertOwnPorts(deps, '/tmp/run')).toThrow('did not start');
+  });
+
+  it.each([CDP_PORT, INSPECT_PORT])('refuses when nothing listens on port %s', async (port) => {
+    const deps = await running();
+    deps.lsof = (asked) => (asked === port ? '' : OURS(asked));
+    expect(() => assertOwnPorts(deps, '/tmp/run')).toThrow(
+      `nothing of the run listens on port ${port}`,
+    );
   });
 });

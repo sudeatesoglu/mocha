@@ -1,4 +1,11 @@
-import { type PidRecord, parsePidRecord, parsePs, recordOf, stillOurs } from './pids.ts';
+import {
+  mergeRecord,
+  type PidRecord,
+  parsePidRecord,
+  parsePs,
+  recordOf,
+  stillOurs,
+} from './pids.ts';
 import { exposed, parseLsof } from './ports.ts';
 
 /** The fixed debug ports; both listen on 127.0.0.1 only. */
@@ -72,34 +79,44 @@ export async function startDev(deps: LaunchDeps, options: StartOptions): Promise
     ],
     { ...options.env, MOCHA_DEV_USER_DATA: options.folder },
   );
-  const record = (): PidRecord => recordOf(root, parsePs(deps.ps()));
+  const file = pidFileFor(options.folder);
+  let record = recordOf(root, parsePs(deps.ps()));
   // Written at once, so a run that never comes up can still be stopped.
-  deps.writeFile(pidFileFor(options.folder), JSON.stringify(record()));
+  deps.writeFile(file, JSON.stringify(record));
+  // Looks again, and writes down what has appeared since (the Electron process and its helpers,
+  // each with its own start time), so nothing depends on one snapshot taken at the end.
+  const track = (): PidRecord => {
+    const next = mergeRecord(record, parsePs(deps.ps()));
+    if (JSON.stringify(next) !== JSON.stringify(record)) deps.writeFile(file, JSON.stringify(next));
+    record = next;
+    return record;
+  };
 
   let waited = 0;
   while (listening(deps, CDP_PORT).length === 0 || listening(deps, INSPECT_PORT).length === 0) {
     if (waited >= START_WAIT_MS) {
-      await stopRecord(deps, record());
+      await stopRecord(deps, track());
       throw new Error('the debug ports did not come up');
     }
     await deps.sleep(POLL_MS);
     waited += POLL_MS;
+    track();
   }
 
   // The app makes its database in its data folder when it starts. Seeing it in the run folder
   // proves the app really uses that folder, and so not Mocha Dev or the installed app's.
   while (!deps.exists(`${options.folder}/${DATABASE_FILE}`)) {
     if (waited >= START_WAIT_MS) {
-      await stopRecord(deps, record());
+      await stopRecord(deps, track());
       throw new Error('the app did not make its database in the run folder; stopped');
     }
     await deps.sleep(POLL_MS);
     waited += POLL_MS;
+    track();
   }
 
   const wide = exposed([...listening(deps, CDP_PORT), ...listening(deps, INSPECT_PORT)]);
-  const started = record();
-  deps.writeFile(pidFileFor(options.folder), JSON.stringify(started));
+  const started = track();
   if (wide.length > 0) {
     await stopRecord(deps, started);
     throw new Error(`a debug port listens beyond 127.0.0.1 (${wide[0]?.address}); stopped`);
@@ -107,7 +124,50 @@ export async function startDev(deps: LaunchDeps, options: StartOptions): Promise
   return started;
 }
 
-/** Stops the run in `folder`: only the processes it recorded, and only while still under its root. */
+/**
+ * Stops the run in `folder`: only the processes it recorded and whose start time still matches,
+ * even when the root has died and its children were left running on their own.
+ */
 export async function stopDev(deps: LaunchDeps, folder: string): Promise<number[]> {
   return stopRecord(deps, parsePidRecord(deps.readFile(pidFileFor(folder))));
+}
+
+/** The recorded processes of the run in `folder` that are still alive, orphans included. */
+export function stillRunning(deps: LaunchDeps, folder: string): number[] {
+  return stillOurs(parsePidRecord(deps.readFile(pidFileFor(folder))), parsePs(deps.ps()));
+}
+
+/**
+ * Starts the run, then proves it is the run's own with `verify` (which asks the app where its
+ * data folder is). When that fails, everything the run started is stopped and the error is raised.
+ */
+export async function startVerified(
+  deps: LaunchDeps,
+  options: StartOptions,
+  verify: () => Promise<void>,
+): Promise<PidRecord> {
+  const record = await startDev(deps, options);
+  try {
+    await verify();
+  } catch (error) {
+    await stopDev(deps, options.folder);
+    throw error;
+  }
+  return record;
+}
+
+/**
+ * Refuses unless every process listening on the two debug ports is one the run recorded and that
+ * is still the same process. Another Chromium with remote debugging on 9223, or any other
+ * program on 9229, is not ours, whatever its pages show, and is never connected to.
+ */
+export function assertOwnPorts(deps: LaunchDeps, folder: string): void {
+  const ours = stillRunning(deps, folder);
+  for (const port of [CDP_PORT, INSPECT_PORT]) {
+    const listeners = listening(deps, port);
+    if (listeners.length === 0) throw new Error(`nothing of the run listens on port ${port}`);
+    if (listeners.some((listener) => !ours.includes(listener.pid))) {
+      throw new Error(`port ${port} is held by a process this run did not start; refused`);
+    }
+  }
 }

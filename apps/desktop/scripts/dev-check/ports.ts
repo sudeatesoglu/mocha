@@ -1,5 +1,7 @@
 /** One listening TCP socket, from `lsof -nP -iTCP:<port> -sTCP:LISTEN`. */
 export interface Listener {
+  /** The process that holds the socket (the PID column of `lsof`). */
+  readonly pid: number;
   readonly address: string;
   readonly port: number;
 }
@@ -8,10 +10,12 @@ export interface Listener {
 export function parseLsof(text: string): Listener[] {
   const listeners: Listener[] = [];
   for (const line of text.split('\n')) {
-    const match = /\bTCP\s+(?<address>\S+):(?<port>\d+)\s+\(LISTEN\)/.exec(line);
+    const match = /^\S+\s+(?<pid>\d+)\s.*\bTCP\s+(?<address>\S+):(?<port>\d+)\s+\(LISTEN\)/.exec(
+      line,
+    );
     if (match) {
-      const { address, port } = match.groups as { address: string; port: string };
-      listeners.push({ address, port: Number(port) });
+      const { pid, address, port } = match.groups as { pid: string; address: string; port: string };
+      listeners.push({ pid: Number(pid), address, port: Number(port) });
     }
   }
   return listeners;

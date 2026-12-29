@@ -8,8 +8,8 @@ describe('parseLsof', () => {
   it('reads listening sockets and skips the header and other lines', () => {
     const text = `COMMAND PID USER FD TYPE\n${LOOPBACK}\n${WIDE}\nElectron 1 me 5u IPv4 0 0t0 TCP 127.0.0.1:1 (ESTABLISHED)\n`;
     expect(parseLsof(text)).toEqual([
-      { address: '127.0.0.1', port: 9229 },
-      { address: '*', port: 9223 },
+      { pid: 87022, address: '127.0.0.1', port: 9229 },
+      { pid: 87022, address: '*', port: 9223 },
     ]);
   });
 
@@ -20,15 +20,15 @@ describe('parseLsof', () => {
 
 describe('isLoopback and exposed', () => {
   it.each(['127.0.0.1', '[::1]'])('treats %s as loopback', (address) => {
-    expect(isLoopback({ address, port: 1 })).toBe(true);
+    expect(isLoopback({ pid: 1, address, port: 1 })).toBe(true);
   });
 
   it.each(['*', '0.0.0.0', '192.168.1.5', '[::]'])('treats %s as exposed', (address) => {
-    expect(exposed([{ address, port: 1 }])).toEqual([{ address, port: 1 }]);
+    expect(exposed([{ pid: 1, address, port: 1 }])).toEqual([{ pid: 1, address, port: 1 }]);
   });
 
   it('keeps only the exposed listeners', () => {
     const listeners = parseLsof(`${LOOPBACK}\n${WIDE}`);
-    expect(exposed(listeners)).toEqual([{ address: '*', port: 9223 }]);
+    expect(exposed(listeners)).toEqual([{ pid: 87022, address: '*', port: 9223 }]);
   });
 });

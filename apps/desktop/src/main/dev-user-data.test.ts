@@ -36,20 +36,32 @@ function fakeFs(links: Record<string, string>, files: string[] = []) {
 }
 
 const TMP = '/var/tmp';
-const base = { isPackaged: false, tmpdir: TMP };
+const APP_DATA = '/Users/me/Library/Application Support';
+const base = { isPackaged: false, appData: APP_DATA, tmpdir: TMP };
 
 describe('devUserDataFolder', () => {
-  it('means "as today" (Mocha Dev) when the variable is unset', () => {
-    expect(devUserDataFolder({ ...base, value: undefined, ...fakeFs({}) })).toBeUndefined();
+  it('keeps every unpackaged run in Mocha Dev when the variable is unset', () => {
+    expect(devUserDataFolder({ ...base, value: undefined, ...fakeFs({}) })).toEqual({
+      path: '/Users/me/Library/Application Support/Mocha Dev',
+    });
   });
 
-  it('is ignored in a packaged build, even when set to a good folder or a bad one', () => {
+  it('never picks the installed app\'s folder, which is "Mocha" beside Mocha Dev', () => {
+    const result = devUserDataFolder({ ...base, value: undefined, ...fakeFs({}) });
+
+    expect(result).not.toEqual({ path: join(APP_DATA, 'Mocha') });
+  });
+
+  it('is undefined in a packaged build, which keeps its default folder and ignores the variable', () => {
     const fs = fakeFs({});
     expect(
       devUserDataFolder({ ...base, isPackaged: true, value: '/var/tmp/run', ...fs }),
     ).toBeUndefined();
     expect(
       devUserDataFolder({ ...base, isPackaged: true, value: 'nonsense', ...fs }),
+    ).toBeUndefined();
+    expect(
+      devUserDataFolder({ ...base, isPackaged: true, value: undefined, ...fs }),
     ).toBeUndefined();
   });
 
@@ -121,6 +133,7 @@ describe('devUserDataFolder on the real file system', () => {
     devUserDataFolder({
       value,
       isPackaged: false,
+      appData: APP_DATA,
       tmpdir: tmpdir(),
       realpath: realpathSync,
       isDirectory: (path) => statSync(path).isDirectory(),

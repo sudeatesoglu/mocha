@@ -40,7 +40,7 @@ All notable changes to Mocha are documented here. The format follows [Keep a Cha
 - Staring, the startle and the open beak are Adult Mocha's only; Baby Mocha does not have them. The caw needs **Play sounds** on.
 - The Baby look, the hat, scarf and other accessories of both looks, the decor, the Tower's room and the browser and focus poses are placeholder art drawn in code, until the hand-drawn versions replace them. Adult Mocha holds its standing pose for the focus and browser poses.
 
-## [0.7.0] - 2026-12-09
+## [0.7.0] - 2026-12-25
 
 "Smart": Mocha can chat with you, notice something about your week and react to what you look at like a friend, with a model on your Mac or your own Claude key, each only if you turn it on.
 

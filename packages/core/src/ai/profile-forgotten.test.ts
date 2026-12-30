@@ -81,13 +81,27 @@ describe('dropForgotten', () => {
     ).toEqual({});
   });
 
-  it('drops a value that only says what a forgotten one said, not one that says more', () => {
+  it('drops a value with all the topic words of a forgotten one', () => {
     expect(
-      dropForgotten({ interests: ['Loves ravens', 'Ravens and crows', 'Tea'] }, ['ravens']),
-    ).toEqual({ interests: ['Ravens and crows', 'Tea'] });
+      dropForgotten({ interests: ['Watching ravens', 'Loves ravens', 'Ravens and crows', 'Tea'] }, [
+        'ravens',
+      ]),
+    ).toEqual({ interests: ['Tea'] });
     expect(
       dropForgotten({ currentProjects: ['Loves the pixel-art app'] }, ['pixel-art app']),
     ).toEqual({});
+  });
+
+  it('drops "Ravens" after "Loves ravens" was deleted', () => {
+    expect(dropForgotten({ interests: ['Ravens', 'Tea'] }, ['loves ravens'])).toEqual({
+      interests: ['Tea'],
+    });
+  });
+
+  it('lets through a value that has only some of the words', () => {
+    expect(dropForgotten({ interests: ['Rust', 'Game engines'] }, ['rust game engine'])).toEqual({
+      interests: ['Rust', 'Game engines'],
+    });
   });
 
   it('compares a value the filter would refuse as it is', () => {

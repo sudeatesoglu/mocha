@@ -19,7 +19,7 @@ Bigger models write more natural replies but need more memory. On a Mac with 16 
 What each feature you turn on allows goes to Anthropic, under your own account and their privacy policy.
 
 1. Create an API key in your [Anthropic account](https://console.anthropic.com).
-2. In **Settings → AI**, choose **Claude, with your own API key**, paste the key and choose **Save key**. Mocha keeps it only encrypted by the macOS keychain and never shows it again; without the keychain it is not kept at all.
+2. In **Settings → AI**, choose **Claude, with your own API key**, paste the key and choose **Save key**. Mocha keeps it only encrypted by the macOS keychain and never shows it again; without the keychain it is not kept at all. Mocha asks the keychain for access only when you save a Claude key or when a saved key is used.
 3. Pick **Claude Haiku** for quick answers or **Claude Sonnet** for better ones.
 
 Choose **Try it** to check that the model answers.
@@ -28,8 +28,9 @@ Choose **Try it** to check that the model answers.
 
 | Switch | What it does | What the model sees |
 | --- | --- | --- |
-| Chat with Mocha | Talk to Mocha in the Tower. It answers in character and remembers lasting things you tell it | Your messages, today's and this week's numbers, and what Mocha remembers |
+| Chat with Mocha | Talk to Mocha in the Tower. It answers in character and remembers lasting things you tell it | Your messages, today's numbers, and what Mocha remembers |
 | Let the chat see what you browse | Ask Mocha about what you were just looking at | The last half hour of the browser details you allow, kept in memory only |
+| Let Mocha see my last week's numbers in chat | Ask Mocha how your week went. Off by default | Minutes worked, breaks and focus sessions per day for the past seven days, numbers only. With Claude these go to Anthropic with your messages; with a local model they stay on your Mac |
 | A weekly insight | Once a week, a few words about your work and rest in the Tower's **Your week** | The past week's numbers per day |
 | Let AI write Mocha's comments | Comments that react to what you look at, the way a friend would, instead of Mocha's fixed lines | The browser details you allow, whether it is late or early, and Mocha's own last few comments |
 
@@ -41,6 +42,6 @@ If you turn on **Read what pages are about** under **Settings → Browser**, a r
 
 ## Forget everything
 
-Mocha keeps your chats for 90 days, a short summary of each conversation and what it remembers about you, on your Mac only. See, change, pin and forget each memory in the Tower's **What Mocha remembers**. **Forget everything**, in the Tower or in **Settings → AI**, leaves nothing of them behind.
+Mocha keeps your chats for 90 days, a short summary of each conversation and what it remembers about you, on your Mac only. See, change, pin and forget each memory in the Tower's **What Mocha remembers**. **New chat**, in the Tower's chat, starts a fresh conversation. The old one is kept (for the same 90 days), summed up soon after; an answer still being written is stopped. **Past chats**, next to **What Mocha remembers** in the Tower's chat, lists your earlier chats with their summaries (read-only, newest first). You can delete one there; the memories Mocha kept from it stay, and you remove those under **What Mocha remembers**. The chat going on can't be deleted from the list. **Forget everything**, in the Tower or in **Settings → AI**, leaves nothing of them behind, ended chats included.
 
 See [your data](./your-data) for exactly what is kept and what each model sees.

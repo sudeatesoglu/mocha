@@ -1,6 +1,7 @@
 import { DatabaseSync } from 'node:sqlite';
 import {
   CONVERSATION_IDLE_MS,
+  type DayNumbers,
   MESSAGE_RETENTION_DAYS,
   NO_BROWSER_CAPABILITIES,
   type Prompt,
@@ -10,8 +11,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AiProblem } from '../../shared/ai.ts';
 import { createMemoryRepository, type MemoryRepository } from '../db/memory-repository.ts';
 import { MIGRATIONS, runMigrations } from '../db/migrations.ts';
+import { createProfileRepository } from '../db/profile-repository.ts';
 import type { AiProvider, AiResult } from './ai-provider.ts';
-import { createChatService, recentPages } from './chat-service.ts';
+import { CHAT_BUDGET_TOKENS, createChatService, recentPages, toPastChat } from './chat-service.ts';
+import { createProfileAccess } from './profile-access.ts';
 
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
@@ -23,6 +26,8 @@ function setup() {
   db.exec('PRAGMA foreign_keys = ON');
   runMigrations(db, MIGRATIONS);
   const memory: MemoryRepository = createMemoryRepository(db);
+  const profile = createProfileRepository(db);
+  let ids = 0;
   const world = {
     enabled: true,
     now: 10 * DAY,
@@ -31,7 +36,7 @@ function setup() {
     aiOff: false,
   };
   const prompts: Prompt[] = [];
-  const holder: { browsing?: RecentPage[] | undefined } = {};
+  const holder: { browsing?: RecentPage[] | undefined; week?: DayNumbers[] | undefined } = {};
   const provider: AiProvider = {
     answer: vi.fn(async (prompt: Prompt, options?: { onText?: (piece: string) => void }) => {
       prompts.push(prompt);
@@ -42,10 +47,13 @@ function setup() {
   };
   const chat = createChatService({
     memory,
+    profile,
+    newId: () => `id${++ids}`,
     enabled: () => world.enabled,
     provider: () => (world.aiOff ? undefined : (world.problem ?? provider)),
     context: () => ({
       ...(holder.browsing && { browsing: holder.browsing }),
+      ...(holder.week && { week: holder.week }),
       today: {
         day: 'today',
         minutesWorked: 200,
@@ -59,6 +67,7 @@ function setup() {
   return {
     db,
     memory,
+    profile,
     world,
     prompts,
     provider,
@@ -68,6 +77,9 @@ function setup() {
     },
     set browsing(pages: RecentPage[] | undefined) {
       holder.browsing = pages;
+    },
+    set week(days: DayNumbers[] | undefined) {
+      holder.week = days;
     },
   };
 }
@@ -108,6 +120,66 @@ describe('createChatService', () => {
     expect(dataOf(s.prompts[1] as Prompt)).not.toHaveProperty('pagesLately');
   });
 
+  it('keeps the prompt budget at 3000 tokens, with or without the week', () => {
+    expect(CHAT_BUDGET_TOKENS).toBe(3_000);
+  });
+
+  it('passes the week only when the context has it, and says which day is today', async () => {
+    const day = (name: string, minutesWorked: number) => ({
+      day: name,
+      minutesWorked,
+      breaksTaken: 1,
+      longestWorkWithoutBreakMinutes: 30,
+    });
+    s.week = [day('Mon', 0), day('Tue', 120)];
+    await s.chat.send('How was my week?');
+    s.week = undefined;
+    await s.chat.send('And now?');
+
+    const first = dataOf(s.prompts[0] as Prompt);
+    expect(first.week).toEqual([day('Mon', 0), day('Tue', 120)]);
+    expect(String(first.weekNote)).toContain('Today is Wed');
+    expect(dataOf(s.prompts[1] as Prompt)).not.toHaveProperty('week');
+  });
+
+  it('sends the profile as its own section, with how the user works when the week is allowed', async () => {
+    const item = (value: string, id: string) => ({
+      id,
+      value,
+      source: 'chat' as const,
+      updatedAt: 1,
+    });
+    s.profile.save(
+      {
+        addressAs: item('Jane', 'a'),
+        interests: [item('Ravens', 'i')],
+        currentProjects: [],
+        dislikes: [],
+      },
+      1,
+    );
+    await s.chat.send('hi');
+    s.week = [90, 90, 90].map((minutesWorked) => ({
+      day: 'Mon',
+      minutesWorked,
+      breaksTaken: 3,
+      longestWorkWithoutBreakMinutes: 40,
+    }));
+    await s.chat.send('again');
+
+    expect(dataOf(s.prompts[0] as Prompt).aboutUser).toEqual({
+      addressAs: 'Jane',
+      interests: ['Ravens'],
+    });
+    expect(dataOf(s.prompts[1] as Prompt).aboutUser).toEqual({
+      addressAs: 'Jane',
+      interests: ['Ravens'],
+      workRhythm: 'Usually works about 30 min before a break',
+    });
+    // The fresh rhythm goes into the prompt only; saving it is tidy's job.
+    expect(s.profile.get().workRhythm).toBeUndefined();
+  });
+
   it('keeps the conversation and sends it with the next message', async () => {
     await s.chat.send('hi');
     s.world.now += MINUTE;
@@ -120,6 +192,82 @@ describe('createChatService', () => {
       { role: 'assistant', content: 'Caw!' },
     ]);
     expect(s.prompts[1]?.turns.map((turn) => turn.content)).toEqual(['hi', 'Caw!', 'again']);
+  });
+
+  describe('stopping an answer', () => {
+    /** A model that waits until it is stopped, after the pieces it says first. */
+    const waitsForStop = (...pieces: string[]) =>
+      vi.mocked(s.provider.answer).mockImplementationOnce(async (_prompt, options) => {
+        for (const piece of pieces) options?.onText?.(piece);
+        await new Promise<void>((resolve) =>
+          options?.signal?.addEventListener('abort', () => resolve()),
+        );
+        return { ok: false, problem: 'not running' };
+      });
+
+    it('stops mid-stream and keeps nothing, neither the message nor the pieces', async () => {
+      waitsForStop('Caw', 'caw');
+      const pieces: string[] = [];
+      const reply = s.chat.send('hi', (piece) => pieces.push(piece));
+      await vi.waitFor(() => expect(pieces).toEqual(['Caw', 'caw']));
+
+      expect(s.chat.stop()).toBe(true);
+
+      expect(await reply).toEqual({ ok: false, problem: 'stopped' });
+      expect(s.chat.history()).toEqual([]);
+    });
+
+    it('stops before the first piece', async () => {
+      waitsForStop();
+      const reply = s.chat.send('hi');
+      await vi.waitFor(() => expect(s.provider.answer).toHaveBeenCalled());
+
+      expect(s.chat.stop()).toBe(true);
+
+      expect(await reply).toEqual({ ok: false, problem: 'stopped' });
+      expect(s.chat.history()).toEqual([]);
+    });
+
+    it('does nothing when no answer is coming', async () => {
+      expect(s.chat.stop()).toBe(false);
+      await s.chat.send('hi');
+      expect(s.chat.stop()).toBe(false);
+      expect(s.chat.history()).toHaveLength(2);
+    });
+
+    it('keeps nothing when the stop arrives as the model finishes', async () => {
+      vi.mocked(s.provider.answer).mockImplementationOnce(async (_prompt, options) => {
+        s.chat.stop();
+        expect(options?.signal?.aborted).toBe(true);
+        return { ok: true, text: 'Caw!' };
+      });
+
+      expect(await s.chat.send('hi')).toEqual({ ok: false, problem: 'stopped' });
+      expect(s.chat.history()).toEqual([]);
+    });
+
+    it('answers the next message normally after a stop', async () => {
+      waitsForStop();
+      const reply = s.chat.send('hi');
+      await vi.waitFor(() => expect(s.provider.answer).toHaveBeenCalled());
+      s.chat.stop();
+      await reply;
+
+      expect(await s.chat.send('again')).toEqual({ ok: true, text: 'Caw!' });
+      const options = vi.mocked(s.provider.answer).mock.calls[1]?.[1];
+      expect(options?.signal?.aborted).toBe(false);
+      expect(s.chat.history()).toEqual([
+        { role: 'user', content: 'again' },
+        { role: 'assistant', content: 'Caw!' },
+      ]);
+    });
+
+    it('still reports a timeout as a problem, not as a stop', async () => {
+      s.world.answers.push({ ok: false, problem: 'timeout' });
+
+      expect(await s.chat.send('hi')).toEqual({ ok: false, problem: 'timeout' });
+      expect(s.chat.history()).toEqual([]);
+    });
   });
 
   it('keeps nothing when the model fails, and says why', async () => {
@@ -152,6 +300,63 @@ describe('createChatService', () => {
     expect(s.chat.history()).toEqual([]);
   });
 
+  describe('a new chat', () => {
+    it('starts afresh without deleting the old one, which is summed up soon', async () => {
+      await s.chat.send('I started learning Rust');
+      expect(s.chat.newChat()).toBe(true);
+
+      expect(s.chat.history()).toEqual([]);
+      await s.chat.send('hello again');
+      expect(s.prompts[1]?.turns.map((turn) => turn.content)).toEqual(['hello again']);
+      s.world.answers.push({
+        ok: true,
+        text: '{"summary": "We talked about Rust.", "remember": ["Is learning Rust"]}',
+      });
+
+      expect(await s.chat.tidy()).toEqual(['Is learning Rust']);
+      expect(s.memory.summaries(1)).toEqual(['We talked about Rust.']);
+    });
+
+    it('says so when there was no chat to end', () => {
+      expect(s.chat.newChat()).toBe(false);
+    });
+
+    it('stops an answer on its way and keeps it in neither chat', async () => {
+      await s.chat.send('first');
+      vi.mocked(s.provider.answer).mockImplementationOnce(async (_prompt, options) => {
+        await new Promise<void>((resolve) =>
+          options?.signal?.addEventListener('abort', () => resolve()),
+        );
+        return { ok: true, text: 'late answer' };
+      });
+      const late = s.chat.send('second');
+      await vi.waitFor(() => expect(s.provider.answer).toHaveBeenCalledTimes(2));
+
+      expect(s.chat.newChat()).toBe(true);
+
+      expect(await late).toEqual({ ok: false, problem: 'stopped' });
+      expect(s.chat.history()).toEqual([]);
+      expect(s.memory.toSummarize(s.world.now, 5)).toHaveLength(1);
+    });
+  });
+
+  describe('past chats', () => {
+    it('lists them, and deletes an old one but never the open one', async () => {
+      await s.chat.send('I started learning Rust');
+      s.chat.newChat();
+      await s.chat.send('hello again');
+
+      const [open, old] = s.chat.pastChats();
+      expect(open).toMatchObject({ open: true, opening: 'hello again' });
+      expect(old).toMatchObject({ open: false, opening: 'I started learning Rust' });
+
+      expect(s.chat.deleteChat(open?.id ?? 0)).toBe('open');
+      expect(s.chat.deleteChat(old?.id ?? 0)).toBe('deleted');
+      expect(s.chat.pastChats()).toHaveLength(1);
+      expect(s.chat.history()).toHaveLength(2);
+    });
+  });
+
   describe('tidy', () => {
     it('sums up ended conversations and remembers what Mocha learned', async () => {
       await s.chat.send('I started learning Rust');
@@ -165,6 +370,271 @@ describe('createChatService', () => {
       expect(s.memory.summaries(1)).toEqual(['We talked about Rust.']);
       expect(s.memory.memories().map(({ text }) => text)).toEqual(['Is learning Rust']);
       expect(await s.chat.tidy()).toEqual([]);
+    });
+
+    describe('the profile', () => {
+      const answer = (profile: unknown) =>
+        JSON.stringify({ summary: 'We talked.', remember: ['Is learning Rust'], profile });
+      const talk = async () => {
+        await s.chat.send('I like ravens, call me Jane');
+        s.world.now += CONVERSATION_IDLE_MS + MINUTE;
+      };
+
+      it('is built from the same answer as the summary, after filtering', async () => {
+        await talk();
+        s.world.answers.push({
+          ok: true,
+          text: answer({
+            addressAs: 'Jane',
+            interests: ['Ravens', 'Has a girlfriend', 'Kanser tedavisi'],
+            currentProjects: ['A desktop pet'],
+            dislikes: [7],
+          }),
+        });
+
+        await s.chat.tidy();
+
+        const saved = s.profile.get();
+        expect(saved.addressAs).toMatchObject({ id: 'id1', value: 'Jane', source: 'chat' });
+        expect(saved.interests.map(({ value }) => value)).toEqual(['Ravens']);
+        expect(saved.currentProjects.map(({ value }) => value)).toEqual(['A desktop pet']);
+        expect(saved.dislikes).toEqual([]);
+        expect(vi.mocked(s.provider.answer).mock.calls.at(-1)?.[0].turns[0]?.content).toContain(
+          '"profile"',
+        );
+      });
+
+      it.each([
+        ['junk', 'junk'],
+        ['a number', 7],
+        ['null', null],
+        ['missing', undefined],
+        ['broken lists', { interests: 'x', addressAs: {} }],
+      ])('costs nothing when it is %s', async (_name, junk) => {
+        await talk();
+        s.world.answers.push({ ok: true, text: answer(junk) });
+
+        expect(await s.chat.tidy()).toEqual(['Is learning Rust']);
+
+        expect(s.memory.summaries(1)).toEqual(['We talked.']);
+        expect(s.profile.get().interests).toEqual([]);
+      });
+
+      it('keeps what the user pinned and never sets a pin', async () => {
+        s.profile.save(
+          {
+            addressAs: { id: 'p', value: 'Boss', source: 'chat', updatedAt: 1, pinned: true },
+            interests: [],
+            currentProjects: [],
+            dislikes: [],
+          },
+          1,
+        );
+        await talk();
+        s.world.answers.push({
+          ok: true,
+          text: answer({
+            addressAs: 'Jane',
+            interests: [{ value: 'Ravens', pinned: true }, 'Tea'],
+          }),
+        });
+
+        await s.chat.tidy();
+
+        const saved = s.profile.get();
+        expect(saved.addressAs?.value).toBe('Boss');
+        expect(saved.interests.map(({ value, pinned }) => [value, pinned])).toEqual([
+          ['Tea', undefined],
+        ]);
+      });
+
+      it('gives each new item its own random id when nothing says otherwise', async () => {
+        await talk();
+        s.world.answers.push({ ok: true, text: answer({ interests: ['Ravens', 'Tea'] }) });
+        const chat = createChatService({
+          memory: s.memory,
+          profile: s.profile,
+          enabled: () => true,
+          provider: () => s.provider,
+          context: () => ({}),
+          now: () => s.world.now,
+        });
+
+        await chat.tidy();
+
+        const ids = s.profile.get().interests.map(({ id }) => id);
+        expect(new Set(ids).size).toBe(2);
+        expect(ids.every((id) => id.length >= 16)).toBe(true);
+      });
+
+      describe('a deleted item', () => {
+        const deleteRavens = () => {
+          const access = createProfileAccess({
+            profile: s.profile,
+            building: () => true,
+            now: () => s.world.now,
+          });
+          const id = s.profile.get().interests.find(({ value }) => value === 'Ravens')?.id;
+          expect(access.remove(id ?? 'missing')).toMatchObject({ ok: true });
+        };
+
+        it('does not come back when a later summary proposes it again', async () => {
+          await talk();
+          s.world.answers.push({ ok: true, text: answer({ interests: ['Ravens', 'Tea'] }) });
+          await s.chat.tidy();
+          deleteRavens();
+          expect(s.profile.get().interests.map(({ value }) => value)).toEqual(['Tea']);
+
+          await talk();
+          s.world.answers.push({
+            ok: true,
+            text: answer({ addressAs: 'Jane', interests: ['  RAVENS ', 'Pixel art'] }),
+          });
+          await s.chat.tidy();
+
+          const saved = s.profile.get();
+          expect(saved.interests.map(({ value }) => value)).toEqual(['Tea', 'Pixel art']);
+          expect(saved.addressAs?.value).toBe('Jane');
+        });
+
+        it('also blocks a proposal that has all the words of the deleted value', async () => {
+          await talk();
+          s.world.answers.push({ ok: true, text: answer({ interests: ['Ravens', 'Tea'] }) });
+          await s.chat.tidy();
+          deleteRavens();
+          await talk();
+          s.world.answers.push({
+            ok: true,
+            text: answer({ interests: ['Loves ravens', 'Watching ravens', 'Crows'] }),
+          });
+          await s.chat.tidy();
+          expect(s.profile.get().interests.map(({ value }) => value)).toEqual(['Tea', 'Crows']);
+        });
+
+        it('still lets the summary and the memories through', async () => {
+          await talk();
+          s.world.answers.push({ ok: true, text: answer({ interests: ['Ravens'] }) });
+          await s.chat.tidy();
+          deleteRavens();
+          await talk();
+          s.world.answers.push({ ok: true, text: answer({ interests: ['ravens'] }) });
+
+          expect(await s.chat.tidy()).toEqual(['Is learning Rust']);
+          expect(s.profile.get().interests).toEqual([]);
+        });
+
+        it('is allowed back after Clear profile', async () => {
+          await talk();
+          s.world.answers.push({ ok: true, text: answer({ interests: ['Ravens'] }) });
+          await s.chat.tidy();
+          deleteRavens();
+          s.profile.clear();
+          await talk();
+          s.world.answers.push({ ok: true, text: answer({ interests: ['Ravens'] }) });
+          await s.chat.tidy();
+          expect(s.profile.get().interests.map(({ value }) => value)).toEqual(['Ravens']);
+        });
+
+        describe('the work rhythm', () => {
+          const days = [60, 60, 60].map((minutesWorked) => ({
+            day: 'Mon',
+            minutesWorked,
+            breaksTaken: 2,
+            longestWorkWithoutBreakMinutes: 40,
+          }));
+          const access = () =>
+            createProfileAccess({
+              profile: s.profile,
+              building: () => true,
+              now: () => s.world.now,
+            });
+          const deleteRhythm = async () => {
+            s.week = days;
+            await s.chat.tidy();
+            const id = s.profile.get().workRhythm?.id;
+            expect(access().remove(id ?? 'missing')).toMatchObject({ ok: true });
+            expect(s.profile.get().workRhythm).toBeUndefined();
+          };
+
+          it('is not worked out again once deleted, in tidy or in the prompt', async () => {
+            await deleteRhythm();
+            s.world.now += MINUTE;
+
+            await s.chat.tidy();
+            await s.chat.send('hi');
+
+            expect(s.profile.get().workRhythm).toBeUndefined();
+            expect(JSON.stringify(dataOf(s.prompts.at(-1) as Prompt))).not.toContain('min before');
+          });
+
+          it('comes back after Clear profile', async () => {
+            await deleteRhythm();
+            access().clear();
+            await s.chat.tidy();
+            expect(s.profile.get().workRhythm?.value).toMatch(/min before a break/);
+          });
+        });
+
+        it('never reaches the prompt', async () => {
+          await talk();
+          s.world.answers.push({ ok: true, text: answer({ interests: ['Ravens', 'Tea'] }) });
+          await s.chat.tidy();
+          deleteRavens();
+          await s.chat.send('hello again');
+          const prompt = s.prompts.at(-1) as Prompt;
+          expect(prompt.system).not.toMatch(/ravens/i);
+          expect(prompt.system).not.toMatch(/forgotten/i);
+        });
+      });
+
+      it('is not built while the chat is off', async () => {
+        await talk();
+        s.world.enabled = false;
+        s.world.answers.push({ ok: true, text: answer({ interests: ['Ravens'] }) });
+
+        await s.chat.tidy();
+
+        expect(s.profile.get().interests).toEqual([]);
+        expect(s.memory.toSummarize(s.world.now, 5)).toHaveLength(1);
+      });
+
+      it('is not touched when no model could be asked', async () => {
+        await talk();
+        s.world.aiOff = true;
+        await s.chat.tidy();
+        expect(s.profile.get()).toEqual({ interests: [], currentProjects: [], dislikes: [] });
+      });
+
+      it('gets how the user works from the week, once, with no model', async () => {
+        s.week = [60, 60, 60].map((minutesWorked) => ({
+          day: 'Mon',
+          minutesWorked,
+          breaksTaken: 2,
+          longestWorkWithoutBreakMinutes: 40,
+        }));
+        const asked = vi.mocked(s.provider.answer).mock.calls.length;
+
+        await s.chat.tidy();
+        const first = s.db.prepare('SELECT updated_at AS at FROM profile').get();
+        s.world.now += MINUTE;
+        await s.chat.tidy();
+
+        expect(s.profile.get().workRhythm).toMatchObject({
+          value: 'Usually works about 30 min before a break',
+          source: 'activity',
+        });
+        expect(s.db.prepare('SELECT updated_at AS at FROM profile').get()).toEqual(first);
+        expect(vi.mocked(s.provider.answer).mock.calls.length).toBe(asked);
+      });
+
+      it('has no work rhythm without three days of numbers', async () => {
+        s.week = [
+          { day: 'Mon', minutesWorked: 60, breaksTaken: 1, longestWorkWithoutBreakMinutes: 40 },
+        ];
+        await s.chat.tidy();
+        expect(s.profile.get().workRhythm).toBeUndefined();
+        expect(s.db.prepare('SELECT count(*) AS n FROM profile').get()).toEqual({ n: 0 });
+      });
     });
 
     it('tries a failed summary again later', async () => {
@@ -225,5 +695,51 @@ describe('recentPages', () => {
   it('drops pages with nothing left to tell', () => {
     expect(recentPages(visits, NO_BROWSER_CAPABILITIES, 10 * MINUTE)).toEqual([]);
     expect(recentPages([{ until: 0 }], { ...NO_BROWSER_CAPABILITIES, kind: true }, 0)).toEqual([]);
+  });
+});
+
+describe('toPastChat', () => {
+  it('turns what is missing into null for the Tower', () => {
+    expect(
+      toPastChat({
+        id: 1,
+        startedAt: 5,
+        endedAt: undefined,
+        open: true,
+        summary: undefined,
+        turns: 2,
+        opening: undefined,
+      }),
+    ).toEqual({
+      id: 1,
+      startedAt: 5,
+      endedAt: null,
+      open: true,
+      summary: null,
+      turns: 2,
+      opening: null,
+    });
+  });
+
+  it('keeps what is there', () => {
+    expect(
+      toPastChat({
+        id: 2,
+        startedAt: 5,
+        endedAt: 9,
+        open: false,
+        summary: 'About Rust.',
+        turns: 0,
+        opening: 'hi',
+      }),
+    ).toEqual({
+      id: 2,
+      startedAt: 5,
+      endedAt: 9,
+      open: false,
+      summary: 'About Rust.',
+      turns: 0,
+      opening: 'hi',
+    });
   });
 });

@@ -44,3 +44,4 @@ electronFuses:
   enableEmbeddedAsarIntegrityValidation: true # a modified app.asar is refused
   onlyLoadAppFromAsar: true # code outside app.asar is never loaded
   enableCookieEncryption: true
+  grantFileProtocolExtraPrivileges: false # file:// pages get no extra powers; every window loads from app://

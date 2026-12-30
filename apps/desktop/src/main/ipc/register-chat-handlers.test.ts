@@ -10,7 +10,18 @@ vi.mock('electron', () => ({
   },
 }));
 
-const TRUSTED = 'file:///app/out/renderer/tower.html';
+const TRUSTED = 'app://mocha/tower.html';
+const PAST = [
+  {
+    id: 3,
+    startedAt: 1,
+    endedAt: null,
+    open: false,
+    summary: 'About Rust.',
+    turns: 2,
+    opening: null,
+  },
+];
 const MEMORIES = [{ id: 1, text: 'Is learning Rust', pinned: false }];
 
 describe('registerChatHandlers', () => {
@@ -25,6 +36,10 @@ describe('registerChatHandlers', () => {
       });
       return { ok: true as const, text: 'Caw!' };
     }),
+    stop: vi.fn(() => true),
+    newChat: vi.fn(() => ({ available: true, entries: [], learned: [] })),
+    past: vi.fn(() => PAST),
+    remove: vi.fn(() => 'deleted' as const),
     memories: vi.fn(() => MEMORIES),
     edit: vi.fn(() => true),
     pin: vi.fn(() => MEMORIES),
@@ -58,6 +73,64 @@ describe('registerChatHandlers', () => {
     const next = invoke(IpcChannel.TowerChatSend, 'third') as Promise<unknown>;
     release();
     expect(await next).toEqual({ ok: true, text: 'Caw!' });
+  });
+
+  it('lists the past chats and deletes one by its id', () => {
+    expect(invoke(IpcChannel.TowerChatPast)).toBe(PAST);
+    expect(invoke(IpcChannel.TowerChatDelete, 3)).toBe('deleted');
+    expect(chat.remove).toHaveBeenCalledWith(3);
+  });
+
+  it('starts a new chat and gives the fresh view', async () => {
+    expect(await invoke(IpcChannel.TowerChatNew)).toEqual({
+      available: true,
+      entries: [],
+      learned: [],
+    });
+    expect(chat.newChat).toHaveBeenCalledTimes(1);
+  });
+
+  it('makes a new chat wait for the answer it stops, so the next message is not busy', async () => {
+    const first = invoke(IpcChannel.TowerChatSend, 'hi') as Promise<unknown>;
+    let settled = false;
+    const fresh = (invoke(IpcChannel.TowerChatNew) as Promise<unknown>).then(() => {
+      settled = true;
+    });
+    await Promise.resolve();
+    expect(chat.newChat).toHaveBeenCalledTimes(1);
+    expect(settled).toBe(false);
+
+    release();
+    await first;
+    await fresh;
+    expect(settled).toBe(true);
+    const next = invoke(IpcChannel.TowerChatSend, 'again') as Promise<unknown>;
+    release();
+    expect(await next).toEqual({ ok: true, text: 'Caw!' });
+  });
+
+  it('survives an answer that failed while a new chat waited', async () => {
+    chat.send.mockImplementationOnce(async () => {
+      await new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      throw new Error('boom');
+    });
+    const first = invoke(IpcChannel.TowerChatSend, 'hi') as Promise<unknown>;
+    const fresh = invoke(IpcChannel.TowerChatNew) as Promise<unknown>;
+    release();
+
+    await expect(first).rejects.toThrow('boom');
+    expect(await fresh).toEqual({ available: true, entries: [], learned: [] });
+  });
+
+  it('stops the answer on request, even while one is being written', async () => {
+    const first = invoke(IpcChannel.TowerChatSend, 'hi') as Promise<unknown>;
+
+    expect(invoke(IpcChannel.TowerChatStop)).toBe(true);
+    expect(chat.stop).toHaveBeenCalledTimes(1);
+    release();
+    await first;
   });
 
   it('sends no pieces to a closed Tower', async () => {
@@ -96,10 +169,24 @@ describe('registerChatHandlers', () => {
     [IpcChannel.TowerPinMemory, { id: 1, pinned: 'yes' }, undefined],
     [IpcChannel.TowerForgetMemory, '1', undefined],
     [IpcChannel.TowerForgetEverything, 'now', undefined],
+    [IpcChannel.TowerChatStop, { id: 1 }, false],
+    [IpcChannel.TowerChatNew, { id: 1 }, undefined],
+    [IpcChannel.TowerChatPast, { id: 1 }, undefined],
+    [IpcChannel.TowerChatDelete, undefined, undefined],
+    [IpcChannel.TowerChatDelete, '3', undefined],
+    [IpcChannel.TowerChatDelete, 0, undefined],
+    [IpcChannel.TowerChatDelete, -1, undefined],
+    [IpcChannel.TowerChatDelete, 1.5, undefined],
+    [IpcChannel.TowerChatDelete, Number.MAX_SAFE_INTEGER + 1, undefined],
+    [IpcChannel.TowerChatDelete, { id: 3 }, undefined],
   ])('refuses a wrong payload on %s', async (channel, payload, answer) => {
     expect(await invoke(channel, payload)).toEqual(answer);
     for (const action of [
       chat.send,
+      chat.stop,
+      chat.newChat,
+      chat.past,
+      chat.remove,
       chat.edit,
       chat.pin,
       chat.forget,
@@ -114,6 +201,10 @@ describe('registerChatHandlers', () => {
   it.each([
     [IpcChannel.TowerChat, undefined],
     [IpcChannel.TowerChatSend, 'hi'],
+    [IpcChannel.TowerChatStop, undefined],
+    [IpcChannel.TowerChatNew, undefined],
+    [IpcChannel.TowerChatPast, undefined],
+    [IpcChannel.TowerChatDelete, 3],
     [IpcChannel.TowerMemories, undefined],
     [IpcChannel.TowerEditMemory, { id: 1, text: 'x' }],
     [IpcChannel.TowerPinMemory, { id: 1, pinned: true }],
@@ -128,6 +219,10 @@ describe('registerChatHandlers', () => {
     for (const action of [
       chat.view,
       chat.send,
+      chat.stop,
+      chat.newChat,
+      chat.past,
+      chat.remove,
       chat.memories,
       chat.edit,
       chat.pin,

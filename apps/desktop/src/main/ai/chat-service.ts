@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import {
   allowedContext,
   type BrowserCapabilities,
@@ -5,28 +6,56 @@ import {
   chatPrompt,
   cleanAnswer,
   type DayNumbers,
+  dropForgotten,
   MAX_MESSAGE_CHARS,
   MESSAGE_RETENTION_DAYS,
   type MochaFeelings,
   memoryQuery,
+  mergeProfile,
+  type Profile,
   parseSummary,
+  parseSummaryProfile,
   type RecentPage,
   type SiteKind,
   summaryPrompt,
   untrusted,
+  workRhythm,
 } from '@mocha/core';
 import type { AiProblem } from '../../shared/ai.ts';
-import type { MemoryRepository } from '../db/memory-repository.ts';
+import type { PastChat } from '../../shared/chat.ts';
+import type {
+  DeleteChatResult,
+  MemoryRepository,
+  PastConversation,
+} from '../db/memory-repository.ts';
+import type { ProfileRepository } from '../db/profile-repository.ts';
 import type { AiProvider } from './ai-provider.ts';
 
+/** A past chat as it crosses to the Tower: `null` for what is missing. */
+export function toPastChat(chat: PastConversation): PastChat {
+  return {
+    id: chat.id,
+    startedAt: chat.startedAt,
+    endedAt: chat.endedAt ?? null,
+    open: chat.open,
+    summary: chat.summary ?? null,
+    turns: chat.turns,
+    opening: chat.opening ?? null,
+  };
+}
+
 /** Why Mocha cannot chat right now: the chat is off, or the model failed. */
-export type ChatProblem = AiProblem | 'off';
+type ModelProblem = AiProblem | 'off';
+/** Or the user stopped the answer, which is not a failure and keeps nothing. */
+export type ChatProblem = ModelProblem | 'stopped';
 export type ChatReply = { ok: true; text: string } | { ok: false; problem: ChatProblem };
 
 /** A chat prompt's size: enough for memories, summaries and the talk so far. */
 export const CHAT_BUDGET_TOKENS = 3_000;
 export const CHAT_ANSWER_TOKENS = 400;
 export const MAX_CHAT_ANSWER_CHARS = 1_200;
+/** How many past chats the Tower lists. */
+export const PAST_CHATS = 50;
 /** Memories and summaries that may go into one prompt, most relevant first. */
 const RECALLED = 8;
 const SUMMARIES = 3;
@@ -35,15 +64,25 @@ const HISTORY = 20;
 
 export interface ChatDeps {
   memory: MemoryRepository;
+  /** What Mocha learned about the user; only read or written while the chat is on. */
+  profile: ProfileRepository;
+  /** Makes the id of a new profile item; random unless a test says otherwise. */
+  newId?(): string;
   /** Whether the user lets Mocha chat (AI on, chat switched on). */
   enabled(): boolean;
   /** The model to ask, why there is none, or undefined while AI is off. */
   provider(): AiProvider | AiProblem | undefined;
   /**
-   * What Mocha may know besides the chat (ADR-0013): numbers, and the last
-   * half hour of browsing only when the user allows it.
+   * What Mocha may know besides the chat (ADR-0013): today's numbers, the
+   * past week's numbers and the last half hour of browsing only when the
+   * user allows each.
    */
-  context(): { today?: DayNumbers; feelings?: MochaFeelings; browsing?: RecentPage[] };
+  context(): {
+    today?: DayNumbers;
+    week?: readonly DayNumbers[];
+    feelings?: MochaFeelings;
+    browsing?: RecentPage[];
+  };
   now(): number;
 }
 
@@ -54,12 +93,53 @@ export interface ChatDeps {
  * conversations are summed up later, and what Mocha learns is remembered.
  */
 export function createChatService(deps: ChatDeps) {
-  const model = (): AiProvider | ChatProblem => {
+  const model = (): AiProvider | ModelProblem => {
     if (!deps.enabled()) return 'off';
     return deps.provider() ?? 'off';
   };
 
+  const newId = deps.newId ?? randomUUID;
+  /** The profile with how the user works, from the week's numbers, when the chat may see them. */
+  const withRhythm = (profile: Profile, week: readonly DayNumbers[] | undefined, now: number) => {
+    // A rhythm the user deleted stays deleted, until the profile is cleared.
+    const rhythm = week && !deps.profile.rhythmForgotten() && workRhythm(week);
+    return rhythm ? mergeProfile(profile, { workRhythm: rhythm }, now, newId, 'activity') : profile;
+  };
+
+  /** The answer being written, if any, so the user can stop it. */
+  let inFlight: AbortController | undefined;
+
   return {
+    /** Stops the answer being written; true if there was one. */
+    stop(): boolean {
+      if (!inFlight) return false;
+      inFlight.abort();
+      return true;
+    },
+
+    /**
+     * Starts a fresh chat: the one going on is kept and summed up soon, and
+     * the next message begins a new one. An answer still being written is
+     * stopped first, so it is kept in neither. False when there was no chat.
+     */
+    newChat(): boolean {
+      inFlight?.abort();
+      return deps.memory.endConversation(deps.now());
+    },
+
+    /** The newest conversations, past and present, for the Tower's list. */
+    pastChats(): PastConversation[] {
+      return deps.memory.pastConversations(deps.now(), PAST_CHATS);
+    },
+
+    /**
+     * Deletes a past chat. Its memories stay; the chat going on is refused.
+     * An answer still being written belongs to the open chat, so it is safe.
+     */
+    deleteChat(id: number): DeleteChatResult {
+      return deps.memory.deleteConversation(id, deps.now());
+    },
+
     /** The conversation going on, oldest first; empty once it has ended. */
     history(): ChatTurn[] {
       const conversation = deps.memory.currentConversation(deps.now());
@@ -73,16 +153,32 @@ export function createChatService(deps: ChatDeps) {
       if (typeof provider === 'string') return { ok: false, problem: provider };
       const now = deps.now();
       const conversation = deps.memory.currentConversation(now);
+      const context = deps.context();
       const prompt = chatPrompt({
         message: text,
         history: conversation === undefined ? [] : deps.memory.turns(conversation, HISTORY),
-        ...deps.context(),
+        ...context,
+        profile: withRhythm(deps.profile.get(), context.week, now),
         memories: deps.memory.recall(memoryQuery(text), RECALLED, now),
         summaries: deps.memory.summaries(SUMMARIES),
         budgetTokens: CHAT_BUDGET_TOKENS,
         maxTokens: CHAT_ANSWER_TOKENS,
       });
-      const result = await provider.answer(prompt, onText ? { onText } : {});
+      // The provider adds its own timeout to this signal.
+      const stopper = new AbortController();
+      inFlight = stopper;
+      let result: Awaited<ReturnType<AiProvider['answer']>>;
+      try {
+        result = await provider.answer(prompt, {
+          signal: stopper.signal,
+          ...(onText && { onText }),
+        });
+      } finally {
+        inFlight = undefined;
+      }
+      // Checked after the answer, so a stop that arrives as the model
+      // finishes still keeps nothing.
+      if (stopper.signal.aborted) return { ok: false, problem: 'stopped' };
       if (!result.ok) return result;
       const answer = cleanAnswer(result.text, { maxChars: MAX_CHAT_ANSWER_CHARS });
       if (!answer) return { ok: false, problem: 'unavailable' };
@@ -104,13 +200,25 @@ export function createChatService(deps: ChatDeps) {
       if (typeof provider !== 'string') {
         for (const { id, turns } of deps.memory.toSummarize(now, limit)) {
           const result = await provider.answer(summaryPrompt(turns));
-          const parsed = result.ok ? parseSummary(result.text) : undefined;
+          const text = result.ok ? result.text : '';
+          const parsed = parseSummary(text);
           // A failed summary is tried again next time.
           if (!parsed) continue;
           deps.memory.saveSummary(id, parsed.summary);
           deps.memory.remember(parsed.remember, now);
           learned.push(...parsed.remember);
+          // After the summary and the memories are safe: a profile that is
+          // missing or broken costs nothing.
+          // What the user deleted is dropped first, so a deletion sticks.
+          const proposal = dropForgotten(parseSummaryProfile(text), deps.profile.forgotten());
+          if (Object.keys(proposal).length > 0) {
+            deps.profile.save(mergeProfile(deps.profile.get(), proposal, now, newId), now);
+          }
         }
+        // How the user works comes from Mocha's own numbers, with no model.
+        const current = deps.profile.get();
+        const updated = withRhythm(current, deps.context().week, now);
+        if (JSON.stringify(updated) !== JSON.stringify(current)) deps.profile.save(updated, now);
       }
       deps.memory.prune(now, MESSAGE_RETENTION_DAYS);
       return learned;

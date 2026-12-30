@@ -26,11 +26,20 @@ const bridge: TowerBridge = {
       ipcRenderer.removeListener(IpcChannel.TowerChatText, listener);
     }
   },
+  stopChat: () => ipcRenderer.invoke(IpcChannel.TowerChatStop),
+  newChat: () => ipcRenderer.invoke(IpcChannel.TowerChatNew),
+  pastChats: () => ipcRenderer.invoke(IpcChannel.TowerChatPast),
+  deleteChat: (id) => ipcRenderer.invoke(IpcChannel.TowerChatDelete, id),
   memories: () => ipcRenderer.invoke(IpcChannel.TowerMemories),
   editMemory: (id, text) => ipcRenderer.invoke(IpcChannel.TowerEditMemory, { id, text }),
   pinMemory: (id, pinned) => ipcRenderer.invoke(IpcChannel.TowerPinMemory, { id, pinned }),
   forgetMemory: (id) => ipcRenderer.invoke(IpcChannel.TowerForgetMemory, id),
   forgetEverything: () => ipcRenderer.invoke(IpcChannel.TowerForgetEverything),
+  profile: () => ipcRenderer.invoke(IpcChannel.TowerProfile),
+  editProfileItem: (id, value) => ipcRenderer.invoke(IpcChannel.TowerProfileEdit, { id, value }),
+  pinProfileItem: (id, pinned) => ipcRenderer.invoke(IpcChannel.TowerProfilePin, { id, pinned }),
+  deleteProfileItem: (id) => ipcRenderer.invoke(IpcChannel.TowerProfileDelete, id),
+  clearProfile: () => ipcRenderer.invoke(IpcChannel.TowerProfileClear),
   insight: () => ipcRenderer.invoke(IpcChannel.TowerInsight),
   writeInsight: () => ipcRenderer.invoke(IpcChannel.TowerWriteInsight),
 };

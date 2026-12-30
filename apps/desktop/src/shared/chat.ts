@@ -16,13 +16,36 @@ export interface ChatView {
   learned: string[];
 }
 
-export type ChatProblem = AiProblem | 'off';
+/**
+ * Why a chat answer did not come. 'stopped' is not a failure: the user cut
+ * the answer short, so there is nothing to explain and nothing was kept.
+ */
+export type ChatProblem = AiProblem | 'off' | 'stopped';
 export type ChatReply = { ok: true; text: string } | { ok: false; problem: ChatProblem };
 
 export const CHAT_PROBLEM_TEXTS: Readonly<Record<ChatProblem, string>> = {
   ...AI_PROBLEM_TEXTS,
   off: 'To talk with Mocha, turn on “Chat with Mocha” in Settings, under AI.',
+  stopped: 'Stopped.',
 };
+
+/** A conversation as the Tower lists it among the past chats (ADR-0013). */
+export interface PastChat {
+  id: number;
+  startedAt: number;
+  /** When the user ended it on purpose; null if it simply went quiet. */
+  endedAt: number | null;
+  /** The chat going on now: it cannot be deleted from the list. */
+  open: boolean;
+  summary: string | null;
+  /** Turns still stored; 0 once retention has pruned them. */
+  turns: number;
+  /** The first thing the user said, only for a chat with no summary yet. */
+  opening: string | null;
+}
+
+/** What deleting a past chat did. */
+export type DeleteChatResult = 'deleted' | 'open' | 'missing';
 
 /** A memory as the Tower lists it. */
 export interface MemoryView {
@@ -43,7 +66,7 @@ export interface InsightView {
 }
 
 /** Why there is no new insight: the AI's problems, or a week without work. */
-export type InsightProblem = ChatProblem | 'quiet';
+export type InsightProblem = AiProblem | 'off' | 'quiet';
 export type InsightReply = { ok: true; view: InsightView } | { ok: false; problem: InsightProblem };
 
 export const INSIGHT_PROBLEM_TEXTS: Readonly<Record<InsightProblem, string>> = {

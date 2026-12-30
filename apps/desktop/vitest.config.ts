@@ -6,7 +6,11 @@ export default mergeConfig(
   defineProject({
     test: {
       name: 'desktop',
-      include: ['src/**/*.{test,spec}.{ts,tsx}'],
+      include: [
+        'src/**/*.{test,spec}.{ts,tsx}',
+        'scripts/dev-check/**/*.test.ts',
+        'scripts/check-fuses/**/*.test.ts',
+      ],
     },
   }),
 );

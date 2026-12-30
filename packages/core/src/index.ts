@@ -14,6 +14,40 @@ export {
 } from './ai/memory.ts';
 export { MOCHA_PERSONA } from './ai/persona.ts';
 export {
+  cleanProfileValue,
+  deleteProfileItem,
+  editProfileItem,
+  emptyProfile,
+  fitProfile,
+  forbiddenCategory,
+  isNearDuplicate,
+  MAX_PROFILE_BYTES,
+  MAX_PROFILE_ITEMS,
+  MAX_PROFILE_VALUE_CHARS,
+  mergeProfile,
+  PROFILE_LISTS,
+  type Profile,
+  type ProfileEditProblem,
+  type ProfileEditResult,
+  type ProfileItem,
+  type ProfileList,
+  type ProfileUpdate,
+  parseProfile,
+  parseProfileUpdate,
+  parseSummaryProfile,
+  pinProfileItem,
+  profileBytes,
+  profileItemSchema,
+  workRhythm,
+} from './ai/profile.ts';
+export {
+  addForgotten,
+  dropForgotten,
+  MAX_FORGOTTEN,
+  normaliseForgotten,
+  parseForgotten,
+} from './ai/profile-forgotten.ts';
+export {
   CHARS_PER_TOKEN,
   type ChatTurn,
   COMMENT_ANGLES,
@@ -160,6 +194,7 @@ export {
   ritualById,
   ritualDuration,
   ritualProgress,
+  STRETCH_CAUTION,
 } from './habits/rituals.ts';
 export { type SessionKind, sessionBoundary, sessionKind } from './habits/session-boundary.ts';
 export {
@@ -179,6 +214,31 @@ export {
 } from './loop/game-loop.ts';
 export { type AnimationPlayer, createAnimationPlayer } from './pet/animation-player.ts';
 export { type BlinkTimer, type BlinkTimerOptions, createBlinkTimer } from './pet/blink-timer.ts';
+export {
+  type CawGate,
+  type CawState,
+  COOLDOWN_MS as CAW_COOLDOWN_MS,
+  createCawGate,
+  DWELL_MS as CAW_DWELL_MS,
+} from './pet/caw.ts';
+export { type Facing, facingAfter, isMirrored } from './pet/facing.ts';
+export {
+  BOB_PX,
+  BURST_BEATS,
+  FLARE_BEAT_MS,
+  type FlightWing,
+  GLIDE_MS,
+  LANDING_GLIDE_MS,
+  RAMP_MS,
+  STROKES,
+  type Stroke,
+  SWAY_PERIOD_MS,
+  SWAY_PX,
+  strokeFramePosition,
+  TAKEOFF_BEAT_MS,
+  WING_BEAT_MS,
+  wingAt,
+} from './pet/flight-motion.ts';
 export { type Gaze, type GazeOptions, gazeOffset } from './pet/gaze.ts';
 export {
   DEFAULT_NEEDS_CONFIG,
@@ -193,6 +253,28 @@ export {
 } from './pet/needs.ts';
 export { needsActivity, needsEventsForBreakChange } from './pet/needs-from-breaks.ts';
 export {
+  ARC_LIFT_RATIO,
+  choosePerch,
+  FLIGHT_MS_PER_PX,
+  type FlightFrame,
+  flightDuration,
+  flightFrame,
+  flightPath,
+  HOME_CHANCE,
+  MAX_ARC_LIFT_PX,
+  MAX_FLIGHT_DELAY_MS,
+  MAX_FLIGHT_MS,
+  MIN_FLIGHT_DELAY_MS,
+  MIN_FLIGHT_MS,
+  nextFlightDelay,
+  PERCH_EDGE_STOPS,
+  PERCH_MARGIN,
+  PERCH_MIN_MOVE_SIZES,
+  type PerchArea,
+  type PerchPoint,
+  type PerchRandom,
+} from './pet/perch.ts';
+export {
   createPetAnimator,
   type PetAnimator,
   type PetAnimatorOptions,
@@ -203,6 +285,31 @@ export {
   type ReactionDetector,
   type ReactionOptions,
 } from './pet/reactions.ts';
+export {
+  createNearRest,
+  createStareGate,
+  LANDING_STARE_CHANCE,
+  LANDING_STARE_DELAY_MS,
+  landingStares,
+  NEAR_MOVE_PX,
+  NEAR_RADIUS_PX,
+  NEAR_REST_MS,
+  type NearRest,
+  NO_STARE_AFTER_KEY_MS,
+  nearCursor,
+  nextIdleStareDelay,
+  REDUCED_IDLE_GAP_MS,
+  STARE_COOLDOWN_MS,
+  STARE_HOLD_MAX_MS,
+  STARE_HOLD_MIN_MS,
+  STARE_HOURLY_CAP,
+  STARE_IDLE_MAX_MS,
+  STARE_IDLE_MIN_MS,
+  type StareContext,
+  type StareGate,
+  type StareKind,
+  stareHoldMs,
+} from './pet/stare.ts';
 export {
   ANIMATION_NAMES,
   type AnimationName,

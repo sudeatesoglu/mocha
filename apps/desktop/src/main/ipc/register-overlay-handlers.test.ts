@@ -12,7 +12,7 @@ vi.mock('electron', () => ({
   },
 }));
 
-const TRUSTED = 'file:///app/out/renderer/index.html';
+const TRUSTED = 'app://mocha/index.html';
 
 describe('registerOverlayHandlers', () => {
   const overlayContents = { id: 1 };
@@ -26,6 +26,8 @@ describe('registerOverlayHandlers', () => {
   const dragger = { start: vi.fn(), end: vi.fn() };
   const openTower = vi.fn();
   const petted = vi.fn();
+  const caw = vi.fn();
+  const stareCapable = vi.fn();
   const ready = vi.fn();
 
   const send = (
@@ -42,7 +44,13 @@ describe('registerOverlayHandlers', () => {
   beforeEach(() => {
     ipc.handlers.clear();
     vi.clearAllMocks();
-    registerOverlayHandlers(overlay, dragger, { ready, openTower, petted }, [TRUSTED], logger);
+    registerOverlayHandlers(
+      overlay,
+      dragger,
+      { ready, openTower, petted, caw, stareCapable },
+      [TRUSTED],
+      logger,
+    );
   });
 
   it('makes the overlay clickable while the cursor is over Mocha', () => {
@@ -157,6 +165,60 @@ describe('registerOverlayHandlers', () => {
       pet(undefined, otherContents);
 
       expect(petted).not.toHaveBeenCalled();
+    });
+  });
+
+  describe(IpcChannel.OverlayCaw, () => {
+    const rest = (payload: unknown, sender: unknown = overlayContents) =>
+      send(sender, payload, TRUSTED, IpcChannel.OverlayCaw);
+
+    it('passes a request on; main decides whether Mocha caws', () => {
+      rest(undefined);
+
+      expect(caw).toHaveBeenCalledOnce();
+    });
+
+    it('rejects a payload', () => {
+      rest({ now: true });
+
+      expect(caw).not.toHaveBeenCalled();
+      expect(logger.warn).toHaveBeenCalledOnce();
+    });
+
+    it('ignores a request from another window of the app', () => {
+      rest(undefined, otherContents);
+
+      expect(caw).not.toHaveBeenCalled();
+    });
+  });
+
+  describe(IpcChannel.OverlayStareCapable, () => {
+    const report = (payload: unknown, sender: unknown = overlayContents) =>
+      send(sender, payload, TRUSTED, IpcChannel.OverlayStareCapable);
+
+    it.each([true, false])('passes on that the skin can stare: %s', (capable) => {
+      report(capable);
+
+      expect(stareCapable).toHaveBeenCalledExactlyOnceWith(capable);
+    });
+
+    it.each([undefined, 1, 'true', { capable: true }, null])('rejects %j', (payload) => {
+      report(payload);
+
+      expect(stareCapable).not.toHaveBeenCalled();
+      expect(logger.warn).toHaveBeenCalledOnce();
+    });
+
+    it('ignores a report from another window of the app', () => {
+      report(true, otherContents);
+
+      expect(stareCapable).not.toHaveBeenCalled();
+    });
+
+    it('rejects a report from an untrusted page', () => {
+      send(overlayContents, true, 'https://evil.example/', IpcChannel.OverlayStareCapable);
+
+      expect(stareCapable).not.toHaveBeenCalled();
     });
   });
 

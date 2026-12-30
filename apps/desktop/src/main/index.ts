@@ -1,6 +1,7 @@
-import { readFile, rename, writeFile } from 'node:fs/promises';
+import { existsSync, realpathSync, statSync } from 'node:fs';
+import { readFile, realpath, rename, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { pathToFileURL } from 'node:url';
 import {
   BARE_LOOK,
   type BrowserCapability,
@@ -8,6 +9,7 @@ import {
   type BrowsingPose,
   browsingPose,
   cleanMemory,
+  createCawGate,
   dayNumbers,
   EMPTY_ROOM,
   EXTENSION_ORIGIN,
@@ -38,6 +40,7 @@ import {
   nativeImage,
   net,
   powerMonitor,
+  protocol,
   safeStorage,
   screen,
   session,
@@ -52,7 +55,14 @@ import {
   type CommentShow,
 } from '../shared/comment.ts';
 import { IpcChannel } from '../shared/ipc-channels.ts';
-import { OVERLAY_SIZE } from '../shared/overlay.ts';
+import {
+  AVAILABLE_LOOKS,
+  initialLook,
+  LOOK_SPRITE_SIZES,
+  type LookName,
+  shownLook,
+} from '../shared/looks.ts';
+import { overlaySize } from '../shared/overlay.ts';
 import { DEFAULT_PREFERENCES, type Preferences, toBreakConfig } from '../shared/preferences.ts';
 import { REMINDER_HEIGHT, REMINDER_WIDTH, type ReminderShow } from '../shared/reminder.ts';
 import { RITUAL_HEIGHT, RITUAL_WIDTH, type RitualShow } from '../shared/ritual.ts';
@@ -63,21 +73,16 @@ import { createBreakController } from './activity/break-controller.ts';
 import { createChangeReporter } from './activity/change-reporter.ts';
 import { createSessionRecorder, SESSION_HEARTBEAT_MS } from './activity/session-recorder.ts';
 import { createTodayStats } from './activity/today-stats.ts';
-import {
-  type AiSettings,
-  aiView,
-  applyAiChange,
-  DEFAULT_AI,
-  providerFor,
-  readerFor,
-  tryAi,
-} from './ai/ai-settings.ts';
-import { createChatService, recentPages } from './ai/chat-service.ts';
+import { createAiAccess } from './ai/ai-access.ts';
+import { type AiSettings, DEFAULT_AI, providerFor, readerFor, tryAi } from './ai/ai-settings.ts';
+import { createChatService, recentPages, toPastChat } from './ai/chat-service.ts';
+import { createChatWeek } from './ai/chat-week.ts';
 import { writeComment } from './ai/comment-writer.ts';
 import { createInsightService } from './ai/insight-service.ts';
 import { createKeyStore } from './ai/key-store.ts';
 import { ollamaModels } from './ai/ollama-provider.ts';
 import { createPageReader } from './ai/page-reader.ts';
+import { createProfileAccess } from './ai/profile-access.ts';
 import { handleApiRequest } from './api/api-handler.ts';
 import { type ApiServer, startApiServer } from './api/api-server.ts';
 import { browserView } from './api/browser-view.ts';
@@ -90,17 +95,36 @@ import { createFindsRepository } from './db/finds-repository.ts';
 import { createMemoryRepository } from './db/memory-repository.ts';
 import { createNeedsRepository } from './db/needs-repository.ts';
 import { openDatabase } from './db/open-database.ts';
+import { createProfileRepository } from './db/profile-repository.ts';
 import { createSessionRepository } from './db/session-repository.ts';
-import { type AiAccess, registerAiHandlers } from './ipc/register-ai-handlers.ts';
+import { devUserDataFolder } from './dev-user-data.ts';
+import { registerAiHandlers } from './ipc/register-ai-handlers.ts';
 import { type ChatAccess, registerChatHandlers } from './ipc/register-chat-handlers.ts';
 import { registerIpcHandlers } from './ipc/register-ipc-handlers.ts';
 import { registerOverlayHandlers } from './ipc/register-overlay-handlers.ts';
+import { registerProfileHandlers } from './ipc/register-profile-handlers.ts';
 import { registerReminderHandlers } from './ipc/register-reminder-handlers.ts';
 import { registerRitualHandlers } from './ipc/register-ritual-handlers.ts';
 import { registerSettingsHandlers } from './ipc/register-settings-handlers.ts';
 import { registerTowerHandlers } from './ipc/register-tower-handlers.ts';
 import { createFindsKeeper } from './pet/finds-keeper.ts';
+import { createKeyClock } from './pet/key-clock.ts';
 import { createNeedsKeeper } from './pet/needs-keeper.ts';
+import {
+  applyPerchChoice,
+  createPerchController,
+  dragWhenGrounded,
+  type PerchController,
+  userAway,
+} from './pet/perch-controller.ts';
+import { createPetQuiet, flightQuiet, stareQuiet } from './pet/pet-quiet.ts';
+import { createStareController, type StareController } from './pet/stare-controller.ts';
+import {
+  disturbStareOnPet,
+  endStareOnGrab,
+  endStareOnHover,
+  endStareWhenQuiet,
+} from './pet/stare-ends.ts';
 import { towerView } from './pet/tower-view.ts';
 import { type DueState, reminderInfo } from './reminder/reminder-info.ts';
 import { reminderPosition } from './reminder/reminder-placement.ts';
@@ -109,17 +133,24 @@ import { followRitualPoses } from './ritual/ritual-poses.ts';
 import { createRitualTracker } from './ritual/ritual-tracker.ts';
 import { ritualTransition } from './ritual/ritual-transition.ts';
 import { loginItemView } from './settings/login-item.ts';
+import { chooseLook } from './settings/look-choice.ts';
 import { createSettingsStore, type Settings } from './settings/settings-store.ts';
 import { watchSpaceChanges } from './space/space-watcher.ts';
 import { keepQuiet } from './talk/keep-quiet.ts';
 import { createSaidLately } from './talk/said-lately.ts';
 import { trayIconBitmap } from './tray/tray-icon.ts';
 import { trayMenuTemplate } from './tray/tray-menu.ts';
+import { appPageUrl, type RendererPage } from './windows/app-protocol.ts';
+import { registerAppScheme, serveAppScheme } from './windows/app-protocol-register.ts';
 import { createBubbleWindow } from './windows/create-bubble-window.ts';
 import { createOverlayWindow } from './windows/create-overlay-window.ts';
 import { createSettingsWindow } from './windows/create-settings-window.ts';
 import { createTowerWindow } from './windows/create-tower-window.ts';
-import { initialOverlayPosition, placeOnDisplays } from './windows/overlay-placement.ts';
+import {
+  initialOverlayPosition,
+  placeOnDisplays,
+  resizedPosition,
+} from './windows/overlay-placement.ts';
 import { singleWindow } from './windows/single-window.ts';
 import { createWindowDragger } from './windows/window-dragger.ts';
 
@@ -127,18 +158,25 @@ import { createWindowDragger } from './windows/window-dragger.ts';
 // the imported modules, which are unit-tested; this file stays thin.
 
 const preloadPath = join(import.meta.dirname, '../preload/index.cjs');
-const rendererFile = join(import.meta.dirname, '../renderer/index.html');
 // Set by electron-vite in development only.
 const devServerUrl = app.isPackaged ? undefined : process.env['ELECTRON_RENDERER_URL'];
 
 // The reminder, ritual, comment, settings and Tower windows each have their own preload and page.
-type Page = 'comment' | 'reminder' | 'ritual' | 'settings' | 'tower';
+type Page = Exclude<RendererPage, 'index'>;
 const pagePreload = (page: Page) => join(import.meta.dirname, `../preload/${page}.cjs`);
-const pageFile = (page: Page) => join(import.meta.dirname, `../renderer/${page}.html`);
-const pageUrl = (page: Page) =>
-  devServerUrl ? new URL(`${page}.html`, devServerUrl).href : pathToFileURL(pageFile(page)).href;
-const loadPage = (target: BrowserWindow, page: Page) =>
-  devServerUrl ? target.loadURL(pageUrl(page)) : target.loadFile(pageFile(page));
+// Every page is a URL: the dev server's in development, app://mocha/<page>.html otherwise.
+// Nothing is loaded from file://.
+const pageUrl = (page: RendererPage) =>
+  devServerUrl ? new URL(`${page}.html`, devServerUrl).href : appPageUrl(page);
+// A page that draws Mocha learns its look from the query (?look=baby); the
+// name comes from the looks list, never from a file or a page. The sender
+// check ignores the query.
+const loadPage = (target: BrowserWindow, page: RendererPage, look?: LookName) => {
+  const url = new URL(pageUrl(page));
+  if (look !== undefined) url.searchParams.set('look', look);
+  return target.loadURL(url.href);
+};
+const loadOverlay = (target: BrowserWindow, look: LookName) => loadPage(target, 'index', look);
 
 const every = (ms: number, callback: () => void) => {
   const id = setInterval(callback, ms);
@@ -164,16 +202,48 @@ function createTrayIcon() {
   return icon;
 }
 
-// Development keeps its own data, so a development build never upgrades
-// the installed app's database or writes test runs into its history. Set
-// before the lock and before ready, so Chromium's storage moves too.
-if (devServerUrl) app.setPath('userData', join(app.getPath('appData'), 'Mocha Dev'));
+// An unpackaged run (the dev server, `electron-vite preview`, `electron .` on a
+// local build) keeps its own data, so it never upgrades the installed app's
+// database or writes test runs into its history. Set before the lock and before
+// ready, so Chromium's storage moves too. MOCHA_DEV_USER_DATA asks for a
+// throwaway folder inside the system temporary folder instead; a bad value
+// stops the run, and never falls back to Mocha Dev. A packaged build keeps the
+// default folder.
+let devDataRejected = false;
+const devData = devUserDataFolder({
+  // A packaged build never reads the variable (the helper checks again).
+  value: app.isPackaged ? undefined : process.env['MOCHA_DEV_USER_DATA'],
+  isPackaged: app.isPackaged,
+  appData: app.getPath('appData'),
+  tmpdir: tmpdir(),
+  realpath: realpathSync,
+  isDirectory: (path) => statSync(path).isDirectory(),
+});
+if (devData && 'error' in devData) {
+  console.error(`[dev] MOCHA_DEV_USER_DATA ${devData.error}; not starting.`);
+  devDataRejected = true;
+  app.exit(1);
+} else if (devData) {
+  app.setPath('userData', devData.path);
+}
+// The app:// scheme must be declared before ready (a no-op for the pages in development).
+registerAppScheme(protocol);
 
 // Only one Mocha at a time: a second launch exits immediately.
-if (!app.requestSingleInstanceLock()) {
+if (devDataRejected) {
+  // Already exiting; nothing else may start.
+} else if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
   app.whenReady().then(async () => {
+    // First, before any window loads: app://mocha/<page> is served from the built renderer.
+    if (!devServerUrl) {
+      serveAppScheme(protocol, {
+        root: join(import.meta.dirname, '../renderer'),
+        readFile,
+        realpath,
+      });
+    }
     // Deny every permission request (camera, notifications, geolocation...).
     // Features that need one will allow it explicitly (least privilege).
     session.defaultSession.setPermissionRequestHandler((_contents, _permission, callback) =>
@@ -181,11 +251,15 @@ if (!app.requestSingleInstanceLock()) {
     );
     session.defaultSession.setPermissionCheckHandler(() => false);
 
-    const trustedUrls = [devServerUrl ?? pathToFileURL(rendererFile).href];
+    const trustedUrls = [pageUrl('index')];
     registerIpcHandlers(trustedUrls, console);
 
+    const settingsPath = join(app.getPath('userData'), 'settings.json');
+    // Before anything is created: a start with no settings and no database is a new install.
+    const hadSettings = existsSync(settingsPath);
+    const hadDatabase = existsSync(join(app.getPath('userData'), 'mocha.db'));
     const settings = createSettingsStore(
-      join(app.getPath('userData'), 'settings.json'),
+      settingsPath,
       {
         read: (path) => readFile(path, 'utf8'),
         write: (path, data) => writeFile(path, data, 'utf8'),
@@ -194,6 +268,15 @@ if (!app.requestSingleInstanceLock()) {
       console,
     );
     const saved = await settings.load();
+
+    // Which look Mocha has: decided once, at the first start, and saved at
+    // once so it never flips later. An existing install keeps Baby; a new one
+    // gets Adult, which shows as Baby until its art ships.
+    let lookName: LookName = saved.look ?? initialLook({ hadSettings, hadDatabase });
+    if (saved.look === undefined) void settings.update({ look: lookName });
+    let shown = shownLook(lookName);
+    // The overlay window's side follows the look shown; it changes with a switch.
+    let overlayPx = overlaySize(LOOK_SPRITE_SIZES[shown]);
 
     // Undefined if it cannot be opened: Mocha then runs without history.
     const database = openDatabase(join(app.getPath('userData'), 'mocha.db'), console);
@@ -204,8 +287,10 @@ if (!app.requestSingleInstanceLock()) {
         saved.overlayPosition,
         screen.getPrimaryDisplay().workArea,
         workAreas(),
+        overlayPx,
       ),
       process.platform,
+      overlayPx,
     );
     const windowPosition = () => {
       const [x = 0, y = 0] = window.getPosition();
@@ -215,30 +300,72 @@ if (!app.requestSingleInstanceLock()) {
     /** Keeps Mocha fully visible and remembers where it is. */
     let remembered = saved.overlayPosition;
     const settle = (position: { x: number; y: number }) => {
-      const placed = placeOnDisplays(position, OVERLAY_SIZE, workAreas());
+      const placed = placeOnDisplays(position, overlayPx, workAreas());
       window.setPosition(placed.x, placed.y);
       // Display events can fire often; write only when the position changed.
-      if (remembered?.x === placed.x && remembered.y === placed.y) return;
+      if (remembered?.x === placed.x && remembered.y === placed.y) return placed;
       remembered = placed;
       void settings.update({ overlayPosition: placed });
+      return placed;
     };
+    // "Home" is where the user last put Mocha: a drag drop or Reset Position,
+    // never a spot Mocha flew to on its own.
+    let perchHome = saved.perchHome;
+    const setPerchHome = (position: { x: number; y: number }) => {
+      perchHome = position;
+      void settings.update({ perchHome: position });
+    };
+    // The flight controller is built further down, once what it asks about exists.
+    // Off unless the user turns it on in Settings, which can happen at any time.
+    let perchOn = saved.perch ?? false;
+    let perch: PerchController | undefined;
+    // Mocha's turn to look at the user; built further down with the perch.
+    let stare: StareController | undefined;
+    // Whether the skin shown can stare (the overlay says so at each load), and whether the
+    // cursor is on Mocha's pixels (the window is interactive).
+    let stareCapable = false;
+    let mochaHovered = false;
+    // Set where the pieces it needs exist; the overlay page loads after that.
+    let requestCaw: () => void = () => {};
 
     const dragger = createWindowDragger({
       getCursor: () => screen.getCursorScreenPoint(),
       getPosition: windowPosition,
       setPosition: ({ x, y }) => window.setPosition(x, y),
       every,
-      onDrop: settle,
+      onDrop: (position) => setPerchHome(settle(position)),
     });
     // The Tower and the needs are set up further down; the overlay's page
     // loads after all of this, so its requests can only arrive later.
     registerOverlayHandlers(
-      window,
-      dragger,
+      {
+        webContents: window.webContents,
+        // During a flight the window ignores the mouse, so nothing can grab Mocha mid-air.
+        // Hover ends a stare first, so the pet hop that follows plays on its own.
+        setIgnoreMouseEvents: endStareOnHover(
+          () => stare,
+          (ignore, options) => {
+            if (perch?.flying) return;
+            mochaHovered = !ignore;
+            window.setIgnoreMouseEvents(ignore, options);
+          },
+        ),
+      },
+      endStareOnGrab(
+        dragWhenGrounded(dragger, () => perch?.flying === true),
+        () => stare,
+      ),
       {
         ready: () => syncOverlay(),
         openTower: () => openTower(),
-        petted: () => needs.dispatch({ type: 'pet', now: Date.now() }),
+        petted: disturbStareOnPet(
+          () => stare,
+          () => needs.dispatch({ type: 'pet', now: Date.now() }),
+        ),
+        caw: () => requestCaw(),
+        stareCapable: (capable) => {
+          stareCapable = capable;
+        },
       },
       trustedUrls,
       console,
@@ -247,7 +374,11 @@ if (!app.requestSingleInstanceLock()) {
     window.webContents.on('render-process-gone', () => dragger.end());
 
     // A monitor was unplugged or rearranged: bring Mocha back on screen.
-    const onDisplaysChanged = () => settle(windowPosition());
+    const onDisplaysChanged = () => {
+      // A flight in the air lands where it is (and settles) before anything else.
+      if (perch?.flying) perch.interrupt();
+      else settle(windowPosition());
+    };
     screen.on('display-removed', onDisplaysChanged);
     screen.on('display-metrics-changed', onDisplaysChanged);
 
@@ -279,6 +410,9 @@ if (!app.requestSingleInstanceLock()) {
     // Focus sessions ("Focus with Mocha") go through the break rules
     // (ADR-0009). In development, MOCHA_DEV_FOCUS_MS shortens every session.
     const devFocusMs = devServerUrl ? Number(process.env['MOCHA_DEV_FOCUS_MS']) : Number.NaN;
+    // MOCHA_DEV_STARE_MS shortens the idle stare and the pause between stares, so each
+    // trigger can be seen. Only in development; packaged builds ignore it.
+    const devStareMs = devServerUrl ? Number(process.env['MOCHA_DEV_STARE_MS']) : Number.NaN;
     const startFocus = (minutes: FocusMinutes) =>
       breaks.dispatch({
         type: 'startFocus',
@@ -386,6 +520,10 @@ if (!app.requestSingleInstanceLock()) {
       sendSounds();
       window.webContents.send(IpcChannel.OverlayPaused, pause.paused);
     }
+    // How long the user has not touched the computer, as of the last sample.
+    let lastIdleMs = 0;
+    // When the user last pressed a key, worked out from the idle time (the stare keeps off it).
+    const keyClock = createKeyClock({ now: Date.now });
     const activity = createActivityTracker(
       {
         now: () => Date.now(),
@@ -393,6 +531,8 @@ if (!app.requestSingleInstanceLock()) {
         every,
       },
       (sample) => {
+        lastIdleMs = sample.idleMs;
+        keyClock.sample(sample.idleMs, screen.getCursorScreenPoint());
         breaks.dispatch({
           type: 'tick',
           now: sample.now,
@@ -421,6 +561,7 @@ if (!app.requestSingleInstanceLock()) {
       );
     };
     const openReminder = (state: DueState) => {
+      stare?.end(); // a bubble comes first
       const placed = placeReminder();
       reminderShow = { ...reminderInfo(state, breaks.config), side: placed.side };
       const opened = createBubbleWindow(
@@ -570,10 +711,12 @@ if (!app.requestSingleInstanceLock()) {
     });
 
     // What Mocha wears: only found accessories, each in its slot, saved in
-    // the settings. A look edited by hand loses what Mocha may not wear.
-    let look = validLook(saved.look ?? BARE_LOOK, finds.state);
+    // the settings for each look. A file edited by hand loses what Mocha may
+    // not wear.
+    let accessories = saved.accessories ?? {};
+    let worn = validLook(accessories[shown] ?? BARE_LOOK, finds.state);
     function sendLook() {
-      if (!window.isDestroyed()) window.webContents.send(IpcChannel.OverlayLook, look);
+      if (!window.isDestroyed()) window.webContents.send(IpcChannel.OverlayLook, worn);
     }
     // What stands in Mocha's room, checked and saved the same way.
     let room = validRoom(saved.room ?? EMPTY_ROOM, finds.state);
@@ -689,6 +832,48 @@ if (!app.requestSingleInstanceLock()) {
           },
         },
         browser: browserAccess,
+        appearance: {
+          get: () => ({ look: shown, available: AVAILABLE_LOOKS, busy: false }),
+          set: (next) => {
+            const choice = chooseLook({
+              shown,
+              next,
+              available: AVAILABLE_LOOKS,
+              flying: perch?.flying === true,
+            });
+            if (choice.kind === 'change') {
+              const from = overlayPx;
+              lookName = next;
+              shown = next;
+              void settings.update({ look: lookName });
+              overlayPx = overlaySize(LOOK_SPRITE_SIZES[shown]);
+              // The feet stay where they are; the window grows or shrinks around them.
+              const placed = resizedPosition(windowPosition(), from, overlayPx, workAreas());
+              window.setBounds({ ...placed, width: overlayPx, height: overlayPx });
+              settle(placed);
+              // Each look has its own hat and scarf. The pages load again with the new look
+              // and ask for the state (ready), which sends what is worn.
+              worn = validLook(accessories[shown] ?? BARE_LOOK, finds.state);
+              stare?.end();
+              stareCapable = false; // until the page for the new look says what it can do
+              loadOverlay(window, shown);
+              if (towerWindow.current) loadPage(towerWindow.current, 'tower', shown);
+            }
+            return { look: shown, available: AVAILABLE_LOOKS, busy: choice.kind === 'busy' };
+          },
+        },
+        perch: {
+          get: () => perchOn,
+          set: (enabled) => {
+            if (enabled === perchOn) return perchOn;
+            perchOn = enabled;
+            void settings.update({ perch: enabled });
+            // Off lands a flight at once (and schedules nothing more); on
+            // starts the wait. No restart needed.
+            if (perch) applyPerchChoice(perch, enabled);
+            return perchOn;
+          },
+        },
         sounds: {
           get: () => soundsOn,
           set: (enabled) => {
@@ -743,53 +928,46 @@ if (!app.requestSingleInstanceLock()) {
       awareness.keepRecent(chatSeesBrowsing(ai));
       void settings.update({ ai });
     };
-    const canStoreKey = () => safeStorage.isEncryptionAvailable();
-    const aiAccess: AiAccess = {
-      view: async () => aiView(ai, await ollamaModels(aiFetch), canStoreKey()),
-      async change(change) {
-        const models = await ollamaModels(aiFetch);
-        setAi(applyAiChange(ai, change, models));
-        return aiView(ai, models, canStoreKey());
-      },
-      async saveKey(key) {
-        const sealed = keys.seal(key);
-        if (sealed) setAi({ ...ai, claudeKey: sealed });
-        return aiAccess.view();
-      },
-      async forgetKey() {
-        const { claudeKey: _, ...rest } = ai;
-        setAi(rest);
-        return aiAccess.view();
-      },
+    const aiAccess = createAiAccess({
+      ai: () => ai,
+      setAi,
+      keys,
+      localModels: () => ollamaModels(aiFetch),
       tryIt: () =>
         tryAi(providerFor(ai, { fetch: aiFetch, claudeKey: () => keys.open(ai.claudeKey) })),
       forgetEverything: () => memory?.forgetEverything(),
-    };
+    });
     // Mocha's memory and chat (ADR-0013), when the database opened.
     const memory = database ? createMemoryRepository(database) : undefined;
     const chatOn = () => ai.provider !== 'off' && ai.features.chat;
-    const chatService = memory
-      ? createChatService({
-          memory,
-          enabled: chatOn,
-          provider: () =>
-            providerFor(ai, { fetch: aiFetch, claudeKey: () => keys.open(ai.claudeKey) }),
-          context: () => {
-            const today = todayStats(Date.now());
-            return {
-              ...(today && { today: dayNumbers('today', today) }),
-              ...(chatSeesBrowsing(ai) && {
-                browsing: recentPages(awareness.recent(), browser.capabilities, Date.now()),
-              }),
-              feelings: {
-                mood: Math.round(needs.state.mood),
-                energy: Math.round(needs.state.energy),
-              },
-            };
-          },
-          now: Date.now,
-        })
-      : undefined;
+    const chatWeek = sessions ? createChatWeek(() => ai, sessions, console) : () => undefined;
+    const profile = database ? createProfileRepository(database) : undefined;
+    const chatService =
+      memory && profile
+        ? createChatService({
+            memory,
+            profile,
+            enabled: chatOn,
+            provider: () =>
+              providerFor(ai, { fetch: aiFetch, claudeKey: () => keys.open(ai.claudeKey) }),
+            context: () => {
+              const today = todayStats(Date.now());
+              const week = chatWeek(Date.now());
+              return {
+                ...(today && { today: dayNumbers('today', today) }),
+                ...(week && { week }),
+                ...(chatSeesBrowsing(ai) && {
+                  browsing: recentPages(awareness.recent(), browser.capabilities, Date.now()),
+                }),
+                feelings: {
+                  mood: Math.round(needs.state.mood),
+                  energy: Math.round(needs.state.energy),
+                },
+              };
+            },
+            now: Date.now,
+          })
+        : undefined;
     // Ended chats are summed up in the background, one round at a time.
     let tidying = false;
     const tidy = () => {
@@ -842,7 +1020,7 @@ if (!app.requestSingleInstanceLock()) {
       const target = towerWindow.current;
       if (!target) return;
       const view = towerView(
-        { needs: needs.state, breaks: breaks.state, finds: finds.state, look, room },
+        { needs: needs.state, breaks: breaks.state, finds: finds.state, look: worn, room },
         Date.now(),
       );
       const key = JSON.stringify(view);
@@ -852,7 +1030,7 @@ if (!app.requestSingleInstanceLock()) {
     };
     const towerWindow = singleWindow(() => {
       const opened = createTowerWindow(pagePreload('tower'));
-      loadPage(opened, 'tower');
+      loadPage(opened, 'tower', shown);
       return opened;
     });
     function openTower() {
@@ -877,10 +1055,11 @@ if (!app.requestSingleInstanceLock()) {
         focus: (minutes) => (minutes === null ? endFocus() : startFocus(minutes)),
         // Main decides: only found accessories, in their own slot.
         wear: ({ slot, id }) => {
-          const next = wear(look, finds.state, slot, id);
-          if (next === look) return;
-          look = next;
-          void settings.update({ look });
+          const next = wear(worn, finds.state, slot, id);
+          if (next === worn) return;
+          worn = next;
+          accessories = { ...accessories, [shown]: worn };
+          void settings.update({ accessories });
           sendLook();
           sendTowerView(false);
         },
@@ -923,6 +1102,13 @@ if (!app.requestSingleInstanceLock()) {
         chatService
           ? chatService.send(message, onText)
           : Promise.resolve({ ok: false, problem: 'off' }),
+      stop: () => chatService?.stop() ?? false,
+      newChat() {
+        chatService?.newChat();
+        return chatAccess.view();
+      },
+      past: () => chatService?.pastChats().map(toPastChat) ?? [],
+      remove: (id) => chatService?.deleteChat(id) ?? 'missing',
       memories: memoryViews,
       edit(id, text) {
         const clean = cleanMemory(text);
@@ -954,8 +1140,15 @@ if (!app.requestSingleInstanceLock()) {
       [pageUrl('tower')],
       console,
     );
+    registerProfileHandlers(
+      () => towerWindow.current?.webContents,
+      createProfileAccess({ profile, building: chatOn, now: Date.now }),
+      [pageUrl('tower')],
+      console,
+    );
 
     const markAway = () => {
+      lastIdleMs = Number.POSITIVE_INFINITY; // away until the next sample says otherwise
       activity.markAway();
       forgetBrowsing();
     };
@@ -999,6 +1192,8 @@ if (!app.requestSingleInstanceLock()) {
       comment = undefined;
     }
     const openComment = (saying: Saying) => {
+      perch?.interrupt(); // land first, so the bubble opens beside where Mocha stays
+      stare?.end();
       const placed = placeComment();
       commentShow = { text: saying.text, side: placed.side };
       const opened = createBubbleWindow(
@@ -1108,6 +1303,114 @@ if (!app.requestSingleInstanceLock()) {
       }
     });
 
+    // Now and then Mocha flies to a new perch (off unless the settings say so).
+    // In development, MOCHA_PERCH_DELAY_MS sets the wait between flights;
+    // packaged builds ignore it.
+    const devPerchMs = app.isPackaged ? Number.NaN : Number(process.env['MOCHA_PERCH_DELAY_MS']);
+    const reducedMotion = () => systemPreferences.getAnimationSettings().prefersReducedMotion;
+    // One answer to "keep still?" for the flight and the stare, so they cannot drift apart.
+    const petQuiet = createPetQuiet({
+      keptQuiet: () => {
+        const now = Date.now();
+        return keepQuiet({
+          now,
+          paused: pause.paused,
+          phase: breaks.state.phase,
+          ritual: ritual !== undefined,
+          bubble: comment !== undefined || reminder !== undefined,
+          quietHours: isQuietTime(preferences.quietHours, minuteOfDay(now)),
+          hushedUntil,
+        });
+      },
+      dragging: () => dragger.dragging,
+      away: () => userAway(lastIdleMs),
+    });
+    perch = createPerchController({
+      enabled: () => perchOn,
+      quiet: flightQuiet(petQuiet, reducedMotion),
+      now: Date.now,
+      random: Math.random,
+      after,
+      every,
+      size: () => overlayPx,
+      workArea: () => screen.getDisplayMatching(window.getBounds()).workArea,
+      getPosition: windowPosition,
+      setPosition: ({ x, y }) => window.setPosition(x, y),
+      cursor: () => screen.getCursorScreenPoint(),
+      home: () => perchHome,
+      ignoreMouse: () => window.setIgnoreMouseEvents(true, { forward: true }),
+      send: (flight) => {
+        if (flight.phase === 'takeoff') stare?.end();
+        if (!window.isDestroyed()) window.webContents.send(IpcChannel.OverlayFlight, flight);
+      },
+      settle,
+      onLand: () => stare?.onLand(),
+      ...(devPerchMs > 0 && Number.isFinite(devPerchMs) ? { delayMs: devPerchMs } : {}),
+    });
+    // The pointer rested on Mocha: it caws now and then, never while it keeps
+    // quiet. The overlay only measures the rest; this is the one gate.
+    const cawGate = createCawGate({ now: Date.now });
+    requestCaw = () => {
+      const now = Date.now();
+      const bubble = comment !== undefined || reminder !== undefined;
+      const allowed = cawGate.request({
+        soundsOn,
+        quiet: keepQuiet({
+          now,
+          paused: pause.paused,
+          phase: breaks.state.phase,
+          ritual: ritual !== undefined,
+          bubble,
+          quietHours: isQuietTime(preferences.quietHours, minuteOfDay(now)),
+          hushedUntil,
+        }),
+        flying: perch?.flying === true,
+        paused: pause.paused,
+        bubble,
+      });
+      if (allowed) playSound('caw');
+    };
+    // Pausing or a break lands a flight at once, wherever it is.
+    pause.onChange((paused) => {
+      if (paused) perch?.interrupt();
+    });
+    breaks.onChange((next) => {
+      if (next.phase !== 'working') perch?.interrupt();
+    });
+    perch.refresh();
+
+    // Now and then Mocha turns to look at the user: when it has been still a while, after a
+    // landing, and when the cursor rests close by. Main keeps the time and ends it.
+    stare = createStareController({
+      quiet: stareQuiet(petQuiet, () => stareCapable),
+      reducedMotion,
+      flying: () => perch?.flying === true,
+      msSinceKey: keyClock.sinceKey,
+      now: Date.now,
+      random: Math.random,
+      after,
+      every,
+      ...(devStareMs > 0 && Number.isFinite(devStareMs)
+        ? { idleDelayMs: devStareMs, cooldownMs: devStareMs }
+        : {}),
+      cursor: () => {
+        const origin = window.getContentBounds();
+        const point = screen.getCursorScreenPoint();
+        return { x: point.x - origin.x, y: point.y - origin.y };
+      },
+      windowSize: () => ({ width: overlayPx, height: overlayPx }),
+      onMocha: () => mochaHovered,
+      send: (change) => {
+        if (!window.isDestroyed()) window.webContents.send(IpcChannel.OverlayStare, change);
+      },
+    });
+    endStareWhenQuiet(
+      () => stare,
+      (listener) => pause.onChange(listener),
+      (listener) => breaks.onChange(listener),
+    );
+    stare.start();
+
     // Once a week Mocha writes its insight and says so in a bubble, when it
     // would not interrupt: the same quiet rules as its comments.
     const tellInsightNews = () => {
@@ -1193,7 +1496,16 @@ if (!app.requestSingleInstanceLock()) {
               endFocus,
               endBreak,
               resetPosition: () =>
-                settle(initialOverlayPosition(undefined, screen.getPrimaryDisplay().workArea, [])),
+                setPerchHome(
+                  settle(
+                    initialOverlayPosition(
+                      undefined,
+                      screen.getPrimaryDisplay().workArea,
+                      [],
+                      overlayPx,
+                    ),
+                  ),
+                ),
               quit: () => app.quit(),
             },
           ),
@@ -1213,6 +1525,8 @@ if (!app.requestSingleInstanceLock()) {
       closeComment();
       settingsWindow.close();
       towerWindow.close();
+      perch?.stop();
+      stare?.stop();
       activity.stop();
       powerMonitor.off('suspend', markAway);
       powerMonitor.off('lock-screen', markAway);
@@ -1222,11 +1536,7 @@ if (!app.requestSingleInstanceLock()) {
       screen.off('display-metrics-changed', onDisplaysChanged);
     });
 
-    if (devServerUrl) {
-      window.loadURL(devServerUrl);
-    } else {
-      window.loadFile(rendererFile);
-    }
+    loadOverlay(window, shown);
   });
 
   app.on('window-all-closed', () => app.quit());

@@ -9,7 +9,7 @@ describe('scrubTitle', () => {
   });
 
   it.each([
-    ['an email address', 'Mail from sude.atesoglu@example.com - Inbox', 'Mail from - Inbox'],
+    ['an email address', 'Mail from jane.doe@example.com - Inbox', 'Mail from - Inbox'],
     ['a web address', 'Read https://example.com/a?b=c later', 'Read later'],
     ['a phone number', 'Call +90 (532) 123 45 67 today', 'Call today'],
     ['a card number', 'Card 4111 1111 1111 1111 saved', 'Card saved'],

@@ -1,7 +1,9 @@
 import { ITEMS, type ItemId, NO_BROWSER_CAPABILITIES } from '@mocha/core';
 import { z } from 'zod';
 import { AI_PROVIDERS, CLAUDE_MODELS, NO_AI_FEATURES } from '../../shared/ai.ts';
+import { LOOKS } from '../../shared/looks.ts';
 import { preferencesSchema } from '../../shared/preferences.ts';
+import { migrateSettings } from './migrate-settings.ts';
 
 const MAX_COORDINATE = 100_000; // far beyond any real desktop
 
@@ -22,6 +24,7 @@ const aiSchema = z.object({
     .object({
       chat: z.boolean().catch(false),
       chatBrowsing: z.boolean().catch(false),
+      chatWeek: z.boolean().catch(false),
       insights: z.boolean().catch(false),
       comments: z.boolean().catch(false),
     })
@@ -53,6 +56,12 @@ const browserSchema = z.object({
     .catch(NO_BROWSER_CAPABILITIES),
 });
 
+/** What Mocha wears with one look. An id this version does not know is dropped. */
+const accessoriesSchema = z.object({
+  neck: itemIdSchema.nullable().catch(null),
+  hat: itemIdSchema.nullable().catch(null),
+});
+
 const pointSchema = z.object({
   x: z.int().min(-MAX_COORDINATE).max(MAX_COORDINATE),
   y: z.int().min(-MAX_COORDINATE).max(MAX_COORDINATE),
@@ -71,11 +80,20 @@ const settingsSchema = z.object({
    */
   preferences: preferencesSchema.optional().catch(undefined),
   /**
-   * What Mocha wears. An id this version does not know is dropped; main
-   * also drops what Mocha has not found.
+   * Which look Mocha has, Baby or Adult (#275). Unset until the first start
+   * decides it (shared/looks.ts `initialLook`); never anything but a name.
    */
-  look: z
-    .object({ neck: itemIdSchema.nullable().catch(null), hat: itemIdSchema.nullable().catch(null) })
+  look: z.enum(LOOKS).optional().catch(undefined),
+  /**
+   * What Mocha wears, for each look. An id this version does not know is
+   * dropped; main also drops what Mocha has not found. Files from before
+   * the looks kept one set under `look`; migrateSettings moves it to Baby.
+   */
+  accessories: z
+    .object({
+      baby: accessoriesSchema.optional().catch(undefined),
+      adult: accessoriesSchema.optional().catch(undefined),
+    })
     .optional()
     .catch(undefined),
   /** The browser companion (ADR-0011, ADR-0012); everything off unless turned on. */
@@ -84,6 +102,10 @@ const settingsSchema = z.object({
   ai: aiSchema.optional().catch(undefined),
   /** Whether Mocha makes sounds; off unless the user turned them on. */
   sounds: z.boolean().optional().catch(undefined),
+  /** Whether Mocha now and then flies to a new perch; off when the file does not say. */
+  perch: z.boolean().optional().catch(undefined),
+  /** Where the user last dragged Mocha (or Reset Position put it): the perch it flies "home" to. */
+  perchHome: pointSchema.optional().catch(undefined),
   /** Until when Mocha keeps its comments and nudges to itself, from Hush. */
   hushedUntil: z.int().nonnegative().optional().catch(undefined),
   /** When the chat was last opened, so Mocha says what it remembered since. */
@@ -157,7 +179,7 @@ export function createSettingsStore(
         return current;
       }
 
-      const parsed = settingsSchema.safeParse(json);
+      const parsed = settingsSchema.safeParse(migrateSettings(json));
       if (!parsed.success) {
         logger.warn('[settings] file is invalid, using defaults', parsed.error.issues);
         current = {};

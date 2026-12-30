@@ -11,7 +11,7 @@ vi.mock('electron', () => ({
   },
 }));
 
-const TRUSTED = 'file:///app/out/renderer/settings.html';
+const TRUSTED = 'app://mocha/settings.html';
 const settingsContents = { id: 3 };
 const KEY = 'sk-ant-api03-0123456789abcdefghijKLMN';
 const VIEW: AiView = {
@@ -21,8 +21,7 @@ const VIEW: AiView = {
   readerModel: null,
   claudeModel: 'claude-haiku-5-5',
   hasClaudeKey: false,
-  canStoreKey: true,
-  features: { chat: false, chatBrowsing: false, insights: false, comments: false },
+  features: { chat: false, chatBrowsing: false, chatWeek: false, insights: false, comments: false },
 };
 
 describe('registerAiHandlers', () => {

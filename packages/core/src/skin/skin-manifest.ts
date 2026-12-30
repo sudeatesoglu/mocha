@@ -13,6 +13,8 @@ export const ANIMATION_NAMES = [
   'idle',
   'blink',
   'hop',
+  // Flying to a new perch (see pet/perch.ts); skins without it show idle.
+  'fly',
   'sleep',
   'dizzy',
   'slip',
@@ -34,6 +36,11 @@ export const ANIMATION_NAMES = [
   'bob',
   'shiny',
   'scribble',
+  // Looking at the user, front-on (see pet/stare.ts), and the beak open
+  // while Mocha caws. One-shots: a skin without them shows its base pose.
+  'stare',
+  'startle',
+  'gape',
 ] as const;
 export type AnimationName = (typeof ANIMATION_NAMES)[number];
 
@@ -89,6 +96,9 @@ const manifestSchema = z
     // A bare file name only: no folders, no URLs. The loader resolves it
     // inside the skin's own directory, so a skin cannot point elsewhere.
     image: z.string().regex(/^[\w-]+\.png$/, 'must be a file name like "sprite.png"'),
+    // Which way the art faces. The overlay mirrors the drawing when Mocha
+    // flies the other way; a skin whose art faces right says so here.
+    facing: z.enum(['left', 'right']).default('left'),
     frameSize: z.strictObject({
       width: z.int().min(1).max(MAX_FRAME_SIDE),
       height: z.int().min(1).max(MAX_FRAME_SIDE),
@@ -97,6 +107,7 @@ const manifestSchema = z
       idle: animationSchema,
       blink: animationSchema.optional(),
       hop: animationSchema.optional(),
+      fly: animationSchema.optional(),
       sleep: animationSchema.optional(),
       dizzy: animationSchema.optional(),
       slip: animationSchema.optional(),
@@ -120,6 +131,10 @@ const manifestSchema = z
       bob: animationSchema.optional(),
       shiny: animationSchema.optional(),
       scribble: animationSchema.optional(),
+      /** Turning to look at the user, front-on, and the beak open for a caw. */
+      stare: animationSchema.optional(),
+      startle: animationSchema.optional(),
+      gape: animationSchema.optional(),
     }),
   })
   .superRefine((manifest, context) => {

@@ -4,6 +4,7 @@ import { z } from 'zod';
 import type { BrowserView } from '../../shared/browser.ts';
 import { IpcChannel } from '../../shared/ipc-channels.ts';
 import type { LoginItem } from '../../shared/login-item.ts';
+import { type AppearanceView, LOOKS } from '../../shared/looks.ts';
 import { type Preferences, preferencesSchema } from '../../shared/preferences.ts';
 import { type IpcLogger, isTrustedSenderUrl, senderUrl, validated } from './validate.ts';
 
@@ -17,6 +18,12 @@ export interface LoginItemAccess {
   get(): LoginItem;
   /** Asks the system to open Mocha at login or not, and reads the result. */
   set(open: boolean): LoginItem;
+}
+
+export interface AppearanceAccess {
+  get(): AppearanceView;
+  /** Asks for another look; main decides (offered, not mid-flight) and answers with what is shown. */
+  set(look: (typeof LOOKS)[number]): AppearanceView;
 }
 
 export interface BrowserAccess {
@@ -36,6 +43,12 @@ export interface SoundsAccess {
   set(enabled: boolean): boolean;
 }
 
+export interface PerchAccess {
+  get(): boolean;
+  /** Turns perch flights on or off, keeps the choice and returns it. */
+  set(enabled: boolean): boolean;
+}
+
 /**
  * Lets the settings window read and change the preferences. Only the open
  * settings window (`currentSender`) on its own page may call these, and a
@@ -47,11 +60,15 @@ export function registerSettingsHandlers(
     preferences,
     loginItem,
     sounds,
+    perch,
+    appearance,
     browser,
   }: {
     preferences: PreferencesAccess;
     loginItem: LoginItemAccess;
     sounds: SoundsAccess;
+    perch: PerchAccess;
+    appearance: AppearanceAccess;
     browser: BrowserAccess;
   },
   trustedUrls: readonly string[],
@@ -110,6 +127,34 @@ export function registerSettingsHandlers(
     if (!fromSettings(IpcChannel.SettingsSetSounds, event)) return undefined;
     const result = setSounds(senderUrl(event), payload);
     return result.ok ? result.value : sounds.get();
+  });
+
+  ipcMain.handle(IpcChannel.SettingsPerch, (event) =>
+    fromSettings(IpcChannel.SettingsPerch, event) ? perch.get() : undefined,
+  );
+  const setPerch = validated(IpcChannel.SettingsSetPerch, z.boolean(), perch.set, {
+    isTrusted,
+    logger,
+  });
+  ipcMain.handle(IpcChannel.SettingsSetPerch, (event, payload: unknown) => {
+    if (!fromSettings(IpcChannel.SettingsSetPerch, event)) return undefined;
+    const result = setPerch(senderUrl(event), payload);
+    return result.ok ? result.value : perch.get();
+  });
+
+  // Appearance (#275): the page may only name a look from the list; main
+  // decides whether it is offered and whether Mocha can change now.
+  ipcMain.handle(IpcChannel.SettingsAppearance, (event) =>
+    fromSettings(IpcChannel.SettingsAppearance, event) ? appearance.get() : undefined,
+  );
+  const setLook = validated(IpcChannel.SettingsSetLook, z.enum(LOOKS), appearance.set, {
+    isTrusted,
+    logger,
+  });
+  ipcMain.handle(IpcChannel.SettingsSetLook, (event, payload: unknown) => {
+    if (!fromSettings(IpcChannel.SettingsSetLook, event)) return undefined;
+    const result = setLook(senderUrl(event), payload);
+    return result.ok ? result.value : appearance.get();
   });
 
   // The browser companion (ADR-0011, ADR-0012): only booleans, a known

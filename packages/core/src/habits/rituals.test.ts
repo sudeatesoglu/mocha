@@ -1,9 +1,25 @@
 import { describe, expect, it } from 'vitest';
-import { RITUALS, type Ritual, ritualById, ritualDuration, ritualProgress } from './rituals.ts';
+import {
+  RITUALS,
+  type Ritual,
+  ritualById,
+  ritualDuration,
+  ritualProgress,
+  STRETCH_CAUTION,
+} from './rituals.ts';
 
 const SECOND = 1_000;
 
 describe('RITUALS', () => {
+  it('cautions only the stretch, in words the docs repeat', () => {
+    expect(ritualById('stretch').note).toBe(STRETCH_CAUTION);
+    expect(STRETCH_CAUTION).toBe(
+      "Move gently and only as far as feels comfortable. Skip any step that hurts or doesn't suit your body.",
+    );
+    expect(ritualById('breathe').note).toBeUndefined();
+    expect(ritualById('eyes').note).toBeUndefined();
+  });
+
   it('offers breathing, resting the eyes and stretching, in that order', () => {
     expect(RITUALS.map(({ id, title }) => [id, title])).toEqual([
       ['breathe', 'Breathe'],

@@ -14,6 +14,7 @@ const choose = element('choose', HTMLElement);
 const guide = element('guide', HTMLElement);
 const done = element('done', HTMLElement);
 const title = element('title', HTMLElement);
+const guideNote = element('guide-note', HTMLElement);
 const step = element('step', HTMLElement);
 const seconds = element('seconds', HTMLElement);
 const progress = element('progress', HTMLProgressElement);
@@ -41,6 +42,8 @@ function begin(ritual: Ritual): void {
       return;
     }
     title.textContent = screen.title;
+    guideNote.textContent = screen.note ?? '';
+    guideNote.hidden = screen.note === undefined;
     step.textContent = screen.text;
     seconds.textContent = `${screen.seconds}`;
     progress.value = screen.progress;
@@ -57,6 +60,13 @@ for (const ritual of RITUALS) {
   button.textContent = ritual.title;
   button.addEventListener('click', () => begin(ritual));
   rituals.insertBefore(button, justRest);
+  if (ritual.note !== undefined) {
+    // Under this ritual's button only; textContent keeps it plain text.
+    const note = document.createElement('p');
+    note.className = 'note';
+    note.textContent = ritual.note;
+    rituals.insertBefore(note, justRest);
+  }
 }
 justRest.addEventListener('click', () => window.ritual.close());
 stop.addEventListener('click', () => {

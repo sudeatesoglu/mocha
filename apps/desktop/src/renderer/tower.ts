@@ -20,14 +20,54 @@ import {
   insightDate,
   type MemoryView,
 } from '../shared/chat.ts';
+import { lookFromSearch } from '../shared/looks.ts';
+import type { ProfileItemView, ProfileReply, ProfileView } from '../shared/profile.ts';
 import { FOCUS_MINUTES, type TowerAction, type TowerView } from '../shared/tower.ts';
 import { drawAccessories } from './accessories.ts';
 import { createBrowserScheduler } from './browser-scheduler.ts';
-import { loadDefaultLook } from './default-skin.ts';
+import {
+  applied,
+  CHAT_IDLE,
+  type ChatSendState,
+  chatView,
+  dropsBubbles,
+  freshChat,
+  inputAfterFailure,
+  inputAfterRetry,
+  NEW_CHAT_FAILED_TEXT,
+  nextChatState,
+  pendingBubbles,
+  rememberedAfter,
+  rememberedNote,
+  reopenedChatState,
+  sendsOnKey,
+  startedSend,
+} from './chat-send.ts';
+import { loadLook } from './default-skin.ts';
 import { createEffects } from './effects.ts';
 import { createFlicker } from './flicker.ts';
 import { loadImage } from './load-image.ts';
+import {
+  DELETE_CONFIRM_TEXT,
+  deleteNote,
+  focusAfterDelete,
+  NO_PAST_CHATS_TEXT,
+  PAST_CHATS_FAILED_TEXT,
+  type PastChatRow,
+  pastChatList,
+  pastChatRow,
+} from './past-chats.ts';
 import { towerControls } from './tower-controls.ts';
+import {
+  DELETED_NOTE_LINK,
+  DELETED_NOTE_TEXT,
+  itemNote,
+  PROFILE_NOTE,
+  profileGroups,
+  profileLine,
+  profileProblemText,
+  showsDeletedNote,
+} from './tower-profile.ts';
 import { drawRoom, MOCHA_SPOT, ROOM_HEIGHT, ROOM_WIDTH } from './tower-room.ts';
 
 // Entry point of Mocha's Tower: the room with Mocha in it, its needs and
@@ -47,7 +87,9 @@ const context = canvas.getContext('2d');
 if (!context) throw new Error('2D canvas context is unavailable');
 
 // The Tower has no error channel of its own: a broken skin only logs here.
-const { appearance, animations } = await loadDefaultLook(loadImage, (message) =>
+// Main loads this page with the look in the query and again when it changes.
+const skinLook = lookFromSearch(location.search);
+const { appearance, animations } = await loadLook(skinLook, loadImage, (message) =>
   console.warn(message),
 );
 const animator = createPetAnimator(animations, { random: Math.random });
@@ -83,7 +125,12 @@ const render = (): void => {
   context.translate(offset.x, offset.y);
   const { frame } = animator;
   appearance.draw(context, { frame, hovered: false, gaze });
-  drawAccessories(context, { head: appearance.head(frame), neck: appearance.neck(frame) }, look);
+  drawAccessories(
+    context,
+    { head: appearance.head(frame), neck: appearance.neck(frame) },
+    look,
+    skinLook,
+  );
   effects.draw(context, {
     head: appearance.head(animator.frame),
     feet: appearance.feet(animator.frame),
@@ -219,11 +266,15 @@ function showList<S extends AccessorySlot | DecorSlot>(
 const chatSection = element('chat', HTMLElement);
 const memoriesSection = element('memories', HTMLElement);
 const insightSection = element('insight', HTMLElement);
+const profileSection = element('profile', HTMLElement);
+const pastSection = element('past-chats', HTMLElement);
 const VIEWS = {
+  past: pastSection,
   main,
   collection,
   chat: chatSection,
   memories: memoriesSection,
+  profile: profileSection,
   insight: insightSection,
 };
 
@@ -262,9 +313,11 @@ const chatLog = element('chat-log', HTMLOListElement);
 const chatLearned = element('chat-learned', HTMLElement);
 const chatStatus = element('chat-status', HTMLElement);
 const chatForm = element('chat-form', HTMLFormElement);
-const chatInput = element('chat-input', HTMLInputElement);
+const chatInput = element('chat-input', HTMLTextAreaElement);
 const chatSend = chatForm.querySelector('button') as HTMLButtonElement;
+const chatRetry = element('chat-retry', HTMLButtonElement);
 const memoriesButton = element('chat-memories', HTMLButtonElement);
+const chatNew = element('chat-new', HTMLButtonElement);
 const memoriesBack = element('memories-back', HTMLButtonElement);
 const memoryList = element('memory-list', HTMLUListElement);
 const memoriesEmpty = element('memories-empty', HTMLElement);
@@ -280,48 +333,188 @@ function bubble(from: ChatEntry['from'], text: string): HTMLLIElement {
   return item;
 }
 
+// Whether the chat could be used when last asked, to go back to if a new chat fails.
+let chatAvailable = false;
+
 function setChatAvailable(available: boolean): void {
+  chatAvailable = available;
   chatInput.disabled = !available;
   chatSend.disabled = !available;
+  chatNew.disabled = !available;
   chatStatus.textContent = available ? '' : CHAT_PROBLEM_TEXTS.off;
+}
+
+// Main reports a memory only the first time the chat is read, so the note keeps what it showed.
+let remembered: string[] = [];
+
+function drawRemembered(fresh: readonly string[]): void {
+  remembered = rememberedAfter(remembered, fresh);
+  const note = rememberedNote(remembered);
+  chatLearned.hidden = note === undefined;
+  chatLearned.textContent = note ?? '';
+}
+
+// The box grows with its text in CSS (field-sizing), so nothing is measured per key.
+function setChatInput(text: string): void {
+  chatInput.value = text;
 }
 
 async function openChat(): Promise<void> {
   const view = await window.tower.chat();
   chatLog.replaceChildren();
   for (const { from, text } of view.entries) bubble(from, text);
-  chatLearned.hidden = view.learned.length === 0;
-  chatLearned.textContent = `Mocha remembered: ${view.learned.join('; ')}`;
+  drawRemembered(view.learned);
+  // An answer still on its way keeps its state: its bubbles are drawn again
+  // (the stored history does not hold the message yet) and the input stays locked.
+  chatState = reopenedChatState(chatState);
+  chatRetry.hidden = true;
   setChatAvailable(view.available);
+  const pending = pendingBubbles(chatState);
+  if (pending) {
+    userBubble = bubble('user', pending.user);
+    answerBubble = bubble('mocha', pending.answer);
+    drawChat();
+  }
   showView('chat', view.available ? chatInput : chatBack);
 }
 
-chatForm.addEventListener('submit', async (event) => {
-  event.preventDefault();
-  const message = chatInput.value.trim();
-  if (!message) return;
-  chatInput.value = '';
-  bubble('user', message);
-  const answer = bubble('mocha', '…');
-  let written = '';
-  chatInput.disabled = true;
-  chatSend.disabled = true;
-  chatStatus.textContent = '';
-  const reply = await window.tower.sendChat(message, (piece) => {
-    written += piece;
-    answer.textContent = written;
+// One message at a time goes through the state machine in chat-send.ts; this
+// part only draws what `chatView` says and passes the events in.
+let chatState: ChatSendState = CHAT_IDLE;
+let userBubble: HTMLLIElement | undefined;
+let answerBubble: HTMLLIElement | undefined;
+
+const STOP_LABEL = "Stop Mocha's answer";
+
+function drawChat(): void {
+  const view = chatView(chatState);
+  if (view.answer !== undefined && answerBubble) {
+    answerBubble.textContent = view.answer;
+    answerBubble.classList.toggle('thinking', view.thinking);
+    // The status area announces the thinking state, so the bubble need not.
+    if (view.thinking) answerBubble.setAttribute('aria-hidden', 'true');
+    else answerBubble.removeAttribute('aria-hidden');
     chatLog.scrollTop = chatLog.scrollHeight;
+  }
+  chatInput.disabled = view.locked;
+  // While an answer is on its way Send turns into Stop, and stays enabled.
+  chatSend.disabled = false;
+  chatSend.textContent = view.stoppable ? 'Stop' : 'Send';
+  if (view.stoppable) chatSend.setAttribute('aria-label', STOP_LABEL);
+  else chatSend.removeAttribute('aria-label');
+  chatStatus.textContent = view.status;
+  chatRetry.hidden = !view.canRetry;
+}
+
+async function askMocha(): Promise<void> {
+  if (chatState.phase !== 'thinking') return;
+  const { message, token } = chatState;
+  userBubble = bubble('user', message);
+  answerBubble = bubble('mocha', '');
+  drawChat();
+  // Every event carries this send's token: if the Tower has moved on, the
+  // state machine ignores it, so an old send never writes into a newer one.
+  const reply = await window.tower.sendChat(message, (piece) => {
+    chatState = nextChatState(chatState, { type: 'piece', token, piece });
+    drawChat();
   });
   if (reply.ok) {
-    // The kept answer is the cleaned one: show that, not the raw pieces.
-    answer.textContent = reply.text;
-    setChatAvailable(true);
-  } else {
-    answer.remove();
-    setChatAvailable(reply.problem !== 'off');
-    chatStatus.textContent = CHAT_PROBLEM_TEXTS[reply.problem];
+    // The kept answer is the cleaned one: show that, not the raw pieces. After a new chat
+    // the state has moved on and this old answer is ignored.
+    const before = chatState;
+    chatState = nextChatState(before, { type: 'answered', token, text: reply.text });
+    if (!applied(before, chatState)) return;
+    drawChat();
+    chatInput.focus();
+    return;
   }
-  chatInput.focus();
+  const before = chatState;
+  chatState = nextChatState(before, { type: 'failed', token, problem: reply.problem });
+  settleChat(before);
+}
+
+/**
+ * Draws what a failure or a stop left behind. Called by whichever of the two
+ * moved the state (main's reply or the Stop click, in either order): the other
+ * one finds the state already settled and does nothing.
+ */
+function settleChat(before: ChatSendState): void {
+  if (!applied(before, chatState)) return;
+  if (dropsBubbles(chatState)) {
+    // The message goes back into the input, so it leaves the log until it is
+    // sent again. A stopped partial answer stays in the log.
+    userBubble?.remove();
+    answerBubble?.remove();
+    setChatInput(inputAfterFailure(chatState, chatInput.value));
+  }
+  drawChat();
+  if (chatState.phase === 'failed' && chatState.problem === 'off') setChatAvailable(false);
+  else chatInput.focus();
+}
+
+/**
+ * Ends the chat going on and shows an empty one. The state is reset first, with a new token,
+ * so the answer main is aborting (or any late piece of it) never draws into the new log.
+ */
+async function startNewChat(): Promise<void> {
+  chatState = nextChatState(chatState, { type: 'reset' });
+  userBubble = undefined;
+  answerBubble = undefined;
+  chatLog.replaceChildren();
+  drawChat();
+  // Locked until main has ended the old chat, so a message cannot reach it.
+  chatInput.disabled = true;
+  chatNew.disabled = true;
+  const view = freshChat(await window.tower.newChat().catch(() => undefined));
+  if (!view) {
+    // Nothing is known about the old chat: leave the log empty, unlock the page as it was,
+    // and say so.
+    setChatAvailable(chatAvailable);
+    chatStatus.textContent = NEW_CHAT_FAILED_TEXT;
+    return;
+  }
+  drawRemembered(view.learned);
+  for (const { from, text } of view.entries) bubble(from, text);
+  setChatAvailable(view.available);
+  if (view.available) chatInput.focus();
+}
+
+async function stopAnswer(): Promise<void> {
+  const { token } = chatState;
+  // Main says whether an answer was really on its way; if not, it is already finishing.
+  if (!(await window.tower.stopChat())) return;
+  const before = chatState;
+  chatState = nextChatState(before, { type: 'stop', token });
+  settleChat(before);
+}
+
+chatForm.addEventListener('submit', (event) => {
+  event.preventDefault();
+  if (chatView(chatState).stoppable) {
+    void stopAnswer();
+    return;
+  }
+  const before = chatState;
+  chatState = nextChatState(before, { type: 'send', message: chatInput.value });
+  if (!startedSend(before, chatState)) return;
+  setChatInput('');
+  void askMocha();
+});
+
+// Enter sends, Shift+Enter is a new line. Enter that confirms an IME composition is left alone.
+chatInput.addEventListener('keydown', (event) => {
+  if (!sendsOnKey(event)) return;
+  event.preventDefault();
+  chatForm.requestSubmit();
+});
+
+chatRetry.addEventListener('click', () => {
+  const failed = chatState;
+  chatState = nextChatState(failed, { type: 'retry' });
+  if (failed.phase !== 'failed' && failed.phase !== 'stopped') return;
+  if (!startedSend(failed, chatState)) return;
+  setChatInput(inputAfterRetry(failed.message, chatInput.value));
+  void askMocha();
 });
 
 function showMemories(memories: MemoryView[]): void {
@@ -401,13 +594,249 @@ forgetAll.addEventListener('click', async () => {
 
 talkButton.addEventListener('click', () => void openChat());
 chatBack.addEventListener('click', () => showView('main', talkButton));
-memoriesButton.addEventListener('click', async () => {
+chatNew.addEventListener('click', () => void startNewChat());
+async function openMemories(): Promise<void> {
   confirmForget = false;
   forgetAll.textContent = 'Forget everything';
   showMemories(await window.tower.memories());
   showView('memories', memoriesBack);
-});
+}
+memoriesButton.addEventListener('click', () => void openMemories());
 memoriesBack.addEventListener('click', () => void openChat());
+
+// What Mocha knows about the user (ADR-0016). The text of every item comes from
+// a model or from the user: it is drawn as text, never as HTML.
+const profileButton = element('chat-profile', HTMLButtonElement);
+const profileBack = element('profile-back', HTMLButtonElement);
+const profileNote = element('profile-note', HTMLElement);
+const profileLineNote = element('profile-line', HTMLElement);
+const profileGroupsBox = element('profile-groups', HTMLElement);
+const profileStatus = element('profile-status', HTMLElement);
+const profileClear = element('profile-clear', HTMLButtonElement);
+const profileDeleted = element('profile-deleted', HTMLElement);
+const profileDeletedLink = element('profile-deleted-link', HTMLButtonElement);
+profileNote.textContent = PROFILE_NOTE;
+element('profile-deleted-text', HTMLElement).textContent = DELETED_NOTE_TEXT;
+profileDeletedLink.textContent = DELETED_NOTE_LINK;
+profileDeletedLink.addEventListener('click', () => void openMemories());
+
+function profileButtonFor(label: string, ariaLabel: string): HTMLButtonElement {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.textContent = label;
+  button.setAttribute('aria-label', ariaLabel);
+  return button;
+}
+
+function showProfile(view: ProfileView, status = '', deleted = false): void {
+  profileStatus.textContent = status;
+  profileDeleted.hidden = !deleted;
+  const line = profileLine(view);
+  profileLineNote.hidden = line === '';
+  profileLineNote.textContent = line;
+  const groups = profileGroups(view);
+  profileClear.hidden = groups.length === 0;
+  profileGroupsBox.replaceChildren(
+    ...groups.map((group) => {
+      const box = document.createElement('div');
+      box.className = 'profile-group';
+      const title = document.createElement('h3');
+      title.textContent = group.title;
+      const list = document.createElement('ul');
+      list.className = 'items profile-list';
+      list.append(...group.items.map((item) => profileRow(item, group.title)));
+      box.append(title, list);
+      return box;
+    }),
+  );
+}
+
+/** A change came back: draw the new profile, or say why nothing changed and show the real one. */
+async function profileChanged(reply: ProfileReply): Promise<void> {
+  if (reply.ok) return showProfile(reply.view);
+  showProfile(await window.tower.profile(), profileProblemText(reply.reason));
+}
+
+function profileRow(item: ProfileItemView, groupTitle: string): HTMLLIElement {
+  const row = document.createElement('li');
+  const text = document.createElement('span');
+  text.className = 'item-text';
+  const value = document.createElement('span');
+  value.className = 'title';
+  value.textContent = item.pinned ? `📌 ${item.value}` : item.value;
+  const note = document.createElement('span');
+  note.className = 'item-note';
+  note.textContent = itemNote(item);
+  text.append(value, note);
+  const pin = profileButtonFor(
+    item.pinned ? 'Unpin' : 'Pin',
+    `${item.pinned ? 'Unpin' : 'Pin'}: ${item.value}`,
+  );
+  pin.addEventListener('click', async () => {
+    await profileChanged(await window.tower.pinProfileItem(item.id, !item.pinned));
+  });
+  const change = profileButtonFor('Edit', `Edit: ${item.value}`);
+  change.addEventListener('click', () => {
+    const field = document.createElement('input');
+    field.value = item.value;
+    field.maxLength = 120;
+    field.setAttribute('aria-label', groupTitle);
+    row.replaceChildren(field);
+    field.focus();
+    let done = false;
+    const save = async () => {
+      if (done) return;
+      done = true;
+      const edited = field.value.trim();
+      if (edited === '' || edited === item.value) return showProfile(await window.tower.profile());
+      await profileChanged(await window.tower.editProfileItem(item.id, edited));
+    };
+    field.addEventListener('keydown', (key) => {
+      if (key.key === 'Enter') void save();
+      if (key.key === 'Escape') {
+        done = true;
+        void window.tower.profile().then((view) => showProfile(view));
+      }
+    });
+    field.addEventListener('blur', () => void save());
+  });
+  const remove = profileButtonFor('Delete', `Delete: ${item.value}`);
+  remove.addEventListener('click', async () => {
+    const reply = await window.tower.deleteProfileItem(item.id);
+    if (reply.ok) showProfile(reply.view, '', showsDeletedNote(reply));
+    else await profileChanged(reply);
+  });
+  row.append(text, pin, change, remove);
+  return row;
+}
+
+// Clearing the profile asks once more first, like forgetting everything.
+let confirmClear = false;
+function resetClear(): void {
+  confirmClear = false;
+  profileClear.textContent = 'Clear profile';
+}
+profileClear.addEventListener('click', async () => {
+  if (!confirmClear) {
+    confirmClear = true;
+    profileClear.textContent = 'Really clear the profile? Click again';
+    return;
+  }
+  resetClear();
+  showProfile(await window.tower.clearProfile());
+});
+profileButton.addEventListener('click', async () => {
+  resetClear();
+  showProfile(await window.tower.profile());
+  showView('profile', profileBack);
+});
+profileBack.addEventListener('click', () => void openChat());
+
+// The past chats (ADR-0013): a read-only list, with the summary of each and a way to delete one.
+// Everything from a model is drawn as text, never as HTML.
+const pastButton = element('chat-past', HTMLButtonElement);
+const pastBack = element('past-back', HTMLButtonElement);
+const pastList = element('past-list', HTMLUListElement);
+const pastEmpty = element('past-empty', HTMLElement);
+const pastStatus = element('past-status', HTMLElement);
+
+let pastRows: PastChatRow[] = [];
+let confirmingDelete: number | undefined;
+
+function pastText(tag: 'span' | 'p', className: string, text: string): HTMLElement {
+  const node = document.createElement(tag);
+  node.className = className;
+  node.textContent = text;
+  return node;
+}
+
+function pastButtonFor(label: string, ariaLabel: string, danger: boolean): HTMLButtonElement {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = danger ? 'small danger' : 'small';
+  button.textContent = label;
+  button.setAttribute('aria-label', ariaLabel);
+  return button;
+}
+
+/** Draws the rows; the buttons come back so focus can be put where it belongs. */
+function drawPastChats(rows: PastChatRow[]): Map<number, HTMLButtonElement> {
+  pastRows = rows;
+  pastEmpty.hidden = rows.length > 0;
+  pastEmpty.textContent = NO_PAST_CHATS_TEXT;
+  const focusable = new Map<number, HTMLButtonElement>();
+  pastList.replaceChildren(
+    ...rows.map((row) => {
+      const item = document.createElement('li');
+      const meta = pastText('span', 'meta', '');
+      meta.append(pastText('span', 'date', row.date));
+      if (row.status) meta.append(pastText('span', 'status', row.status));
+      if (row.turns) meta.append(pastText('span', 'turns', row.turns));
+      item.append(meta, pastText('p', row.grey ? 'summary grey' : 'summary', row.text));
+      if (row.note) item.append(pastText('p', 'note', row.note));
+      if (!row.deletable) return item;
+      const actions = document.createElement('div');
+      actions.className = 'actions';
+      if (confirmingDelete === row.id) {
+        // The safe choice gets the focus.
+        const keep = pastButtonFor('Keep', `Keep chat from ${row.date}`, false);
+        const yes = pastButtonFor('Delete', row.confirmLabel, true);
+        keep.addEventListener('click', () => {
+          confirmingDelete = undefined;
+          drawPastChats(pastRows).get(row.id)?.focus();
+        });
+        yes.addEventListener('click', () => void deletePastChat(row.id));
+        actions.append(yes, keep);
+        item.append(pastText('p', 'confirm', DELETE_CONFIRM_TEXT), actions);
+        focusable.set(row.id, keep);
+        return item;
+      }
+      const del = pastButtonFor('Delete', row.deleteLabel, false);
+      del.addEventListener('click', () => {
+        confirmingDelete = row.id;
+        pastStatus.textContent = '';
+        drawPastChats(pastRows).get(row.id)?.focus();
+      });
+      actions.append(del);
+      item.append(actions);
+      focusable.set(row.id, del);
+      return item;
+    }),
+  );
+  return focusable;
+}
+
+/** Reads the list again from main; false (with a line saying so) when that failed. */
+async function refreshPastChats(): Promise<Map<number, HTMLButtonElement> | undefined> {
+  const list = pastChatList(await window.tower.pastChats().catch(() => undefined));
+  if (!list) {
+    pastStatus.textContent = PAST_CHATS_FAILED_TEXT;
+    return undefined;
+  }
+  return drawPastChats(list.map(pastChatRow));
+}
+
+async function deletePastChat(id: number): Promise<void> {
+  const place = pastRows.filter((row) => row.deletable).findIndex((row) => row.id === id);
+  confirmingDelete = undefined;
+  const result = await window.tower.deleteChat(id).catch(() => undefined);
+  // Whatever happened, the list is read again: it is what main says it is now.
+  const drawn = await refreshPastChats();
+  if (!drawn) return;
+  pastStatus.textContent = deleteNote(result);
+  const left = pastRows.filter((row) => row.deletable);
+  const next = focusAfterDelete(place, left.length);
+  const target = next === undefined ? undefined : drawn.get(left[next]?.id ?? 0);
+  (target ?? pastBack).focus();
+}
+
+pastButton.addEventListener('click', async () => {
+  confirmingDelete = undefined;
+  pastStatus.textContent = '';
+  await refreshPastChats();
+  showView('past', pastBack);
+});
+pastBack.addEventListener('click', () => void openChat());
 
 // The weekly insight (ADR-0013), plain text like the chat.
 const weekButton = element('week', HTMLButtonElement);

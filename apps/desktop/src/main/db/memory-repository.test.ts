@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createMemoryRepository, type MemoryRepository } from './memory-repository.ts';
 import { MIGRATIONS, runMigrations } from './migrations.ts';
 import { openDatabase } from './open-database.ts';
+import { createProfileRepository } from './profile-repository.ts';
 
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
@@ -58,6 +59,81 @@ describe('createMemoryRepository', () => {
       expect(memory.summaries(3)).toEqual(['We talked about Rust.']);
     });
 
+    describe('ending a chat on purpose', () => {
+      it('keeps it, starts a new one with the next message, and sums it up soon', () => {
+        const first = memory.addMessage('user', 'hi', 0);
+        memory.addMessage('mocha', 'caw', MINUTE);
+        expect(memory.toSummarize(2 * MINUTE, 5)).toEqual([]);
+
+        expect(memory.endConversation(2 * MINUTE)).toBe(true);
+
+        expect(memory.currentConversation(2 * MINUTE)).toBeUndefined();
+        expect(memory.turns(first, 10)).toHaveLength(2);
+        expect(memory.toSummarize(2 * MINUTE, 5).map(({ id }) => id)).toEqual([first]);
+        const second = memory.addMessage('user', 'fresh', 3 * MINUTE);
+        expect(second).not.toBe(first);
+        expect(memory.currentConversation(3 * MINUTE)).toBe(second);
+      });
+
+      it('does not sum up an ended chat twice', () => {
+        const id = memory.addMessage('user', 'hi', 0);
+        memory.endConversation(MINUTE);
+        memory.saveSummary(id, 'We said hi.');
+
+        expect(memory.toSummarize(2 * MINUTE, 5)).toEqual([]);
+        expect(memory.toSummarize(2 * CONVERSATION_IDLE_MS, 5)).toEqual([]);
+        expect(memory.summaries(3)).toEqual(['We said hi.']);
+      });
+
+      it('does nothing when no chat is open', () => {
+        expect(memory.endConversation(MINUTE)).toBe(false);
+        memory.addMessage('user', 'hi', 0);
+        expect(memory.endConversation(CONVERSATION_IDLE_MS + MINUTE)).toBe(false);
+        expect(memory.toSummarize(CONVERSATION_IDLE_MS + MINUTE, 5)).toHaveLength(1);
+      });
+
+      it('never ends or sums up an empty chat', () => {
+        db.prepare('INSERT INTO conversations (started_at, last_message_at) VALUES (0, 0)').run();
+        expect(memory.endConversation(MINUTE)).toBe(false);
+        expect(db.prepare('SELECT ended_at FROM conversations').get()).toEqual({ ended_at: null });
+        expect(memory.toSummarize(CONVERSATION_IDLE_MS + MINUTE, 5)).toEqual([]);
+      });
+
+      it('ends only the chat going on, and a chat once', () => {
+        memory.addMessage('user', 'hi', 0);
+        expect(memory.endConversation(MINUTE)).toBe(true);
+        expect(memory.endConversation(MINUTE)).toBe(false);
+      });
+
+      it('is deleted with everything else, the profile too, in one go', () => {
+        createProfileRepository(db).save(
+          {
+            addressAs: { id: 'a', value: 'Jane', source: 'chat', updatedAt: 0 },
+            interests: [],
+            currentProjects: [],
+            dislikes: [],
+          },
+          0,
+        );
+        memory.addMessage('user', 'secret', 0);
+        memory.endConversation(MINUTE);
+        memory.forgetEverything();
+        expect(db.prepare('SELECT count(*) AS n FROM conversations').get()).toEqual({ n: 0 });
+        expect(db.prepare('SELECT count(*) AS n FROM messages').get()).toEqual({ n: 0 });
+        expect(db.prepare('SELECT count(*) AS n FROM profile').get()).toEqual({ n: 0 });
+      });
+
+      it('empties the list of deleted profile values too', () => {
+        const profile = createProfileRepository(db);
+        profile.rememberForgotten('Ravens', 0);
+        profile.forgetRhythm(0);
+        memory.forgetEverything();
+        expect(profile.forgotten()).toEqual([]);
+        expect(profile.rhythmForgotten()).toBe(false);
+        expect(db.prepare('SELECT count(*) AS n FROM profile').get()).toEqual({ n: 0 });
+      });
+    });
+
     it('lists the newest summaries first', () => {
       for (const [at, text] of [
         [0, 'first'],
@@ -81,6 +157,106 @@ describe('createMemoryRepository', () => {
       expect(memory.summaries(5)).toEqual(['An old chat.']);
       expect(memory.turns(recent, 10)).toHaveLength(1);
       expect(db.prepare('SELECT count(*) AS n FROM conversations').get()?.['n']).toBe(2);
+    });
+
+    describe('past conversations', () => {
+      it('lists the newest first, marks the open chat and only opens the unsummed ones', () => {
+        const summed = memory.addMessage('user', 'about Rust', 0);
+        memory.saveSummary(summed, 'We talked about Rust.');
+        const ended = memory.addMessage('user', 'x'.repeat(300), DAY);
+        memory.addMessage('mocha', 'caw', DAY + 1);
+        memory.endConversation(DAY + 2);
+        const open = memory.addMessage('user', 'hello now', 2 * DAY);
+
+        const list = memory.pastConversations(2 * DAY + MINUTE, 50);
+
+        expect(list.map((chat) => chat.id)).toEqual([open, ended, summed]);
+        expect(list[0]).toEqual({
+          id: open,
+          startedAt: 2 * DAY,
+          endedAt: undefined,
+          open: true,
+          summary: undefined,
+          turns: 1,
+          opening: 'hello now',
+        });
+        expect(list[1]).toMatchObject({ open: false, endedAt: DAY + 2, turns: 2 });
+        expect(list[1]?.opening).toBe('x'.repeat(120));
+        expect(list[2]).toMatchObject({ summary: 'We talked about Rust.', opening: undefined });
+      });
+
+      it('shows a pruned chat by its summary only, and drops one with nothing kept', () => {
+        const summed = memory.addMessage('user', 'secret old words', 0);
+        memory.saveSummary(summed, 'An old chat.');
+        memory.addMessage('user', 'never summed up', DAY);
+        memory.prune(95 * DAY, 90);
+
+        expect(memory.pastConversations(95 * DAY, 50)).toEqual([
+          {
+            id: summed,
+            startedAt: 0,
+            endedAt: undefined,
+            open: false,
+            summary: 'An old chat.',
+            turns: 0,
+            opening: undefined,
+          },
+        ]);
+      });
+
+      it('keeps to the limit and skips a conversation with nothing in it', () => {
+        db.prepare('INSERT INTO conversations (started_at, last_message_at) VALUES (0, 0)').run();
+        memory.addMessage('user', 'one', DAY);
+        memory.addMessage('user', 'two', 3 * DAY);
+
+        expect(memory.pastConversations(10 * DAY, 1).map((chat) => chat.opening)).toEqual(['two']);
+        expect(memory.pastConversations(10 * DAY, 50)).toHaveLength(2);
+      });
+
+      it('deletes one past chat with its turns and keeps memories and other chats', () => {
+        const old = memory.addMessage('user', 'old', 0);
+        memory.saveSummary(old, 'Old.');
+        memory.remember(['Is learning Rust'], 0);
+        const open = memory.addMessage('user', 'now', 2 * DAY);
+
+        expect(memory.deleteConversation(old, 2 * DAY)).toBe('deleted');
+
+        expect(memory.turns(old, 10)).toEqual([]);
+        expect(memory.summaries(5)).toEqual([]);
+        expect(memory.memories().map((m) => m.text)).toEqual(['Is learning Rust']);
+        expect(memory.turns(open, 10)).toHaveLength(1);
+        expect(db.prepare('SELECT count(*) AS n FROM messages').get()?.['n']).toBe(1);
+      });
+
+      it('ignores a summary saved for a chat deleted meanwhile', () => {
+        const id = memory.addMessage('user', 'old', 0);
+        expect(memory.deleteConversation(id, 2 * DAY)).toBe('deleted');
+
+        expect(() => memory.saveSummary(id, 'Too late.')).not.toThrow();
+        expect(memory.summaries(5)).toEqual([]);
+        expect(memory.pastConversations(2 * DAY, 50)).toEqual([]);
+      });
+
+      it('refuses the open chat, an unknown one and a bad id', () => {
+        const open = memory.addMessage('user', 'now', 0);
+
+        expect(memory.deleteConversation(open, MINUTE)).toBe('open');
+        expect(memory.deleteConversation(open + 99, MINUTE)).toBe('missing');
+        for (const bad of [0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY]) {
+          expect(memory.deleteConversation(bad, MINUTE)).toBe('missing');
+        }
+        expect(memory.turns(open, 10)).toHaveLength(1);
+      });
+
+      it('deletes a chat the user ended on purpose, but not one that just went quiet', () => {
+        const ended = memory.addMessage('user', 'ended', 0);
+        memory.endConversation(MINUTE);
+        expect(memory.deleteConversation(ended, 2 * MINUTE)).toBe('deleted');
+
+        const quiet = memory.addMessage('user', 'quiet', 3 * MINUTE);
+        expect(memory.deleteConversation(quiet, 4 * MINUTE)).toBe('open');
+        expect(memory.deleteConversation(quiet, 4 * MINUTE + CONVERSATION_IDLE_MS)).toBe('deleted');
+      });
     });
 
     it('refuses what the schema does not allow', () => {
@@ -211,11 +387,20 @@ describe('forgetting everything', () => {
       'QuokkaSummaryText',
       'NarwhalMemoryFact',
       'PangolinInsight',
+      'OcelotProfileItem',
     ];
     const id = memory.addMessage('user', `I said ${secrets[0]}`, 0);
     memory.saveSummary(id, `About ${secrets[1]}.`);
     memory.remember([`Knows ${secrets[2]}`], 0);
     memory.saveInsight(0, `A week of ${secrets[3]}.`, 0);
+    createProfileRepository(db).save(
+      {
+        interests: [{ id: 'a', value: secrets[4] as string, source: 'chat', updatedAt: 0 }],
+        currentProjects: [],
+        dislikes: [],
+      },
+      0,
+    );
     db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
     const before = readFileSync(path).toString('latin1');
     expect(secrets.every((secret) => before.includes(secret))).toBe(true);

@@ -23,12 +23,12 @@ We will make every AI feature opt-in, local first, and limited to what the user 
 
 **Where the model runs.** The user picks one:
 - **On this computer (the default choice):** a model served by [Ollama](https://ollama.com) on `127.0.0.1`. Nothing leaves the computer. The user installs Ollama and a model; Settings lists the models it finds and says what to do when there are none.
-- **Claude, with the user's own API key:** for better answers. Settings says plainly, before the key is saved, that the messages and the data listed below go to Anthropic under the user's own account. The key is encrypted with the operating system's keychain (Electron's `safeStorage`), never kept in `settings.json` in plain text, and never logged.
+- **Claude, with the user's own API key:** for better answers. Settings says plainly, before the key is saved, that the messages and the data listed below go to Anthropic under the user's own account. The key is encrypted with the operating system's keychain (Electron's `safeStorage`), never kept in `settings.json` in plain text, and never logged. Mocha asks the keychain for access only when a key is saved or a saved key is used.
 
 Mocha has no server and no key of its own. Only the main process talks to a model, and only to `127.0.0.1` or `api.anthropic.com`. The windows' content security policy stays as it is.
 
 **What the model may see**, by feature:
-- **Chat:** the user's messages in the conversation, and today's and this week's numbers: active time, breaks, focus sessions, rituals, Mocha's mood and energy. Behind a separate switch, "Let the chat see what you browse", also the pages of the last half hour, with only the browser fields the user allows (ADR-0012), so the user can ask Mocha about what they were just looking at.
+- **Chat:** the user's messages in the conversation, and today's numbers: active time, breaks, focus sessions, rituals, Mocha's mood and energy. Behind a separate switch, "Let Mocha see my last week's numbers in chat", also the past seven days' numbers per day, oldest first, in the same terms (never single sessions' times) and with today named. It is off by default, and a week without work sends nothing. With Claude as the model these numbers go to Anthropic with the messages; with a local model they stay on the computer. The week is read for each message, only while the switch, the chat switch and a model are all on, and is the first thing dropped when the prompt is full. Behind another separate switch, "Let the chat see what you browse", also the pages of the last half hour, with only the browser fields the user allows (ADR-0012), so the user can ask Mocha about what they were just looking at.
 - **Weekly insight:** the week's numbers per day, in the same terms. Never single sessions' times.
 - **Comments:** only behind a separate switch, "Let AI write Mocha's comments". The comment may use the browser fields the user already allows (ADR-0012): kind of site, site name, scrubbed title. These go only into a comment's prompt, never into the chat or the insights.
 
@@ -40,6 +40,7 @@ Never: anything the extension's filter holds back, page activity counts, other a
 
 **A memory in three layers**, in `mocha.db`, so Mocha can remember without sending everything every time:
 - **Conversations:** the messages themselves, kept for 90 days by default (the user can change it). Older messages are deleted; their conversation's summary stays.
+- **Past chats:** the Tower lists up to 50 conversations, newest first, each with its summary (or, until it is summed up, its opening, in grey) and how many turns are still stored. The list is read-only. The user can delete one conversation, except the one going on; that removes its messages and summary but not the memories Mocha kept from it, because memories are lasting facts with their own list under "What Mocha remembers" (they are not linked to a chat). The Tower says so before deleting.
 - **Summaries:** when a conversation ends, the model writes a few sentences about it.
 - **Memories:** lasting facts Mocha picks up by itself, such as "is learning Rust" or "likes short breaks". Mocha says so in the chat when it remembers something. The Tower lists them under "What Mocha remembers", where each can be edited or deleted. Mocha is told not to keep secrets, credentials, health or money matters, or websites and pages the user browsed. Every memory passes the same scrubber as page titles before it is saved, and facts naming a site or about browsing are dropped.
 
@@ -52,7 +53,7 @@ The memory is robust by construction:
 - triggers that keep the search index in step
 - a cap on the number of memories, dropping the least used first
 
-Browser data never enters the memory. "Forget everything" in the Tower and in Settings deletes the conversations, summaries and memories. With `secure_delete` on, the WAL emptied and the file vacuumed, nothing is left in the file. A weekly insight is kept until the next one replaces it. Comments are never stored. Prompts and answers are never logged.
+Browser data never enters the memory. **New chat** in the Tower ends the chat going on without deleting it: the next message starts a fresh one, the old turns leave the prompt, and the old chat is summed up soon after, so its summary and memories still count (and chats can be listed, below). An answer still being written is stopped and kept nowhere. "Forget everything" in the Tower and in Settings deletes the conversations, ended ones included, and the summaries and memories. With `secure_delete` on, the WAL emptied and the file vacuumed, nothing is left in the file. A weekly insight is kept until the next one replaces it. Comments are never stored. Prompts and answers are never logged.
 
 **The persona is shared.** One system prompt in `@mocha/core` describes Mocha for every feature: playful like its comments (#176), never hurtful, never guilt, short, honest that it is a raven in a computer and not a person or a doctor. It is unit-tested for what it must always say, and so is the code that builds each prompt from only the allowed data.
 

@@ -1,7 +1,9 @@
 import type { BrowsingContext } from '../browsing/context.ts';
 import { LATE_NIGHT_END_MINUTE } from '../browsing/talk.ts';
 import type { DailyStats } from '../habits/daily-stats.ts';
+import { nextDayName } from '../habits/week.ts';
 import { MOCHA_PERSONA } from './persona.ts';
+import { MAX_PROFILE_VALUE_CHARS, type Profile } from './profile.ts';
 
 /** One turn of a conversation, as a model takes it. */
 export interface ChatTurn {
@@ -95,11 +97,41 @@ export function dataBlock(data: Record<string, unknown>): string {
 
 const chars = (text: string) => text.length;
 
+/** Whether any day of the week had work: an all-zero week is not worth sending. */
+const workedInWeek = (week: readonly DayNumbers[]) =>
+  week.some(({ minutesWorked }) => minutesWorked > 0);
+
+/**
+ * What a model needs to read the week: the order, that it ends yesterday, and which day
+ * today is (worked out from the last day's name when it is a weekday name).
+ */
+function weekNote(lastDay: string): string {
+  const today = nextDayName(lastDay);
+  return `The days of "week" are oldest first; the last is yesterday.${today ? ` Today is ${today}.` : ''}`;
+}
+
+/** The profile as the model sees it: only the values, each quoted, and no empty parts. */
+function profileData(profile: Profile): Record<string, unknown> | undefined {
+  const value = (item: { value: string } | undefined) =>
+    item && untrusted(item.value, MAX_PROFILE_VALUE_CHARS);
+  const list = (items: readonly { value: string }[]) =>
+    items.map((item) => untrusted(item.value, MAX_PROFILE_VALUE_CHARS));
+  const data = {
+    ...(profile.addressAs && { addressAs: value(profile.addressAs) }),
+    ...(profile.interests.length > 0 && { interests: list(profile.interests) }),
+    ...(profile.currentProjects.length > 0 && { currentProjects: list(profile.currentProjects) }),
+    ...(profile.dislikes.length > 0 && { dislikes: list(profile.dislikes) }),
+    ...(profile.workRhythm && { workRhythm: value(profile.workRhythm) }),
+  };
+  return Object.keys(data).length > 0 ? data : undefined;
+}
+
 /**
  * The chat prompt, within `budgetTokens`. The newest message always goes
- * in; then, while there is room and in this order: the numbers, the
- * memories (most relevant first), the summaries (newest first) and the
- * conversation so far (newest first).
+ * in; then, while there is room and in this order: the numbers, Mocha's
+ * feelings, what Mocha learned about the user, the memories (most relevant first), the summaries (newest
+ * first), the recent pages, last week's numbers and the conversation so
+ * far (newest first).
  */
 export function chatPrompt(input: {
   message: string;
@@ -107,6 +139,8 @@ export function chatPrompt(input: {
   today?: DayNumbers | undefined;
   week?: readonly DayNumbers[] | undefined;
   feelings?: MochaFeelings | undefined;
+  /** What Mocha learned about the user; quoted as data, ahead of the memories. */
+  profile?: Profile | undefined;
   memories?: readonly string[] | undefined;
   summaries?: readonly string[] | undefined;
   /** Pages of the last half hour, newest first, with only the allowed details. */
@@ -127,8 +161,9 @@ export function chatPrompt(input: {
     return true;
   };
   if (input.today) take('today', input.today);
-  if (input.week?.length) take('week', input.week);
   if (input.feelings) take('mochaFeels', input.feelings);
+  const aboutUser = input.profile && profileData(input.profile);
+  if (aboutUser) take('aboutUser', aboutUser);
   const fitting = (key: string, items: readonly string[] | undefined, max: number) => {
     const kept: string[] = [];
     for (const item of items ?? []) {
@@ -157,6 +192,24 @@ export function chatPrompt(input: {
     room -= cost;
   }
   if (pages.length > 0) data['pagesLately'] = pages;
+  // The week is admitted last of the data, so it never pushes out memories, summaries or
+  // pages; it goes before the talk so far, which then gives way to it. A week without
+  // work says nothing, so it is not sent.
+  const lastDay = input.week?.at(-1);
+  if (input.week && lastDay && workedInWeek(input.week)) {
+    const note = weekNote(lastDay.day);
+    const cost =
+      chars(JSON.stringify(input.week)) +
+      chars(JSON.stringify(note)) +
+      'week'.length +
+      'weekNote'.length +
+      8;
+    if (cost <= room) {
+      data['week'] = input.week;
+      data['weekNote'] = note;
+      room -= cost;
+    }
+  }
 
   const history: ChatTurn[] = [];
   for (const turn of [...input.history].reverse()) {

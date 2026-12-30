@@ -14,11 +14,13 @@ import {
 } from '../shared/ai.ts';
 import type { BrowserView } from '../shared/browser.ts';
 import { type LoginItem, loginItemHint } from '../shared/login-item.ts';
+import type { AppearanceView } from '../shared/looks.ts';
 import {
   DEFAULT_PREFERENCES,
   PREFERENCE_LIMITS,
   preferencesSchema,
 } from '../shared/preferences.ts';
+import { lookNote, lookOptions } from './look-options.ts';
 import {
   type FieldName,
   type FormValues,
@@ -147,6 +149,40 @@ sounds.addEventListener('change', async () => {
 window.settings.sounds().then((enabled) => {
   sounds.checked = enabled;
 });
+
+// Perch flights apply at once: turning them off lands Mocha where it is.
+const perch = element('perch', HTMLInputElement);
+perch.addEventListener('change', async () => {
+  perch.checked = await window.settings.setPerch(perch.checked);
+});
+window.settings.perch().then((enabled) => {
+  perch.checked = enabled;
+});
+
+// Appearance: only the looks on offer; main may refuse while Mocha flies.
+const looks = element('looks', HTMLElement);
+const looksHint = element('looks-hint', HTMLElement);
+
+function showAppearance(view: AppearanceView): void {
+  looks.replaceChildren(
+    ...lookOptions(view).map((option) => {
+      const label = document.createElement('label');
+      label.className = 'toggle';
+      const radio = document.createElement('input');
+      radio.type = 'radio';
+      radio.name = 'look';
+      radio.value = option.value;
+      radio.checked = option.checked;
+      radio.addEventListener('change', async () => {
+        showAppearance(await window.settings.setLook(option.value));
+      });
+      label.append(radio, ` ${option.label}`);
+      return label;
+    }),
+  );
+  looksHint.textContent = lookNote(view);
+}
+window.settings.appearance().then(showAppearance);
 
 // The browser companion. Everything applies at once and main answers with
 // the new state, which is what the page shows, never what was clicked.
@@ -278,7 +314,6 @@ function showAi(view: AiView): void {
   localHint.textContent = localModelHint(view.localModels);
   keyHint.textContent = claudeKeyHint(view);
   forgetKey.hidden = !view.hasClaudeKey;
-  keyInput.disabled = !view.canStoreKey;
   claudeModel.value = view.claudeModel;
   // The reader: Mocha's own model, or one of Ollama's (ADR-0014).
   readerSection.hidden = view.provider === 'off';
@@ -342,7 +377,6 @@ element('ai-key-form', HTMLFormElement).addEventListener('submit', async (event)
   if (!key) return;
   const view = await window.settings.saveClaudeKey(key);
   showAi(view);
-  if (!view.hasClaudeKey) keyHint.textContent = 'That doesn’t look like a Claude API key.';
 });
 forgetKey.addEventListener('click', async () => {
   showAi(await window.settings.forgetClaudeKey());

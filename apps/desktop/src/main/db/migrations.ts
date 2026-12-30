@@ -114,6 +114,36 @@ export const MIGRATIONS: readonly Migration[] = [
       );
     `,
   },
+  {
+    version: 6,
+    // A chat the user ended on purpose: kept, summed up soon, and never the
+    // open one again. NULL for every chat so far.
+    sql: 'ALTER TABLE conversations ADD COLUMN ended_at INTEGER',
+  },
+  {
+    version: 7,
+    // What Mocha learned about the user, as one JSON object in a single row
+    // (ADR-0013); the schema and its limits live in @mocha/core.
+    sql: `
+      CREATE TABLE profile (
+        id INTEGER PRIMARY KEY CHECK (id = 1),
+        json TEXT NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+    `,
+  },
+  {
+    version: 8,
+    // What the user deleted from the profile, so it is not built again: the
+    // values as a JSON list (normalised, capped by @mocha/core) and whether
+    // the work rhythm was deleted (0 or 1; it comes from activity, not a
+    // model). Both live in the profile row and go with it; never sent to a model.
+    sql: `
+      ALTER TABLE profile ADD COLUMN forgotten TEXT;
+      ALTER TABLE profile ADD COLUMN rhythm_forgotten INTEGER NOT NULL DEFAULT 0
+        CHECK (rhythm_forgotten IN (0, 1));
+    `,
+  },
 ];
 
 // `PRAGMA user_version` always returns exactly one row.

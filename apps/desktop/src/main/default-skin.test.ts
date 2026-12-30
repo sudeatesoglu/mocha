@@ -1,13 +1,14 @@
 // Guards the bundled default skin: it must always pass both validation
 // stages, or Mocha would fall back to the blocky placeholder. Lives with the
 // main-process tests because it reads files with Node APIs.
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ANIMATION_NAMES, checkSkinImage, parseSkinManifest } from '@mocha/core';
 import { describe, expect, it } from 'vitest';
-import { SPRITE_SIZE } from '../shared/overlay.ts';
+import { LOOK_SPRITE_SIZES } from '../shared/looks.ts';
 
-const SKIN_DIR = join(import.meta.dirname, '../renderer/skins/default');
+const SKIN_DIR = join(import.meta.dirname, '../renderer/skins/baby');
 
 /** Width and height from a PNG's IHDR chunk. */
 function pngSize(file: string) {
@@ -15,7 +16,7 @@ function pngSize(file: string) {
   return { width: png.readUInt32BE(16), height: png.readUInt32BE(20) };
 }
 
-describe('default skin', () => {
+describe('baby skin', () => {
   const parsed = parseSkinManifest(
     JSON.parse(readFileSync(join(SKIN_DIR, 'manifest.json'), 'utf8')),
   );
@@ -31,16 +32,35 @@ describe('default skin', () => {
     expect(checkSkinImage(parsed.value, size)).toEqual([]);
   });
 
-  it('uses the overlay frame size', () => {
+  it('uses the frame size the Baby window is built from', () => {
     if (!parsed.ok) throw new Error('manifest is invalid');
+    const size = LOOK_SPRITE_SIZES.baby;
 
-    expect(parsed.value.frameSize).toEqual({ width: SPRITE_SIZE, height: SPRITE_SIZE });
+    expect(parsed.value.frameSize).toEqual({ width: size, height: size });
+  });
+
+  it('is the same art as before the rename from skins/default to skins/baby (#275)', () => {
+    const sha = (file: string) =>
+      createHash('sha256')
+        .update(readFileSync(join(SKIN_DIR, file)))
+        .digest('hex');
+
+    expect(sha('sprite.png')).toBe(
+      '7144a58d72e561d985cd1bf99e3f9d945bf35b165aa678c2ca231f8fba034cba',
+    );
+    expect(sha('manifest.json')).toBe(
+      '0f96aae370da8907876e46390fd8e4eb50bc9cf8e42f447bc9a4cd1929266b6f',
+    );
   });
 
   it('provides every animation, so no state falls back to idle', () => {
     if (!parsed.ok) throw new Error('manifest is invalid');
+    // Baby has no front-on frames; stare, startle and gape come with the
+    // Adult skin (#270, #275), and a skin without them shows its base pose.
+    const awaitingArt = ['stare', 'startle', 'gape'];
+    const expected = ANIMATION_NAMES.filter((name) => !awaitingArt.includes(name));
 
-    expect(Object.keys(parsed.value.animations).sort()).toEqual([...ANIMATION_NAMES].sort());
+    expect(Object.keys(parsed.value.animations).sort()).toEqual([...expected].sort());
   });
 
   it('gives every frame feet, so the shadow and dust always have an anchor', () => {

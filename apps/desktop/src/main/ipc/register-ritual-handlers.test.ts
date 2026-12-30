@@ -8,7 +8,7 @@ vi.mock('electron', () => ({
   ipcMain: { on: (channel: string, handler: Handler) => ipc.handlers.set(channel, handler) },
 }));
 
-const TRUSTED = 'file:///app/out/renderer/ritual.html';
+const TRUSTED = 'app://mocha/ritual.html';
 const bubble = { id: 9 };
 
 describe('registerRitualHandlers', () => {

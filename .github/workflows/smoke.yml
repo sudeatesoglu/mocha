@@ -1,0 +1,247 @@
+name: Packaged smoke
+
+# Runs the packaged app (not the development one) on a clean macOS runner, for each look, and
+# checks that every window loads, the pet is drawn and nothing reports an error. Nothing here
+# needs a secret and no run happens on a developer's machine.
+on:
+  pull_request:
+    branches: [dev, main]
+
+# A newer push to the same pull request makes older runs obsolete.
+concurrency:
+  group: smoke-${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+# Least privilege: the default token can only read the repository.
+permissions:
+  contents: read
+
+jobs:
+  # Decides cheaply, on Linux, whether the macOS job is needed: every pull request into main, and
+  # into dev only when it touches the app, its packages, the lockfile, the Node version or this file.
+  changes:
+    name: Does the app change
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      run: ${{ steps.decide.outputs.run }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Decide
+        id: decide
+        env:
+          BASE_REF: ${{ github.base_ref }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if [ "$BASE_REF" = "main" ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if git diff --name-only "$BASE_SHA" "$HEAD_SHA" \
+            | grep -Eq '^(apps/desktop/|packages/|pnpm-lock\.yaml$|package\.json$|\.node-version$|\.github/workflows/smoke\.yml$)'; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  smoke:
+    name: Packaged smoke on macOS
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
+    runs-on: macos-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      # The build goes into the system temporary folder: the harness refuses any other place.
+      # No signing variable is set (not even the one that forces signing on pull requests): the bundle is signed ad hoc
+      # below when electron-builder skips it on a pull request.
+      - name: Build Mocha Smoke
+        shell: bash
+        run: |
+          SMOKE_TMP="$(node -p "require('node:fs').realpathSync(require('node:os').tmpdir())")"
+          SMOKE_OUT="$(mktemp -d "$SMOKE_TMP/mocha-smoke-out.XXXXXX")"
+          SMOKE_ARTIFACT="$(mktemp -d "$RUNNER_TEMP/smoke-artifact.XXXXXX")"
+          {
+            echo "SMOKE_TMP=$SMOKE_TMP"
+            echo "SMOKE_OUT=$SMOKE_OUT"
+            echo "SMOKE_ARTIFACT=$SMOKE_ARTIFACT"
+          } >> "$GITHUB_ENV"
+          pnpm --filter @mocha/desktop exec electron-vite build
+          pnpm --filter @mocha/desktop exec electron-builder --mac dir --arm64 --publish never \
+            --config electron-builder.yml \
+            -c.appId=io.github.sudeatesoglu.mocha-smoke \
+            -c.productName="Mocha Smoke" \
+            -c.extraMetadata.productName="Mocha Smoke" \
+            -c.directories.output="$SMOKE_OUT"
+
+      - name: Sign ad hoc and verify the bundle
+        shell: bash
+        run: |
+          app="$SMOKE_OUT/mac-arm64/Mocha Smoke.app"
+          if codesign --verify --deep --strict "$app" 2>/dev/null; then
+            echo "electron-builder signed the bundle"
+          else
+            echo "signing it ad hoc"
+            codesign --force --deep --sign - "$app"
+          fi
+          codesign --verify --deep --strict "$app"
+          echo "signature valid"
+
+      - name: Check the fuses of the built app
+        working-directory: apps/desktop
+        shell: bash
+        run: |
+          # Reads the fuses out of the built binary and fails unless they are what electron-builder.yml
+          # sets, and the file protocol fuse is Disabled.
+          node scripts/check-fuses/index.ts "$SMOKE_OUT/mac-arm64/Mocha Smoke.app"
+
+      - name: Start the Adult look
+        working-directory: apps/desktop
+        shell: bash
+        run: |
+          node scripts/dev-check/index.ts start-packaged "$SMOKE_OUT/mac-arm64/Mocha Smoke.app" \
+            --look adult | tee "$RUNNER_TEMP/start-adult.json"
+          echo "RUN_FOLDER=$(node -p "require(process.env.RUNNER_TEMP + '/start-adult.json').folder")" >> "$GITHUB_ENV"
+
+      - name: Check the Adult look
+        working-directory: apps/desktop
+        shell: bash
+        run: |
+          node scripts/dev-check/index.ts check-packaged "$RUN_FOLDER" --seconds 15 \
+            | tee "$RUNNER_TEMP/check-adult.json"
+
+      - name: Capture the Adult look
+        working-directory: apps/desktop
+        run: node scripts/dev-check/index.ts capture "$RUN_FOLDER" --seconds 3
+
+      - name: Collect the Adult look
+        working-directory: apps/desktop
+        run: |
+          node scripts/dev-check/index.ts collect "$RUN_FOLDER" "$SMOKE_ARTIFACT" \
+            --label adult --check "$RUNNER_TEMP/check-adult.json" \
+            --bundle "$SMOKE_OUT/mac-arm64/Mocha Smoke.app"
+
+      # Stop and clean run even when a step above failed. Only run folders of this job exist
+      # on a fresh runner, so every `mocha-check-*` folder is this job's own.
+      - name: Stop the Adult look
+        if: always()
+        working-directory: apps/desktop
+        run: |
+          # Tries every folder, and fails at the end if any stop failed. No folder at all
+          # (the start failed early) is fine.
+          failed=0
+          for run in "$SMOKE_TMP"/mocha-check-*; do
+            case "$run" in *.*) continue ;; esac
+            [ -d "$run" ] || continue
+            node scripts/dev-check/index.ts stop "$run" || failed=1
+          done
+          exit "$failed"
+
+      - name: Clean the Adult look
+        if: always()
+        working-directory: apps/desktop
+        run: |
+          # Tries every folder, and fails at the end if any clean failed. No folder at all
+          # (the start failed early) is fine.
+          failed=0
+          for run in "$SMOKE_TMP"/mocha-check-*; do
+            case "$run" in *.*) continue ;; esac
+            [ -d "$run" ] || continue
+            node scripts/dev-check/index.ts clean "$run" || failed=1
+          done
+          exit "$failed"
+
+      - name: Start the Baby look
+        working-directory: apps/desktop
+        shell: bash
+        run: |
+          node scripts/dev-check/index.ts start-packaged "$SMOKE_OUT/mac-arm64/Mocha Smoke.app" \
+            --look baby | tee "$RUNNER_TEMP/start-baby.json"
+          echo "RUN_FOLDER=$(node -p "require(process.env.RUNNER_TEMP + '/start-baby.json').folder")" >> "$GITHUB_ENV"
+
+      - name: Check the Baby look
+        working-directory: apps/desktop
+        shell: bash
+        run: |
+          node scripts/dev-check/index.ts check-packaged "$RUN_FOLDER" --seconds 15 \
+            | tee "$RUNNER_TEMP/check-baby.json"
+
+      - name: Capture the Baby look
+        working-directory: apps/desktop
+        run: node scripts/dev-check/index.ts capture "$RUN_FOLDER" --seconds 3
+
+      - name: Collect the Baby look
+        working-directory: apps/desktop
+        run: |
+          node scripts/dev-check/index.ts collect "$RUN_FOLDER" "$SMOKE_ARTIFACT" \
+            --label baby --check "$RUNNER_TEMP/check-baby.json" \
+            --bundle "$SMOKE_OUT/mac-arm64/Mocha Smoke.app"
+
+      # Stop and clean run even when a step above failed. Only run folders of this job exist
+      # on a fresh runner, so every `mocha-check-*` folder is this job's own.
+      - name: Stop the Baby look
+        if: always()
+        working-directory: apps/desktop
+        run: |
+          # Tries every folder, and fails at the end if any stop failed. No folder at all
+          # (the start failed early) is fine.
+          failed=0
+          for run in "$SMOKE_TMP"/mocha-check-*; do
+            case "$run" in *.*) continue ;; esac
+            [ -d "$run" ] || continue
+            node scripts/dev-check/index.ts stop "$run" || failed=1
+          done
+          exit "$failed"
+
+      - name: Clean the Baby look
+        if: always()
+        working-directory: apps/desktop
+        run: |
+          # Tries every folder, and fails at the end if any clean failed. No folder at all
+          # (the start failed early) is fine.
+          failed=0
+          for run in "$SMOKE_TMP"/mocha-check-*; do
+            case "$run" in *.*) continue ;; esac
+            [ -d "$run" ] || continue
+            node scripts/dev-check/index.ts clean "$run" || failed=1
+          done
+          exit "$failed"
+
+      # Nothing is uploaded unless the scan passes: no email, no /Users/ path, no private address.
+      - name: Scan what will be uploaded
+        working-directory: apps/desktop
+        run: node scripts/dev-check/index.ts scan "$SMOKE_ARTIFACT"
+
+      - name: Upload the screenshots and the summary
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: packaged-smoke
+          path: ${{ env.SMOKE_ARTIFACT }}
+          retention-days: 7
+          if-no-files-found: error

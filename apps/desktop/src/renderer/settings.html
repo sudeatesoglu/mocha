@@ -28,6 +28,21 @@
           Short, quiet chirps when you pet Mocha, a break is due, a ritual ends or Mocha finds
           something.
         </p>
+        <label class="toggle">
+          <input id="perch" type="checkbox" aria-describedby="perch-hint" />
+          Let Mocha change its perch now and then
+        </label>
+        <p class="hint" id="perch-hint">
+          Every 20 to 40 minutes Mocha may fly along the edge of the screen to a new spot. Never
+          while you are away, paused or on a break, and never if your Mac is set to reduce motion.
+        </p>
+      </fieldset>
+
+      <!-- Which look Mocha has: applied at once, like the rest above. -->
+      <fieldset class="appearance">
+        <legend>Appearance</legend>
+        <div id="looks" role="radiogroup" aria-label="Mocha's look" aria-describedby="looks-hint"></div>
+        <p class="hint" id="looks-hint" role="status" aria-live="polite"></p>
       </fieldset>
 
       <!-- novalidate: the shared schema gives the messages, not the browser. -->

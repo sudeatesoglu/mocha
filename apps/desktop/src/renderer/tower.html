@@ -59,16 +59,35 @@
       <div class="collection-head">
         <button type="button" id="chat-back">‹ Back</button>
         <h2 id="chat-title">Talk</h2>
+        <button type="button" id="chat-new" class="small" aria-label="Start a new chat">New chat</button>
+        <button type="button" id="chat-past" class="small">Past chats</button>
         <button type="button" id="chat-memories" class="small">What Mocha remembers</button>
+        <button type="button" id="chat-profile" class="small">Profile</button>
       </div>
       <p id="chat-learned" class="learned" hidden></p>
       <ol id="chat-log" class="chat-log"></ol>
-      <p id="chat-status" class="note" role="status" aria-live="polite"></p>
+      <div class="chat-notice">
+        <p id="chat-status" class="note" role="status" aria-live="polite"></p>
+        <button type="button" id="chat-retry" class="small" hidden>Retry</button>
+      </div>
       <form id="chat-form" class="chat-form">
         <label class="visually-hidden" for="chat-input">Message to Mocha</label>
-        <input id="chat-input" autocomplete="off" maxlength="2000" placeholder="Say something to Mocha…" />
+        <textarea id="chat-input" rows="1" autocomplete="off" maxlength="2000" placeholder="Say something to Mocha…"></textarea>
         <button type="submit" class="primary">Send</button>
       </form>
+    </section>
+    <section id="past-chats" aria-labelledby="past-title" hidden>
+      <div class="collection-head">
+        <button type="button" id="past-back">‹ Back</button>
+        <h2 id="past-title">Past chats</h2>
+      </div>
+      <p class="note">
+        Your earlier chats with Mocha, newest first, as Mocha remembers them. They are only for
+        reading; the chat going on is under Talk.
+      </p>
+      <ul id="past-list" class="items past-list"></ul>
+      <p id="past-empty" class="note" hidden>No chats yet.</p>
+      <p id="past-status" class="note" role="status" aria-live="polite"></p>
     </section>
     <section id="insight" aria-labelledby="insight-title" hidden>
       <div class="collection-head">
@@ -93,6 +112,21 @@
       <p id="memories-empty" class="note" hidden>Nothing yet.</p>
       <p id="memories-status" class="note" role="status" aria-live="polite"></p>
       <button type="button" id="forget-everything" class="danger">Forget everything</button>
+    </section>
+    <section id="profile" aria-labelledby="profile-title" hidden>
+      <div class="collection-head">
+        <button type="button" id="profile-back">‹ Back</button>
+        <h2 id="profile-title">What Mocha knows about you</h2>
+      </div>
+      <p id="profile-note" class="note"></p>
+      <p id="profile-line" class="note" hidden></p>
+      <div id="profile-groups"></div>
+      <p id="profile-status" class="note" role="status" aria-live="polite"></p>
+      <p id="profile-deleted" class="note" hidden>
+        <span id="profile-deleted-text"></span>
+        <button type="button" id="profile-deleted-link" class="note-link"></button>
+      </p>
+      <button type="button" id="profile-clear" class="danger">Clear profile</button>
     </section>
     <section id="collection" aria-labelledby="collection-title" hidden>
       <div class="collection-head">

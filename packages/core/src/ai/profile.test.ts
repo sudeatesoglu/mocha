@@ -753,6 +753,10 @@ describe('mergeProfile, placeholders', () => {
     'Bilinmiyor',
     'belirtilmedi',
     'Hiçbiri',
+    'User',
+    'the user',
+    'The User.',
+    'Kullanıcı',
   ];
 
   it('refuses every placeholder for addressAs and for every list', () => {
@@ -776,6 +780,12 @@ describe('mergeProfile, placeholders', () => {
     }
   });
 
+  it('never lets "User" replace the name Jane', () => {
+    const current = withLists({ addressAs: item('Jane', { updatedAt: 1 }) });
+    const merged = merge(current, { addressAs: 'User' });
+    expect(merged.addressAs).toEqual(item('Jane', { updatedAt: 1 }));
+  });
+
   it('keeps the other items of the same proposal', () => {
     const merged = merge(emptyProfile(), { interests: ['None', 'Ravens', 'N/A'] });
     expect(merged.interests.map((it) => it.value)).toEqual(['Ravens']);
@@ -790,6 +800,7 @@ describe('mergeProfile, placeholders', () => {
         'Nothing Phone',
         'Unknown Pleasures',
         'Not much sleep',
+        'User research',
       ],
       currentProjects: ['Yokohama trip', 'Null pointer talks'],
     });
@@ -800,6 +811,7 @@ describe('mergeProfile, placeholders', () => {
       'Nothing Phone',
       'Unknown Pleasures',
       'Not much sleep',
+      'User research',
     ]);
     expect(merged.currentProjects).toHaveLength(2);
   });

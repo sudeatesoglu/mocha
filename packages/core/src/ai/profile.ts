@@ -319,6 +319,10 @@ const PLACEHOLDERS = new Set([
   'bilinmiyor',
   'belirtilmedi',
   'hicbiri',
+  // A model writing about "the user" instead of giving a name.
+  'user',
+  'the user',
+  'kullanici',
 ]);
 
 /** Whether the whole value is a placeholder: "None", "n/a", "-" and the like, not "No-code tools". */

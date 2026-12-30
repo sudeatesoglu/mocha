@@ -1,6 +1,6 @@
 {
   "name": "mocha",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "private": true,
   "description": "A pixel-art raven desktop companion for macOS that reminds you to rest and keeps you company, in the browser too, knowing only what you allow.",
   "keywords": [

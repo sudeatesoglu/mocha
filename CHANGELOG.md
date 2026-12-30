@@ -4,6 +4,10 @@ All notable changes to Mocha are documented here. The format follows [Keep a Cha
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-31
+
+"Grown up": Mocha gets a second, larger look that breathes, hops, stares and caws, can fly to a new perch now and then, and can build a small profile of you from your chats that you see and change in the Tower, each only if you turn it on.
+
 ### Added
 
 - A second look, **Adult Mocha**, a larger pixel-art raven with raised head feathers, a readable eye that follows your cursor, its own hat, scarf, bow tie, pendant, feather and flower, and many more poses: it breathes, hops, ruffles its feathers and turns its head, and the Stretch ritual has its own shrugs, reach and leans. In the Breathe ritual a small pale cloud leaves its beak on every out-breath. Choose between **Baby Mocha** and **Adult Mocha** in **Settings → Appearance**; the change applies at once and each look keeps its own hat and scarf. A fresh install starts as Adult; an existing install keeps Baby ([#283](https://github.com/sudeatesoglu/mocha/pull/283), [#284](https://github.com/sudeatesoglu/mocha/pull/284), [#285](https://github.com/sudeatesoglu/mocha/pull/285), [#288](https://github.com/sudeatesoglu/mocha/pull/288), [#291](https://github.com/sudeatesoglu/mocha/pull/291), [#294](https://github.com/sudeatesoglu/mocha/pull/294), [#296](https://github.com/sudeatesoglu/mocha/pull/296))
@@ -244,7 +248,8 @@ The first release, "Hello, Mocha": a pixel-art raven that lives on the macOS des
 - The app is ad-hoc signed, not signed with an Apple Developer ID: a downloaded copy must be allowed once in System Settings (see the README).
 - macOS only. Windows and Linux are planned.
 
-[Unreleased]: https://github.com/sudeatesoglu/mocha/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/sudeatesoglu/mocha/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/sudeatesoglu/mocha/releases/tag/v0.8.0
 [0.7.0]: https://github.com/sudeatesoglu/mocha/releases/tag/v0.7.0
 [0.6.0]: https://github.com/sudeatesoglu/mocha-desktop-companion/releases/tag/v0.6.0
 [0.5.0]: https://github.com/sudeatesoglu/mocha-desktop-companion/releases/tag/v0.5.0

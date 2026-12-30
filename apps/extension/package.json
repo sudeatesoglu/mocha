@@ -1,6 +1,6 @@
 {
   "name": "@mocha/extension",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "private": true,
   "description": "Mocha's browser extension for Chromium browsers. It lets the desktop pet keep you company while you browse, only with what you allow.",
   "keywords": [

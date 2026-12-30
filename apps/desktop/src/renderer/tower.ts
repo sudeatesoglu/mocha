@@ -59,11 +59,14 @@ import {
 } from './past-chats.ts';
 import { towerControls } from './tower-controls.ts';
 import {
+  DELETED_NOTE_LINK,
+  DELETED_NOTE_TEXT,
   itemNote,
   PROFILE_NOTE,
   profileGroups,
   profileLine,
   profileProblemText,
+  showsDeletedNote,
 } from './tower-profile.ts';
 import { drawRoom, MOCHA_SPOT, ROOM_HEIGHT, ROOM_WIDTH } from './tower-room.ts';
 
@@ -592,12 +595,13 @@ forgetAll.addEventListener('click', async () => {
 talkButton.addEventListener('click', () => void openChat());
 chatBack.addEventListener('click', () => showView('main', talkButton));
 chatNew.addEventListener('click', () => void startNewChat());
-memoriesButton.addEventListener('click', async () => {
+async function openMemories(): Promise<void> {
   confirmForget = false;
   forgetAll.textContent = 'Forget everything';
   showMemories(await window.tower.memories());
   showView('memories', memoriesBack);
-});
+}
+memoriesButton.addEventListener('click', () => void openMemories());
 memoriesBack.addEventListener('click', () => void openChat());
 
 // What Mocha knows about the user (ADR-0016). The text of every item comes from
@@ -609,7 +613,12 @@ const profileLineNote = element('profile-line', HTMLElement);
 const profileGroupsBox = element('profile-groups', HTMLElement);
 const profileStatus = element('profile-status', HTMLElement);
 const profileClear = element('profile-clear', HTMLButtonElement);
+const profileDeleted = element('profile-deleted', HTMLElement);
+const profileDeletedLink = element('profile-deleted-link', HTMLButtonElement);
 profileNote.textContent = PROFILE_NOTE;
+element('profile-deleted-text', HTMLElement).textContent = DELETED_NOTE_TEXT;
+profileDeletedLink.textContent = DELETED_NOTE_LINK;
+profileDeletedLink.addEventListener('click', () => void openMemories());
 
 function profileButtonFor(label: string, ariaLabel: string): HTMLButtonElement {
   const button = document.createElement('button');
@@ -619,8 +628,9 @@ function profileButtonFor(label: string, ariaLabel: string): HTMLButtonElement {
   return button;
 }
 
-function showProfile(view: ProfileView, status = ''): void {
+function showProfile(view: ProfileView, status = '', deleted = false): void {
   profileStatus.textContent = status;
+  profileDeleted.hidden = !deleted;
   const line = profileLine(view);
   profileLineNote.hidden = line === '';
   profileLineNote.textContent = line;
@@ -692,7 +702,9 @@ function profileRow(item: ProfileItemView, groupTitle: string): HTMLLIElement {
   });
   const remove = profileButtonFor('Delete', `Delete: ${item.value}`);
   remove.addEventListener('click', async () => {
-    await profileChanged(await window.tower.deleteProfileItem(item.id));
+    const reply = await window.tower.deleteProfileItem(item.id);
+    if (reply.ok) showProfile(reply.view, '', showsDeletedNote(reply));
+    else await profileChanged(reply);
   });
   row.append(text, pin, change, remove);
   return row;

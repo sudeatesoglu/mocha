@@ -45,17 +45,21 @@ export function parseForgotten(raw: unknown): string[] {
 /**
  * `update` without the values the user deleted. A value matches in any case
  * and with any spaces, as typed by the model or as Mocha would keep it
- * ("Likes tea." is "likes tea"), and when it says no more than a deleted one
- * ("Loves ravens" after "Ravens", by `isNearDuplicate`). Only the proposed values are looked at;
+ * ("Likes tea." is "likes tea"), and when it has all the topic words of a
+ * deleted one ("Watching ravens" after "Ravens"; `isNearDuplicate` with its
+ * arguments the other way round). "Rust" is not dropped after "Rust game
+ * engine": it has only some of them. Only the proposed values are looked at;
  * the rest of the update is left as it is.
  */
 export function dropForgotten(update: ProfileUpdate, forgotten: readonly string[]): ProfileUpdate {
   if (forgotten.length === 0) return update;
   const known = new Set(forgotten);
-  // The same value, or one that only says what a forgotten one already said.
+  // The same value, or one that has all the topic words of a forgotten one: "Loves ravens" and
+  // "Watching ravens" after "Ravens", "Ravens" after "Loves ravens". A value that has only some of
+  // them ("Rust" after "Rust game engine") is another thing and passes.
   const matches = (value: string) =>
     known.has(normaliseForgotten(value)) ||
-    forgotten.some((entry) => isNearDuplicate(value, entry));
+    forgotten.some((entry) => isNearDuplicate(entry, value));
   const gone = (value: string) => matches(value) || matches(cleanProfileValue(value) ?? value);
   const kept: ProfileUpdate = { ...update };
   if (kept.addressAs !== undefined && gone(kept.addressAs)) delete kept.addressAs;

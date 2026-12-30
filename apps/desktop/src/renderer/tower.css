@@ -271,6 +271,18 @@ button.finds {
   flex-wrap: wrap;
 }
 
+/* After a delete: a note with a link that looks like text. */
+.note-link {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
 #chat-memories,
 #chat-profile {
   margin-left: 0;

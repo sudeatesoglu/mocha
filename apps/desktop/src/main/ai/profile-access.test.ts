@@ -103,6 +103,15 @@ describe('createProfileAccess', () => {
     expect(shown).not.toContain('jane');
   });
 
+  it('remembers a deleted work rhythm as such, not as a value', () => {
+    expect(access().remove('w1')).toMatchObject({ ok: true });
+    expect(repository().rhythmForgotten()).toBe(true);
+    expect(repository().forgotten()).toEqual([]);
+    expect(access().view().workRhythm).toBeUndefined();
+    access().clear();
+    expect(repository().rhythmForgotten()).toBe(false);
+  });
+
   it('forgets the list with Clear profile', () => {
     access().remove('i2');
     access().clear();

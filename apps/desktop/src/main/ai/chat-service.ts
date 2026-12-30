@@ -101,7 +101,8 @@ export function createChatService(deps: ChatDeps) {
   const newId = deps.newId ?? randomUUID;
   /** The profile with how the user works, from the week's numbers, when the chat may see them. */
   const withRhythm = (profile: Profile, week: readonly DayNumbers[] | undefined, now: number) => {
-    const rhythm = week && workRhythm(week);
+    // A rhythm the user deleted stays deleted, until the profile is cleared.
+    const rhythm = week && !deps.profile.rhythmForgotten() && workRhythm(week);
     return rhythm ? mergeProfile(profile, { workRhythm: rhythm }, now, newId, 'activity') : profile;
   };
 

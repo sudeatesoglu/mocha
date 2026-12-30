@@ -109,4 +109,34 @@ describe('createProfileRepository', () => {
       }
     });
   });
+
+  describe('the deleted work rhythm', () => {
+    it('is not deleted before the user says so', () => {
+      expect(repository.rhythmForgotten()).toBe(false);
+      repository.save(profile, 1);
+      expect(repository.rhythmForgotten()).toBe(false);
+    });
+
+    it('stays deleted across saves, and is independent of the forgotten values', () => {
+      repository.save(profile, 1);
+      repository.forgetRhythm(2);
+      repository.save(emptyProfile(), 3);
+      expect(repository.rhythmForgotten()).toBe(true);
+      expect(repository.forgotten()).toEqual([]);
+      repository.rememberForgotten('Ravens', 4);
+      expect(repository.rhythmForgotten()).toBe(true);
+    });
+
+    it('can be noted before any profile was saved', () => {
+      repository.forgetRhythm(2);
+      expect(repository.rhythmForgotten()).toBe(true);
+      expect(repository.get()).toEqual(emptyProfile());
+    });
+
+    it('is reset with the profile', () => {
+      repository.forgetRhythm(2);
+      repository.clear();
+      expect(repository.rhythmForgotten()).toBe(false);
+    });
+  });
 });

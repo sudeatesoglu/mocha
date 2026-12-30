@@ -25,6 +25,11 @@ export function createProfileRepository(db: DatabaseSync) {
     INSERT INTO profile (id, json, updated_at, forgotten) VALUES (1, '{}', ?, ?)
     ON CONFLICT (id) DO UPDATE SET forgotten = excluded.forgotten
   `);
+  const selectRhythm = db.prepare('SELECT rhythm_forgotten AS forgotten FROM profile WHERE id = 1');
+  const upsertRhythm = db.prepare(`
+    INSERT INTO profile (id, json, updated_at, rhythm_forgotten) VALUES (1, '{}', ?, 1)
+    ON CONFLICT (id) DO UPDATE SET rhythm_forgotten = 1
+  `);
   const remove = db.prepare('DELETE FROM profile');
   const readForgotten = (): string[] => {
     const row = selectForgotten.get() as { forgotten: string | null } | undefined;
@@ -64,7 +69,17 @@ export function createProfileRepository(db: DatabaseSync) {
       upsertForgotten.run(now, JSON.stringify(addForgotten(readForgotten(), value)));
     },
 
-    /** Forgets the whole profile, and the list of what was deleted from it. */
+    /** Whether the user deleted the work rhythm, so Mocha does not work it out again. */
+    rhythmForgotten(): boolean {
+      return (selectRhythm.get() as { forgotten: number } | undefined)?.forgotten === 1;
+    },
+
+    /** Notes that the user deleted the work rhythm. */
+    forgetRhythm(now: number): void {
+      upsertRhythm.run(now);
+    },
+
+    /** Forgets the whole profile, and what was deleted from it. */
     clear(): void {
       remove.run();
     },

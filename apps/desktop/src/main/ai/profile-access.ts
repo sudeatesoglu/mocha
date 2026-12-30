@@ -63,10 +63,14 @@ export function createProfileAccess(deps: ProfileAccessDeps) {
     pin: (id: string, pinned: boolean) => change((profile) => pinProfileItem(profile, id, pinned)),
     remove(id: string): ProfileReply {
       const repository = deps.profile;
-      const item = repository && allItems(repository.get()).find((found) => found.id === id);
+      const before = repository?.get();
+      const item = before && allItems(before).find((found) => found.id === id);
       const reply = change((profile) => deleteProfileItem(profile, id));
       // A deletion sticks: the value is not added back when a later summary proposes it.
-      if (reply.ok && repository && item) repository.rememberForgotten(item.value, deps.now());
+      if (!reply.ok || !repository || !item) return reply;
+      // The rhythm comes from Mocha's own numbers: deleting it keeps it from being worked out again.
+      if (before?.workRhythm?.id === id) repository.forgetRhythm(deps.now());
+      else repository.rememberForgotten(item.value, deps.now());
       return reply;
     },
     clear(): ProfileView {

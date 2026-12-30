@@ -103,7 +103,7 @@ describe('runMigrations', () => {
     ).toThrow();
   });
 
-  it('adds a list of forgotten values to the profile row, in version 8', () => {
+  it('adds what was deleted from the profile to its row, in version 8', () => {
     const db = new DatabaseSync(':memory:');
     runMigrations(db, MIGRATIONS.slice(0, 7));
     db.exec('INSERT INTO profile (id, json, updated_at) VALUES (1, \'{"interests":[]}\', 5)');
@@ -111,8 +111,9 @@ describe('runMigrations', () => {
     runMigrations(db, MIGRATIONS);
 
     expect(version(db)).toBe(8);
-    expect(db.prepare('SELECT json, forgotten FROM profile').all()).toEqual([
-      { json: '{"interests":[]}', forgotten: null },
-    ]);
+    expect(
+      db.prepare('SELECT json, forgotten, rhythm_forgotten AS rhythm FROM profile').all(),
+    ).toEqual([{ json: '{"interests":[]}', forgotten: null, rhythm: 0 }]);
+    expect(() => db.exec('UPDATE profile SET rhythm_forgotten = 2')).toThrow();
   });
 });

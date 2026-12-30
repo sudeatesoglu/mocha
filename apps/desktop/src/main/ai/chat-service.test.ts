@@ -521,6 +521,46 @@ describe('createChatService', () => {
           expect(s.profile.get().interests.map(({ value }) => value)).toEqual(['Ravens']);
         });
 
+        describe('the work rhythm', () => {
+          const days = [60, 60, 60].map((minutesWorked) => ({
+            day: 'Mon',
+            minutesWorked,
+            breaksTaken: 2,
+            longestWorkWithoutBreakMinutes: 40,
+          }));
+          const access = () =>
+            createProfileAccess({
+              profile: s.profile,
+              building: () => true,
+              now: () => s.world.now,
+            });
+          const deleteRhythm = async () => {
+            s.week = days;
+            await s.chat.tidy();
+            const id = s.profile.get().workRhythm?.id;
+            expect(access().remove(id ?? 'missing')).toMatchObject({ ok: true });
+            expect(s.profile.get().workRhythm).toBeUndefined();
+          };
+
+          it('is not worked out again once deleted, in tidy or in the prompt', async () => {
+            await deleteRhythm();
+            s.world.now += MINUTE;
+
+            await s.chat.tidy();
+            await s.chat.send('hi');
+
+            expect(s.profile.get().workRhythm).toBeUndefined();
+            expect(JSON.stringify(dataOf(s.prompts.at(-1) as Prompt))).not.toContain('min before');
+          });
+
+          it('comes back after Clear profile', async () => {
+            await deleteRhythm();
+            access().clear();
+            await s.chat.tidy();
+            expect(s.profile.get().workRhythm?.value).toMatch(/min before a break/);
+          });
+        });
+
         it('never reaches the prompt', async () => {
           await talk();
           s.world.answers.push({ ok: true, text: answer({ interests: ['Ravens', 'Tea'] }) });

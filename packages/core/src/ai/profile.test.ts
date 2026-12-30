@@ -728,3 +728,97 @@ describe('mergeProfile, near duplicates and generic words', () => {
     expect(merged.workRhythm?.source).toBe('activity');
   });
 });
+
+describe('mergeProfile, placeholders', () => {
+  const merge = (current: Profile, update: Parameters<typeof mergeProfile>[1]) =>
+    mergeProfile(current, update, 9, ids());
+  const PLACEHOLDERS = [
+    'None',
+    'none.',
+    ' NULL ',
+    'N/A',
+    'n.a.',
+    'na',
+    'Unknown',
+    'Nothing',
+    'empty',
+    'Not mentioned',
+    'not specified',
+    'No',
+    '-',
+    '?',
+    '"None"',
+    'yok',
+    'Yok.',
+    'Bilinmiyor',
+    'belirtilmedi',
+    'Hiçbiri',
+    'User',
+    'the user',
+    'The User.',
+    'Kullanıcı',
+  ];
+
+  it('refuses every placeholder for addressAs and for every list', () => {
+    for (const value of PLACEHOLDERS) {
+      const merged = merge(emptyProfile(), {
+        addressAs: value,
+        interests: [value],
+        currentProjects: [value],
+        dislikes: [value],
+      });
+      expect(merged, value).toEqual(emptyProfile());
+    }
+  });
+
+  it('keeps the existing name when the proposal is a placeholder', () => {
+    const current = withLists({ addressAs: item('Jane', { updatedAt: 1 }) });
+    for (const value of PLACEHOLDERS) {
+      expect(merge(current, { addressAs: value }).addressAs, value).toEqual(
+        item('Jane', { updatedAt: 1 }),
+      );
+    }
+  });
+
+  it('never lets "User" replace the name Jane', () => {
+    const current = withLists({ addressAs: item('Jane', { updatedAt: 1 }) });
+    const merged = merge(current, { addressAs: 'User' });
+    expect(merged.addressAs).toEqual(item('Jane', { updatedAt: 1 }));
+  });
+
+  it('keeps the other items of the same proposal', () => {
+    const merged = merge(emptyProfile(), { interests: ['None', 'Ravens', 'N/A'] });
+    expect(merged.interests.map((it) => it.value)).toEqual(['Ravens']);
+  });
+
+  it('still takes real values that contain these words', () => {
+    const merged = merge(emptyProfile(), {
+      addressAs: 'Nonesuch',
+      interests: [
+        'Nonesuch Studio',
+        'No-code tools',
+        'Nothing Phone',
+        'Unknown Pleasures',
+        'Not much sleep',
+        'User research',
+      ],
+      currentProjects: ['Yokohama trip', 'Null pointer talks'],
+    });
+    expect(merged.addressAs?.value).toBe('Nonesuch');
+    expect(merged.interests.map((it) => it.value)).toEqual([
+      'Nonesuch Studio',
+      'No-code tools',
+      'Nothing Phone',
+      'Unknown Pleasures',
+      'Not much sleep',
+      'User research',
+    ]);
+    expect(merged.currentProjects).toHaveLength(2);
+  });
+
+  it('lets the user type a placeholder word themselves', () => {
+    expect(editProfileItem(withLists({ interests: [item('Rust')] }), 'i-Rust', 'None', 5).ok).toBe(
+      true,
+    );
+  });
+});

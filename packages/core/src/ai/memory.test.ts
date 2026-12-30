@@ -132,6 +132,7 @@ describe('summaryPrompt', () => {
     expect(ask).toContain('good: "Building a pixel-art app"');
     expect(ask).toContain('bad: "Building"');
     expect(ask).toMatch(/each fact once and only what is new/);
+    expect(ask).toContain('rather than filled with a placeholder like "None"');
   });
 });
 

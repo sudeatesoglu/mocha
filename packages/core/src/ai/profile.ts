@@ -299,12 +299,44 @@ function isGeneric(text: string): boolean {
   return words.length === 1 && GENERIC.has(words[0] as string);
 }
 
+/**
+ * What a small model writes when it has nothing to say, in English and
+ * Turkish, as `wordsOf` gives them joined by a space ("N/A" is "n a"). A
+ * value of only signs ("-", "?") has no words at all.
+ */
+const PLACEHOLDERS = new Set([
+  'none',
+  'null',
+  'n a',
+  'na',
+  'unknown',
+  'nothing',
+  'empty',
+  'not mentioned',
+  'not specified',
+  'no',
+  'yok',
+  'bilinmiyor',
+  'belirtilmedi',
+  'hicbiri',
+  // A model writing about "the user" instead of giving a name.
+  'user',
+  'the user',
+  'kullanici',
+]);
+
+/** Whether the whole value is a placeholder: "None", "n/a", "-" and the like, not "No-code tools". */
+function isPlaceholder(text: string): boolean {
+  const words = wordsOf(text);
+  return words.length === 0 || PLACEHOLDERS.has(words.join(' '));
+}
+
 const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
 /**
  * The profile with `update` merged in at `now`. Every value goes through
- * `cleanProfileValue` first, and a value that is one generic word is
- * dropped. A pinned item is never overwritten or dropped; a value that
+ * `cleanProfileValue` first, and a value that is a placeholder ("None") or
+ * one generic word is dropped, so it never replaces what is there. A pinned item is never overwritten or dropped; a value that
  * `isNearDuplicate` of an item of the list keeps that item and its id and
  * only gets a new time; at a list's cap the oldest unpinned item goes, and a list of
  * pinned items only takes nothing new. `pinned` is never set here, and the
@@ -332,7 +364,7 @@ export function mergeProfile(
       ? undefined
       : source === 'activity'
         ? text.trim()
-        : isGeneric(text)
+        : isPlaceholder(text) || isGeneric(text)
           ? undefined
           : cleanProfileValue(text);
 

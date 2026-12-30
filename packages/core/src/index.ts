@@ -20,6 +20,7 @@ export {
   emptyProfile,
   fitProfile,
   forbiddenCategory,
+  isNearDuplicate,
   MAX_PROFILE_BYTES,
   MAX_PROFILE_ITEMS,
   MAX_PROFILE_VALUE_CHARS,

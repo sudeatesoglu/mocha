@@ -40,6 +40,13 @@ export {
   workRhythm,
 } from './ai/profile.ts';
 export {
+  addForgotten,
+  dropForgotten,
+  MAX_FORGOTTEN,
+  normaliseForgotten,
+  parseForgotten,
+} from './ai/profile-forgotten.ts';
+export {
   CHARS_PER_TOKEN,
   type ChatTurn,
   COMMENT_ANGLES,

@@ -6,6 +6,7 @@ import {
   chatPrompt,
   cleanAnswer,
   type DayNumbers,
+  dropForgotten,
   MAX_MESSAGE_CHARS,
   MESSAGE_RETENTION_DAYS,
   type MochaFeelings,
@@ -207,7 +208,8 @@ export function createChatService(deps: ChatDeps) {
           learned.push(...parsed.remember);
           // After the summary and the memories are safe: a profile that is
           // missing or broken costs nothing.
-          const proposal = parseSummaryProfile(text);
+          // What the user deleted is dropped first, so a deletion sticks.
+          const proposal = dropForgotten(parseSummaryProfile(text), deps.profile.forgotten());
           if (Object.keys(proposal).length > 0) {
             deps.profile.save(mergeProfile(deps.profile.get(), proposal, now, newId), now);
           }

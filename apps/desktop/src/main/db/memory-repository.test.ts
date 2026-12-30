@@ -122,6 +122,14 @@ describe('createMemoryRepository', () => {
         expect(db.prepare('SELECT count(*) AS n FROM messages').get()).toEqual({ n: 0 });
         expect(db.prepare('SELECT count(*) AS n FROM profile').get()).toEqual({ n: 0 });
       });
+
+      it('empties the list of deleted profile values too', () => {
+        const profile = createProfileRepository(db);
+        profile.rememberForgotten('Ravens', 0);
+        memory.forgetEverything();
+        expect(profile.forgotten()).toEqual([]);
+        expect(db.prepare('SELECT count(*) AS n FROM profile').get()).toEqual({ n: 0 });
+      });
     });
 
     it('lists the newest summaries first', () => {

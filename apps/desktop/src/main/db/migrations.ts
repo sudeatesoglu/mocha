@@ -132,6 +132,13 @@ export const MIGRATIONS: readonly Migration[] = [
       );
     `,
   },
+  {
+    version: 8,
+    // The values the user deleted from the profile, as a JSON list (normalised,
+    // capped by @mocha/core), so a later summary cannot propose them again. It
+    // lives in the profile row and goes with it; never sent to a model.
+    sql: 'ALTER TABLE profile ADD COLUMN forgotten TEXT',
+  },
 ];
 
 // `PRAGMA user_version` always returns exactly one row.

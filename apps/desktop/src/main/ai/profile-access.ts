@@ -17,6 +17,14 @@ export interface ProfileAccessDeps {
   now: () => number;
 }
 
+const allItems = (profile: Profile): ProfileItem[] => [
+  ...(profile.addressAs ? [profile.addressAs] : []),
+  ...(profile.workRhythm ? [profile.workRhythm] : []),
+  ...profile.interests,
+  ...profile.currentProjects,
+  ...profile.dislikes,
+];
+
 const itemView = ({ id, value, source, pinned }: ProfileItem): ProfileItemView => ({
   id,
   value,
@@ -53,7 +61,14 @@ export function createProfileAccess(deps: ProfileAccessDeps) {
     edit: (id: string, value: string) =>
       change((profile) => editProfileItem(profile, id, value, deps.now())),
     pin: (id: string, pinned: boolean) => change((profile) => pinProfileItem(profile, id, pinned)),
-    remove: (id: string) => change((profile) => deleteProfileItem(profile, id)),
+    remove(id: string): ProfileReply {
+      const repository = deps.profile;
+      const item = repository && allItems(repository.get()).find((found) => found.id === id);
+      const reply = change((profile) => deleteProfileItem(profile, id));
+      // A deletion sticks: the value is not added back when a later summary proposes it.
+      if (reply.ok && repository && item) repository.rememberForgotten(item.value, deps.now());
+      return reply;
+    },
     clear(): ProfileView {
       deps.profile?.clear();
       return view(current());

@@ -81,6 +81,15 @@ describe('dropForgotten', () => {
     ).toEqual({});
   });
 
+  it('drops a value that only says what a forgotten one said, not one that says more', () => {
+    expect(
+      dropForgotten({ interests: ['Loves ravens', 'Ravens and crows', 'Tea'] }, ['ravens']),
+    ).toEqual({ interests: ['Ravens and crows', 'Tea'] });
+    expect(
+      dropForgotten({ currentProjects: ['Loves the pixel-art app'] }, ['pixel-art app']),
+    ).toEqual({});
+  });
+
   it('compares a value the filter would refuse as it is', () => {
     expect(dropForgotten({ interests: ['ab', 'cd'] }, ['ab'])).toEqual({ interests: ['cd'] });
   });

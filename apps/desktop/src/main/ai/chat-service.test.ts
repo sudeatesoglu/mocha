@@ -497,6 +497,23 @@ describe('createChatService', () => {
           expect(saved.addressAs?.value).toBe('Jane');
         });
 
+        it('also blocks a proposal that says no more than the deleted value', async () => {
+          await talk();
+          s.world.answers.push({ ok: true, text: answer({ interests: ['Ravens', 'Tea'] }) });
+          await s.chat.tidy();
+          deleteRavens();
+          await talk();
+          s.world.answers.push({
+            ok: true,
+            text: answer({ interests: ['Loves ravens', 'Ravens and crows'] }),
+          });
+          await s.chat.tidy();
+          expect(s.profile.get().interests.map(({ value }) => value)).toEqual([
+            'Tea',
+            'Ravens and crows',
+          ]);
+        });
+
         it('still lets the summary and the memories through', async () => {
           await talk();
           s.world.answers.push({ ok: true, text: answer({ interests: ['Ravens'] }) });

@@ -1,4 +1,9 @@
-import { cleanProfileValue, PROFILE_LISTS, type ProfileUpdate } from './profile.ts';
+import {
+  cleanProfileValue,
+  isNearDuplicate,
+  PROFILE_LISTS,
+  type ProfileUpdate,
+} from './profile.ts';
 
 /** How many deleted values Mocha keeps in mind; the oldest goes first. */
 export const MAX_FORGOTTEN = 50;
@@ -40,15 +45,18 @@ export function parseForgotten(raw: unknown): string[] {
 /**
  * `update` without the values the user deleted. A value matches in any case
  * and with any spaces, as typed by the model or as Mocha would keep it
- * ("Likes tea." is "likes tea"). Only the proposed values are looked at;
+ * ("Likes tea." is "likes tea"), and when it says no more than a deleted one
+ * ("Loves ravens" after "Ravens", by `isNearDuplicate`). Only the proposed values are looked at;
  * the rest of the update is left as it is.
  */
 export function dropForgotten(update: ProfileUpdate, forgotten: readonly string[]): ProfileUpdate {
   if (forgotten.length === 0) return update;
   const known = new Set(forgotten);
-  const gone = (value: string) =>
+  // The same value, or one that only says what a forgotten one already said.
+  const matches = (value: string) =>
     known.has(normaliseForgotten(value)) ||
-    known.has(normaliseForgotten(cleanProfileValue(value) ?? value));
+    forgotten.some((entry) => isNearDuplicate(value, entry));
+  const gone = (value: string) => matches(value) || matches(cleanProfileValue(value) ?? value);
   const kept: ProfileUpdate = { ...update };
   if (kept.addressAs !== undefined && gone(kept.addressAs)) delete kept.addressAs;
   for (const list of PROFILE_LISTS) {

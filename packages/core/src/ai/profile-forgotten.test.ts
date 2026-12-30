@@ -81,6 +81,10 @@ describe('dropForgotten', () => {
     ).toEqual({});
   });
 
+  it('compares a value the filter would refuse as it is', () => {
+    expect(dropForgotten({ interests: ['ab', 'cd'] }, ['ab'])).toEqual({ interests: ['cd'] });
+  });
+
   it('copes with an update that has no lists', () => {
     expect(dropForgotten({ addressAs: 'Jane' }, ['ravens'])).toEqual({ addressAs: 'Jane' });
     expect(dropForgotten({}, ['ravens'])).toEqual({});

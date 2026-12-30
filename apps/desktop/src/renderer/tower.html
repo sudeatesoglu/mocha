@@ -62,6 +62,7 @@
         <button type="button" id="chat-new" class="small" aria-label="Start a new chat">New chat</button>
         <button type="button" id="chat-past" class="small">Past chats</button>
         <button type="button" id="chat-memories" class="small">What Mocha remembers</button>
+        <button type="button" id="chat-profile" class="small">Profile</button>
       </div>
       <p id="chat-learned" class="learned" hidden></p>
       <ol id="chat-log" class="chat-log"></ol>
@@ -111,6 +112,17 @@
       <p id="memories-empty" class="note" hidden>Nothing yet.</p>
       <p id="memories-status" class="note" role="status" aria-live="polite"></p>
       <button type="button" id="forget-everything" class="danger">Forget everything</button>
+    </section>
+    <section id="profile" aria-labelledby="profile-title" hidden>
+      <div class="collection-head">
+        <button type="button" id="profile-back">‹ Back</button>
+        <h2 id="profile-title">What Mocha knows about you</h2>
+      </div>
+      <p id="profile-note" class="note"></p>
+      <p id="profile-line" class="note" hidden></p>
+      <div id="profile-groups"></div>
+      <p id="profile-status" class="note" role="status" aria-live="polite"></p>
+      <button type="button" id="profile-clear" class="danger">Clear profile</button>
     </section>
     <section id="collection" aria-labelledby="collection-title" hidden>
       <div class="collection-head">

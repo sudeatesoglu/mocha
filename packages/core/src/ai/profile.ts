@@ -292,3 +292,115 @@ export function workRhythm(days: readonly DayNumbers[]): string | undefined {
   const typical = Math.max(5, Math.round(minutes / Math.max(breaks, 1) / 5) * 5);
   return `Usually works about ${typical} min before a break`;
 }
+
+/** Why the user's change to the profile was not made. */
+export type ProfileEditProblem =
+  /** No item has that id (it was already removed or replaced). */
+  | 'not-found'
+  /** The text may not be kept (see `cleanProfileValue`). */
+  | 'filtered'
+  /** A list would hold more pinned items than it may hold. */
+  | 'too-many'
+  /** The pinned items alone would be bigger than the profile may be. */
+  | 'too-big';
+
+export type ProfileEditResult =
+  | { ok: true; profile: Profile }
+  | { ok: false; reason: ProfileEditProblem };
+
+/** The profile with `change` applied to the item `id`; undefined when no item has that id. */
+function changeItem(
+  profile: Profile,
+  id: string,
+  change: (item: ProfileItem) => ProfileItem,
+): Profile | undefined {
+  let found = false;
+  const apply = (item: ProfileItem) => {
+    if (item.id !== id) return item;
+    found = true;
+    return change(item);
+  };
+  const changed: Profile = {
+    ...(profile.addressAs && { addressAs: apply(profile.addressAs) }),
+    ...(profile.workRhythm && { workRhythm: apply(profile.workRhythm) }),
+    interests: profile.interests.map(apply),
+    currentProjects: profile.currentProjects.map(apply),
+    dislikes: profile.dislikes.map(apply),
+  };
+  return found ? changed : undefined;
+}
+
+/**
+ * A changed profile as it may be kept. Pinned items are never dropped, so
+ * they must fit on their own: no list holds more than MAX_PROFILE_ITEMS of
+ * them and together they stay within MAX_PROFILE_BYTES. Unpinned items make
+ * way for them (`fitProfile`).
+ */
+function keptWithPins(profile: Profile): ProfileEditResult {
+  const pinned = (items: ProfileItem[]) => items.filter((item) => item.pinned);
+  if (PROFILE_LISTS.some((list) => pinned(profile[list]).length > MAX_PROFILE_ITEMS)) {
+    return { ok: false, reason: 'too-many' };
+  }
+  const onlyPinned: Profile = {
+    ...(profile.addressAs?.pinned && { addressAs: profile.addressAs }),
+    ...(profile.workRhythm?.pinned && { workRhythm: profile.workRhythm }),
+    interests: pinned(profile.interests),
+    currentProjects: pinned(profile.currentProjects),
+    dislikes: pinned(profile.dislikes),
+  };
+  if (profileBytes(onlyPinned) > MAX_PROFILE_BYTES) return { ok: false, reason: 'too-big' };
+  return { ok: true, profile: fitProfile(profile) };
+}
+
+/**
+ * The user's own new text for an item. It goes through the same filter as
+ * anything a model proposes, and an edit pins the item (the user said it, so
+ * Mocha never overwrites or drops it). The item keeps its id and source.
+ */
+export function editProfileItem(
+  profile: Profile,
+  id: string,
+  text: string,
+  now: number,
+): ProfileEditResult {
+  const value = cleanProfileValue(text);
+  if (value === undefined) {
+    return {
+      ok: false,
+      reason: changeItem(profile, id, (item) => item) ? 'filtered' : 'not-found',
+    };
+  }
+  const changed = changeItem(profile, id, (item) => ({
+    ...item,
+    value,
+    updatedAt: now,
+    pinned: true,
+  }));
+  return changed ? keptWithPins(changed) : { ok: false, reason: 'not-found' };
+}
+
+/** Pins or unpins an item. A pin is refused when the pinned items would not fit (`keptWithPins`). */
+export function pinProfileItem(profile: Profile, id: string, pinned: boolean): ProfileEditResult {
+  const changed = changeItem(profile, id, (item) => {
+    const { pinned: _was, ...rest } = item;
+    return pinned ? { ...rest, pinned: true } : rest;
+  });
+  return changed ? keptWithPins(changed) : { ok: false, reason: 'not-found' };
+}
+
+/** Removes an item, pinned or not: what the user deletes is gone. */
+export function deleteProfileItem(profile: Profile, id: string): ProfileEditResult {
+  const ids = allItems(profile).map((item) => item.id);
+  if (!ids.includes(id)) return { ok: false, reason: 'not-found' };
+  const without = (items: ProfileItem[]) => items.filter((item) => item.id !== id);
+  return {
+    ok: true,
+    profile: {
+      ...(profile.addressAs && profile.addressAs.id !== id && { addressAs: profile.addressAs }),
+      ...(profile.workRhythm && profile.workRhythm.id !== id && { workRhythm: profile.workRhythm }),
+      interests: without(profile.interests),
+      currentProjects: without(profile.currentProjects),
+      dislikes: without(profile.dislikes),
+    },
+  };
+}

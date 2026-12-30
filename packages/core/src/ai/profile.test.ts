@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   cleanProfileValue,
+  deleteProfileItem,
+  editProfileItem,
   emptyProfile,
   fitProfile,
   forbiddenCategory,
@@ -13,6 +15,7 @@ import {
   parseProfile,
   parseProfileUpdate,
   parseSummaryProfile,
+  pinProfileItem,
   profileBytes,
   workRhythm,
 } from './profile.ts';
@@ -447,5 +450,163 @@ describe('workRhythm', () => {
     expect(workRhythm([day(1, 9), day(1, 9), day(1, 9)])).toBe(
       'Usually works about 5 min before a break',
     );
+  });
+});
+
+describe('editProfileItem', () => {
+  const profile = withLists({
+    addressAs: item('Jane'),
+    workRhythm: item('Usually works about 50 min before a break', { source: 'activity' }),
+    interests: [item('Rust'), item('Birds', { updatedAt: 0 })],
+  });
+
+  it('keeps the new text, pins the item and keeps its id and source', () => {
+    const result = editProfileItem(profile, 'i-Rust', 'Rust and Zig', 9);
+    expect(result).toMatchObject({ ok: true });
+    const kept = result.ok ? result.profile.interests[0] : undefined;
+    expect(kept).toEqual({
+      id: 'i-Rust',
+      value: 'Rust and Zig',
+      source: 'chat',
+      updatedAt: 9,
+      pinned: true,
+    });
+  });
+
+  it('edits a single item too', () => {
+    const result = editProfileItem(profile, 'i-Jane', 'Jay', 5);
+    expect(result.ok && result.profile.addressAs).toMatchObject({ value: 'Jay', pinned: true });
+    const rhythm = editProfileItem(profile, profile.workRhythm?.id as string, 'Works late', 5);
+    expect(rhythm.ok && rhythm.profile.workRhythm?.source).toBe('activity');
+  });
+
+  it('refuses text the filter refuses, and changes nothing', () => {
+    expect(editProfileItem(profile, 'i-Rust', 'Takes medication for depression', 9)).toEqual({
+      ok: false,
+      reason: 'filtered',
+    });
+    expect(editProfileItem(profile, 'i-Rust', 'x'.repeat(121), 9)).toEqual({
+      ok: false,
+      reason: 'filtered',
+    });
+    expect(profile.interests[0]).toEqual(item('Rust'));
+  });
+
+  it('says not-found for an unknown id, with good or refused text', () => {
+    expect(editProfileItem(profile, 'nope', 'Rust', 9)).toEqual({ ok: false, reason: 'not-found' });
+    expect(editProfileItem(profile, 'nope', 'depression', 9)).toEqual({
+      ok: false,
+      reason: 'not-found',
+    });
+  });
+
+  it('refuses an edit whose pinned items would not fit in the profile', () => {
+    const long = (n: number) => `${String.fromCharCode(97 + n)}${'x'.repeat(100)}`;
+    const pinned = Array.from({ length: 12 }, (_, n) =>
+      item(long(n), { pinned: true, id: `p${n}` }),
+    );
+    const big = withLists({
+      interests: pinned.slice(0, 6),
+      currentProjects: pinned.slice(6, 12),
+      dislikes: [item('Noise', { id: 'noise' })],
+    });
+    expect(profileBytes(big)).toBeGreaterThan(MAX_PROFILE_BYTES - 200);
+    const refused = editProfileItem(big, 'noise', 'y'.repeat(120), 3);
+    expect(refused).toEqual({ ok: false, reason: 'too-big' });
+  });
+
+  it('lets unpinned items make way for an edit', () => {
+    const many = withLists({
+      interests: Array.from({ length: 12 }, (_, n) =>
+        item(`${n}${'q'.repeat(100)}`, { id: `u${n}` }),
+      ),
+      currentProjects: Array.from({ length: 3 }, (_, n) =>
+        item(`${n}${'w'.repeat(100)}`, { id: `v${n}` }),
+      ),
+    });
+    const result = editProfileItem(many, 'u0', 'z'.repeat(100), 3);
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(profileBytes(result.profile)).toBeLessThanOrEqual(MAX_PROFILE_BYTES);
+      expect(result.profile.interests.some((it) => it.id === 'u0')).toBe(true);
+    }
+  });
+});
+
+describe('pinProfileItem', () => {
+  const profile = withLists({
+    addressAs: item('Jane'),
+    workRhythm: item('Works early', { source: 'activity' }),
+    interests: [item('Rust'), item('Birds', { pinned: true })],
+  });
+
+  it('pins and unpins, and an unknown id is not-found', () => {
+    const pinned = pinProfileItem(profile, 'i-Rust', true);
+    expect(pinned.ok && pinned.profile.interests[0]?.pinned).toBe(true);
+    const single = pinProfileItem(profile, 'i-Jane', true);
+    expect(single.ok && single.profile.addressAs?.pinned).toBe(true);
+    const unpinned = pinProfileItem(profile, 'i-Birds', false);
+    expect(unpinned.ok && 'pinned' in (unpinned.profile.interests[1] ?? {})).toBe(false);
+    expect(pinProfileItem(profile, 'nope', true)).toEqual({ ok: false, reason: 'not-found' });
+  });
+
+  it('refuses a pin that would push the pinned items past the size limit', () => {
+    const items = Array.from({ length: 12 }, (_, n) =>
+      item(`${n}${'k'.repeat(100)}`, { id: `k${n}` }),
+    );
+    const stuffed = withLists({
+      interests: items.map((it, n) => (n < 6 ? { ...it, pinned: true } : it)),
+      currentProjects: items.slice(6).map((it, n) => ({ ...it, id: `c${n}`, pinned: n < 5 })),
+    });
+    const before = profileBytes(stuffed);
+    expect(before).toBeGreaterThan(0);
+    const result = pinProfileItem(stuffed, 'c5', true);
+    expect(result).toEqual({ ok: false, reason: 'too-big' });
+  });
+
+  it('refuses a pin when a list somehow already holds too many pinned items', () => {
+    const crowded = withLists({
+      interests: Array.from({ length: MAX_PROFILE_ITEMS + 1 }, (_, n) =>
+        item(`t${n}`, { id: `t${n}`, pinned: n > 0 }),
+      ),
+    });
+    expect(pinProfileItem(crowded, 't0', true)).toEqual({ ok: false, reason: 'too-many' });
+  });
+
+  it('lets an unpin through when what stays pinned fits', () => {
+    const crowded = withLists({
+      interests: Array.from({ length: MAX_PROFILE_ITEMS + 1 }, (_, n) =>
+        item(`t${n}`, { id: `t${n}`, pinned: true }),
+      ),
+    });
+    expect(pinProfileItem(crowded, 't0', false).ok).toBe(true);
+  });
+});
+
+describe('deleteProfileItem', () => {
+  const profile = withLists({
+    addressAs: item('Jane'),
+    workRhythm: item('Works early', { source: 'activity' }),
+    interests: [item('Rust', { pinned: true }), item('Birds')],
+    dislikes: [item('Noise')],
+  });
+
+  it('removes any item, pinned or not, from any place', () => {
+    for (const [id, check] of [
+      ['i-Rust', (p: Profile) => p.interests.map((it) => it.id)],
+      ['i-Noise', (p: Profile) => p.dislikes.map((it) => it.id)],
+      ['i-Jane', (p: Profile) => [p.addressAs?.id]],
+      ['i-Works early', (p: Profile) => [p.workRhythm?.id]],
+    ] as const) {
+      const result = deleteProfileItem(profile, id);
+      expect(result.ok && check(result.profile)).not.toContain(id);
+    }
+  });
+
+  it('keeps everything else, and an unknown id is not-found', () => {
+    const result = deleteProfileItem(profile, 'i-Birds');
+    expect(result.ok && result.profile.interests.map((it) => it.id)).toEqual(['i-Rust']);
+    expect(result.ok && result.profile.addressAs?.id).toBe('i-Jane');
+    expect(deleteProfileItem(profile, 'nope')).toEqual({ ok: false, reason: 'not-found' });
   });
 });

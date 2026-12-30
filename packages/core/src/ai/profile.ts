@@ -212,17 +212,101 @@ export function forbiddenCategory(text: string): string | undefined {
 export function cleanProfileValue(text: string): string | undefined {
   const clean = cleanMemory(text);
   if (clean === undefined || clean.length > MAX_PROFILE_VALUE_CHARS) return undefined;
+  if (!/\p{L}/u.test(clean)) return undefined; // numbers and signs alone say nothing
   if (forbiddenCategory(text) || forbiddenCategory(clean)) return undefined;
   return clean;
+}
+
+const asciiTurkish = (word: string) =>
+  word
+    .replace(/ç/g, 'c')
+    .replace(/ş/g, 's')
+    .replace(/ğ/g, 'g')
+    .replace(/ö/g, 'o')
+    .replace(/ü/g, 'u');
+
+const wordsOf = (text: string): string[] =>
+  text
+    .toLowerCase()
+    .replace(/\u0307/g, '')
+    .replace(/ı/g, 'i')
+    .match(/[\p{L}\p{N}]+/gu)
+    ?.map(asciiTurkish) ?? [];
+
+/**
+ * Words that carry no topic of their own, in English and Turkish: articles,
+ * "is", and the verbs that only say how much the user cares ("loves
+ * ravens" is about ravens). Written the way `wordsOf` gives words: lower case, without
+ * Turkish letters.
+ */
+const FILLER = new Set(
+  (
+    'a an the of to in on at for and or with my me i is am are be been being has have had ' +
+    'like likes liked love loves loved enjoy enjoys enjoyed into fan prefer prefers want wants ' +
+    'about it that this very really ' +
+    've bir ile icin ama cok seviyor seviyorum sever severim ilgileniyor ilgileniyorum ' +
+    'hoslaniyor hoslanirim'
+  ).split(' '),
+);
+
+/** The word without its plural or its -ing / -ed ending, so "ravens" and "raven" meet. */
+function stem(word: string): string {
+  const ies = /^(.{2,})ies$/.exec(word);
+  if (ies) return `${ies[1]}y`;
+  for (const ending of ['ing', 'ed', 'lari', 'leri', 'lar', 'ler', 's']) {
+    if (!word.endsWith(ending) || word.endsWith('ss')) continue;
+    if (word.length - ending.length >= 3) return word.slice(0, -ending.length);
+  }
+  return word;
+}
+
+/** The words that say what a value is about: no filler, stemmed, each once. */
+function topicWords(text: string): Set<string> {
+  const words = wordsOf(text).filter((word) => word.length > 1 && !FILLER.has(word));
+  return new Set(words.map(stem));
+}
+
+/**
+ * Whether `value` says nothing that `existing` does not already say: every
+ * word that matters in `value` (ignoring case, filler like "loves" or "is",
+ * plural and -ing / -ed forms, English and Turkish) is in `existing`. "Loves
+ * ravens" is a near-duplicate of "Ravens", and "Ravens" of "Loves ravens", but
+ * "Rust game engine" is not a near-duplicate of "Rust": it says more.
+ */
+export function isNearDuplicate(value: string, existing: string): boolean {
+  const mine = topicWords(value);
+  if (mine.size === 0) return false;
+  const theirs = topicWords(existing);
+  return [...mine].every((word) => theirs.has(word));
+}
+
+/**
+ * One word that says nothing on its own ("Building", "Stuff"), as a value
+ * in a list of interests or projects. A model proposes these when it has
+ * nothing specific; what the user types is their own business.
+ */
+const GENERIC = new Set(
+  (
+    'building working coding programming learning making doing studying stuff things thing work ' +
+    'project projects various misc other general something anything everything nothing unknown ' +
+    'calisiyor calisma calismak kodlama yapiyor yapmak sey seyler is proje projeler ' +
+    'ogreniyor ogrenmek cesitli genel'
+  ).split(' '),
+);
+
+function isGeneric(text: string): boolean {
+  const words = wordsOf(text);
+  return words.length === 1 && GENERIC.has(words[0] as string);
 }
 
 const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
 /**
  * The profile with `update` merged in at `now`. Every value goes through
- * `cleanProfileValue` first. A pinned item is never overwritten or dropped;
- * a value already there (in any case) keeps its item and id and only gets
- * a new time; at a list's cap the oldest unpinned item goes, and a list of
+ * `cleanProfileValue` first, and a value that is one generic word is
+ * dropped. A pinned item is never overwritten or dropped; a value that
+ * `isNearDuplicate` of an item of the list keeps that item and its id and
+ * only gets a new time; at a list's cap the oldest unpinned item goes, and a list of
  * pinned items only takes nothing new. `pinned` is never set here, and the
  * result always fits in MAX_PROFILE_BYTES. `makeId` makes the id of a new
  * item. `source` is where the update came from.
@@ -244,7 +328,13 @@ export function mergeProfile(
   const fresh = (value: string): ProfileItem => ({ id: makeId(), value, source, updatedAt: now });
   // `trusted` values were worked out by Mocha, not offered by a model.
   const accept = (text: string | undefined) =>
-    text === undefined ? undefined : source === 'activity' ? text.trim() : cleanProfileValue(text);
+    text === undefined
+      ? undefined
+      : source === 'activity'
+        ? text.trim()
+        : isGeneric(text)
+          ? undefined
+          : cleanProfileValue(text);
 
   for (const key of SINGLES) {
     const value = accept(update[key]);
@@ -257,7 +347,7 @@ export function mergeProfile(
     for (const text of update[list] ?? []) {
       const value = accept(text);
       if (value === undefined) continue;
-      const index = merged[list].findIndex((item) => same(item.value, value));
+      const index = merged[list].findIndex((item) => isNearDuplicate(value, item.value));
       const old = merged[list][index];
       if (old) {
         if (!old.pinned) merged[list][index] = { ...old, updatedAt: now };

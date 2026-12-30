@@ -126,6 +126,13 @@ describe('summaryPrompt', () => {
     expect(ask).toContain('"profile"');
     expect(ask).toMatch(/never health, religion, politics, sexuality, relationships, money/);
   });
+
+  it('asks the profile for specific phrases, with one good and one bad example', () => {
+    const ask = summaryPrompt([{ role: 'user', content: 'hi' }]).turns[0]?.content ?? '';
+    expect(ask).toContain('good: "Building a pixel-art app"');
+    expect(ask).toContain('bad: "Building"');
+    expect(ask).toMatch(/each fact once and only what is new/);
+  });
 });
 
 describe('parseSummary', () => {

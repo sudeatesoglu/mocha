@@ -6,6 +6,7 @@ import {
   emptyProfile,
   fitProfile,
   forbiddenCategory,
+  isNearDuplicate,
   MAX_PROFILE_BYTES,
   MAX_PROFILE_ITEMS,
   MAX_PROFILE_VALUE_CHARS,
@@ -608,5 +609,122 @@ describe('deleteProfileItem', () => {
     expect(result.ok && result.profile.interests.map((it) => it.id)).toEqual(['i-Rust']);
     expect(result.ok && result.profile.addressAs?.id).toBe('i-Jane');
     expect(deleteProfileItem(profile, 'nope')).toEqual({ ok: false, reason: 'not-found' });
+  });
+});
+
+describe('isNearDuplicate', () => {
+  it('matches case, filler words and simple word forms, both ways round', () => {
+    expect(isNearDuplicate('Loves ravens', 'Ravens')).toBe(true);
+    expect(isNearDuplicate('Ravens', 'Loves ravens')).toBe(true);
+    expect(isNearDuplicate('RAVEN', 'ravens')).toBe(true);
+    expect(isNearDuplicate('Is learning Rust', 'Learning Rust')).toBe(true);
+    expect(isNearDuplicate('Birds', 'Bird')).toBe(true);
+    expect(isNearDuplicate('Hobbies', 'Hobby')).toBe(true);
+    expect(isNearDuplicate('Classes', 'Class')).toBe(false);
+    expect(isNearDuplicate('Class', 'Class')).toBe(true);
+    expect(isNearDuplicate('Pixel-art games', 'Games, pixel art')).toBe(true);
+  });
+
+  it('matches Turkish forms', () => {
+    expect(isNearDuplicate('Kuşları seviyor', 'Kuşlar')).toBe(true);
+    expect(isNearDuplicate('Kuşlar', 'Kuşları seviyorum')).toBe(true);
+    expect(isNearDuplicate('KİTAPLAR', 'kitap')).toBe(true);
+    expect(isNearDuplicate('Çok seviyor', 'Kuşlar')).toBe(false);
+  });
+
+  it('does not match what says more, or something else', () => {
+    expect(isNearDuplicate('Rust game engine', 'Rust')).toBe(false);
+    expect(isNearDuplicate('Rust', 'Rust game engine')).toBe(true);
+    expect(isNearDuplicate('Ravens', 'Crows')).toBe(false);
+    expect(isNearDuplicate('Likes it', 'Ravens')).toBe(false);
+    expect(isNearDuplicate('Ra', 'Ravens')).toBe(false);
+  });
+});
+
+describe('the profile filter, letters and generic words', () => {
+  it('refuses a value with no letters at all', () => {
+    expect(cleanProfileValue('12345')).toBeUndefined();
+    expect(cleanProfileValue('!!! ???')).toBeUndefined();
+    expect(cleanProfileValue('Studies 3D art')).toBe('Studies 3D art');
+  });
+});
+
+describe('mergeProfile, near duplicates and generic words', () => {
+  const merge = (current: Profile, update: Parameters<typeof mergeProfile>[1], now = 9) =>
+    mergeProfile(current, update, now, ids());
+
+  it('does not add "Loves ravens" when "Ravens" exists, and updates its time', () => {
+    const current = withLists({ interests: [item('Ravens', { updatedAt: 1 })] });
+    const merged = merge(current, { interests: ['Loves ravens'] });
+    expect(merged.interests).toEqual([item('Ravens', { updatedAt: 9 })]);
+  });
+
+  it('does not add "Ravens" when "Loves ravens" exists', () => {
+    const current = withLists({ interests: [item('Loves ravens', { updatedAt: 1 })] });
+    const merged = merge(current, { interests: ['Ravens'] });
+    expect(merged.interests.map((it) => it.value)).toEqual(['Loves ravens']);
+    expect(merged.interests[0]?.updatedAt).toBe(9);
+  });
+
+  it('drops a near duplicate inside one proposal too', () => {
+    const merged = merge(emptyProfile(), { interests: ['Ravens', 'Loves ravens', 'Rust'] });
+    expect(merged.interests.map((it) => it.value)).toEqual(['Ravens', 'Rust']);
+  });
+
+  it('adds a value that says more than the existing one', () => {
+    const current = withLists({ interests: [item('Rust')] });
+    expect(merge(current, { interests: ['Rust game engine'] }).interests).toHaveLength(2);
+  });
+
+  it('covers Turkish word forms', () => {
+    const current = withLists({ interests: [item('Kuşlar', { updatedAt: 1 })] });
+    const merged = merge(current, { interests: ['Kuşları seviyor'] });
+    expect(merged.interests).toEqual([item('Kuşlar', { updatedAt: 9 })]);
+  });
+
+  it('leaves a pinned item untouched, and adds nothing for a near duplicate of it', () => {
+    const pinned = item('Ravens', { pinned: true, updatedAt: 1 });
+    const merged = merge(withLists({ interests: [pinned] }), { interests: ['Loves ravens'] });
+    expect(merged.interests).toEqual([pinned]);
+  });
+
+  it('only compares within the same list', () => {
+    const current = withLists({ dislikes: [item('Ravens')] });
+    expect(merge(current, { interests: ['Ravens'] }).interests).toHaveLength(1);
+  });
+
+  it('rejects a generic one-word value, but keeps a specific phrase', () => {
+    const merged = merge(emptyProfile(), {
+      currentProjects: ['Building', 'Building a pixel-art app', 'Stuff', 'Coding.'],
+    });
+    expect(merged.currentProjects.map((it) => it.value)).toEqual(['Building a pixel-art app']);
+  });
+
+  it('rejects generic Turkish words', () => {
+    const merged = merge(emptyProfile(), {
+      currentProjects: ['Çalışıyor', 'Şeyler', 'Kodlama', 'Pixel-art oyunu'],
+    });
+    expect(merged.currentProjects.map((it) => it.value)).toEqual(['Pixel-art oyunu']);
+  });
+
+  it('rejects a value with no letters', () => {
+    expect(merge(emptyProfile(), { interests: ['12345', '???'] }).interests).toEqual([]);
+  });
+
+  it('lets the user keep a generic word they typed themselves', () => {
+    expect(
+      editProfileItem(withLists({ interests: [item('Rust')] }), 'i-Rust', 'Coding', 5).ok,
+    ).toBe(true);
+  });
+
+  it('keeps the work rhythm from activity as it is', () => {
+    const merged = mergeProfile(
+      emptyProfile(),
+      { workRhythm: 'Usually works about 50 min before a break' },
+      9,
+      ids(),
+      'activity',
+    );
+    expect(merged.workRhythm?.source).toBe('activity');
   });
 });

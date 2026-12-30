@@ -90,7 +90,7 @@ describe('runMigrations', () => {
     runMigrations(db, MIGRATIONS.slice(0, 6));
     expect(tables(db)).not.toContainEqual({ name: 'profile' });
 
-    runMigrations(db, MIGRATIONS);
+    runMigrations(db, MIGRATIONS.slice(0, 7));
 
     expect(version(db)).toBe(7);
     expect(tables(db)).toContainEqual({ name: 'profile' });
@@ -101,5 +101,19 @@ describe('runMigrations', () => {
     expect(() =>
       db.exec("INSERT INTO profile (id, json, updated_at) VALUES (1, '{}', 0)"),
     ).toThrow();
+  });
+
+  it('adds what was deleted from the profile to its row, in version 8', () => {
+    const db = new DatabaseSync(':memory:');
+    runMigrations(db, MIGRATIONS.slice(0, 7));
+    db.exec('INSERT INTO profile (id, json, updated_at) VALUES (1, \'{"interests":[]}\', 5)');
+
+    runMigrations(db, MIGRATIONS);
+
+    expect(version(db)).toBe(8);
+    expect(
+      db.prepare('SELECT json, forgotten, rhythm_forgotten AS rhythm FROM profile').all(),
+    ).toEqual([{ json: '{"interests":[]}', forgotten: null, rhythm: 0 }]);
+    expect(() => db.exec('UPDATE profile SET rhythm_forgotten = 2')).toThrow();
   });
 });

@@ -14,6 +14,7 @@ import { MIGRATIONS, runMigrations } from '../db/migrations.ts';
 import { createProfileRepository } from '../db/profile-repository.ts';
 import type { AiProvider, AiResult } from './ai-provider.ts';
 import { CHAT_BUDGET_TOKENS, createChatService, recentPages, toPastChat } from './chat-service.ts';
+import { createProfileAccess } from './profile-access.ts';
 
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
@@ -464,6 +465,129 @@ describe('createChatService', () => {
         const ids = s.profile.get().interests.map(({ id }) => id);
         expect(new Set(ids).size).toBe(2);
         expect(ids.every((id) => id.length >= 16)).toBe(true);
+      });
+
+      describe('a deleted item', () => {
+        const deleteRavens = () => {
+          const access = createProfileAccess({
+            profile: s.profile,
+            building: () => true,
+            now: () => s.world.now,
+          });
+          const id = s.profile.get().interests.find(({ value }) => value === 'Ravens')?.id;
+          expect(access.remove(id ?? 'missing')).toMatchObject({ ok: true });
+        };
+
+        it('does not come back when a later summary proposes it again', async () => {
+          await talk();
+          s.world.answers.push({ ok: true, text: answer({ interests: ['Ravens', 'Tea'] }) });
+          await s.chat.tidy();
+          deleteRavens();
+          expect(s.profile.get().interests.map(({ value }) => value)).toEqual(['Tea']);
+
+          await talk();
+          s.world.answers.push({
+            ok: true,
+            text: answer({ addressAs: 'Jane', interests: ['  RAVENS ', 'Pixel art'] }),
+          });
+          await s.chat.tidy();
+
+          const saved = s.profile.get();
+          expect(saved.interests.map(({ value }) => value)).toEqual(['Tea', 'Pixel art']);
+          expect(saved.addressAs?.value).toBe('Jane');
+        });
+
+        it('also blocks a proposal that says no more than the deleted value', async () => {
+          await talk();
+          s.world.answers.push({ ok: true, text: answer({ interests: ['Ravens', 'Tea'] }) });
+          await s.chat.tidy();
+          deleteRavens();
+          await talk();
+          s.world.answers.push({
+            ok: true,
+            text: answer({ interests: ['Loves ravens', 'Ravens and crows'] }),
+          });
+          await s.chat.tidy();
+          expect(s.profile.get().interests.map(({ value }) => value)).toEqual([
+            'Tea',
+            'Ravens and crows',
+          ]);
+        });
+
+        it('still lets the summary and the memories through', async () => {
+          await talk();
+          s.world.answers.push({ ok: true, text: answer({ interests: ['Ravens'] }) });
+          await s.chat.tidy();
+          deleteRavens();
+          await talk();
+          s.world.answers.push({ ok: true, text: answer({ interests: ['ravens'] }) });
+
+          expect(await s.chat.tidy()).toEqual(['Is learning Rust']);
+          expect(s.profile.get().interests).toEqual([]);
+        });
+
+        it('is allowed back after Clear profile', async () => {
+          await talk();
+          s.world.answers.push({ ok: true, text: answer({ interests: ['Ravens'] }) });
+          await s.chat.tidy();
+          deleteRavens();
+          s.profile.clear();
+          await talk();
+          s.world.answers.push({ ok: true, text: answer({ interests: ['Ravens'] }) });
+          await s.chat.tidy();
+          expect(s.profile.get().interests.map(({ value }) => value)).toEqual(['Ravens']);
+        });
+
+        describe('the work rhythm', () => {
+          const days = [60, 60, 60].map((minutesWorked) => ({
+            day: 'Mon',
+            minutesWorked,
+            breaksTaken: 2,
+            longestWorkWithoutBreakMinutes: 40,
+          }));
+          const access = () =>
+            createProfileAccess({
+              profile: s.profile,
+              building: () => true,
+              now: () => s.world.now,
+            });
+          const deleteRhythm = async () => {
+            s.week = days;
+            await s.chat.tidy();
+            const id = s.profile.get().workRhythm?.id;
+            expect(access().remove(id ?? 'missing')).toMatchObject({ ok: true });
+            expect(s.profile.get().workRhythm).toBeUndefined();
+          };
+
+          it('is not worked out again once deleted, in tidy or in the prompt', async () => {
+            await deleteRhythm();
+            s.world.now += MINUTE;
+
+            await s.chat.tidy();
+            await s.chat.send('hi');
+
+            expect(s.profile.get().workRhythm).toBeUndefined();
+            expect(JSON.stringify(dataOf(s.prompts.at(-1) as Prompt))).not.toContain('min before');
+          });
+
+          it('comes back after Clear profile', async () => {
+            await deleteRhythm();
+            access().clear();
+            await s.chat.tidy();
+            expect(s.profile.get().workRhythm?.value).toMatch(/min before a break/);
+          });
+        });
+
+        it('never reaches the prompt', async () => {
+          await talk();
+          s.world.answers.push({ ok: true, text: answer({ interests: ['Ravens', 'Tea'] }) });
+          await s.chat.tidy();
+          deleteRavens();
+          await s.chat.send('hello again');
+          const prompt = s.prompts.at(-1) as Prompt;
+          expect(prompt.system).not.toMatch(/ravens/i);
+          expect(prompt.system).not.toMatch(/forgotten/i);
+        });
       });
 
       it('is not built while the chat is off', async () => {

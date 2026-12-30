@@ -132,6 +132,18 @@ export const MIGRATIONS: readonly Migration[] = [
       );
     `,
   },
+  {
+    version: 8,
+    // What the user deleted from the profile, so it is not built again: the
+    // values as a JSON list (normalised, capped by @mocha/core) and whether
+    // the work rhythm was deleted (0 or 1; it comes from activity, not a
+    // model). Both live in the profile row and go with it; never sent to a model.
+    sql: `
+      ALTER TABLE profile ADD COLUMN forgotten TEXT;
+      ALTER TABLE profile ADD COLUMN rhythm_forgotten INTEGER NOT NULL DEFAULT 0
+        CHECK (rhythm_forgotten IN (0, 1));
+    `,
+  },
 ];
 
 // `PRAGMA user_version` always returns exactly one row.

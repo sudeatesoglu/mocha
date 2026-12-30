@@ -91,6 +91,33 @@ describe('createProfileAccess', () => {
     expect(repository().get().addressAs).toBeUndefined();
   });
 
+  it('remembers a deleted value, but not an edit, and keeps the list out of the view', () => {
+    expect(access().edit('i2', 'Golang')).toMatchObject({ ok: true });
+    expect(repository().forgotten()).toEqual([]);
+    access().remove('i2');
+    access().remove('a1');
+    access().remove('nope');
+    expect(repository().forgotten()).toEqual(['golang', 'jane']);
+    const shown = JSON.stringify(access().view());
+    expect(shown).not.toMatch(/forgotten/i);
+    expect(shown).not.toContain('jane');
+  });
+
+  it('remembers a deleted work rhythm as such, not as a value', () => {
+    expect(access().remove('w1')).toMatchObject({ ok: true });
+    expect(repository().rhythmForgotten()).toBe(true);
+    expect(repository().forgotten()).toEqual([]);
+    expect(access().view().workRhythm).toBeUndefined();
+    access().clear();
+    expect(repository().rhythmForgotten()).toBe(false);
+  });
+
+  it('forgets the list with Clear profile', () => {
+    access().remove('i2');
+    access().clear();
+    expect(repository().forgotten()).toEqual([]);
+  });
+
   it('refuses a pin that would not fit and saves nothing', () => {
     const item = (n: number, length: number, pinned: boolean) => ({
       id: `b${n}`,

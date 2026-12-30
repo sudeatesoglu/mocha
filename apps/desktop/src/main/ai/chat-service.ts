@@ -6,6 +6,7 @@ import {
   chatPrompt,
   cleanAnswer,
   type DayNumbers,
+  dropForgotten,
   MAX_MESSAGE_CHARS,
   MESSAGE_RETENTION_DAYS,
   type MochaFeelings,
@@ -100,7 +101,8 @@ export function createChatService(deps: ChatDeps) {
   const newId = deps.newId ?? randomUUID;
   /** The profile with how the user works, from the week's numbers, when the chat may see them. */
   const withRhythm = (profile: Profile, week: readonly DayNumbers[] | undefined, now: number) => {
-    const rhythm = week && workRhythm(week);
+    // A rhythm the user deleted stays deleted, until the profile is cleared.
+    const rhythm = week && !deps.profile.rhythmForgotten() && workRhythm(week);
     return rhythm ? mergeProfile(profile, { workRhythm: rhythm }, now, newId, 'activity') : profile;
   };
 
@@ -207,7 +209,8 @@ export function createChatService(deps: ChatDeps) {
           learned.push(...parsed.remember);
           // After the summary and the memories are safe: a profile that is
           // missing or broken costs nothing.
-          const proposal = parseSummaryProfile(text);
+          // What the user deleted is dropped first, so a deletion sticks.
+          const proposal = dropForgotten(parseSummaryProfile(text), deps.profile.forgotten());
           if (Object.keys(proposal).length > 0) {
             deps.profile.save(mergeProfile(deps.profile.get(), proposal, now, newId), now);
           }

@@ -331,17 +331,31 @@ function isPlaceholder(text: string): boolean {
   return words.length === 0 || PLACEHOLDERS.has(words.join(' '));
 }
 
+/** Whether two values are about the same thing: each one's topic words are all in the other. */
+const sameTopic = (a: string, b: string) => isNearDuplicate(a, b) && isNearDuplicate(b, a);
+
 const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
 /**
  * The profile with `update` merged in at `now`. Every value goes through
  * `cleanProfileValue` first, and a value that is a placeholder ("None") or
- * one generic word is dropped, so it never replaces what is there. A pinned item is never overwritten or dropped; a value that
- * `isNearDuplicate` of an item of the list keeps that item and its id and
- * only gets a new time; at a list's cap the oldest unpinned item goes, and a list of
- * pinned items only takes nothing new. `pinned` is never set here, and the
- * result always fits in MAX_PROFILE_BYTES. `makeId` makes the id of a new
- * item. `source` is where the update came from.
+ * one generic word is dropped, so it never replaces what is there. A pinned
+ * item is never overwritten or dropped.
+ *
+ * A value that is a near-duplicate of an item of its list, in either
+ * direction (`isNearDuplicate` one way or the other: "Building a pixel-art
+ * app" next to "Pixel-art app", and the reverse), keeps that item and its
+ * id, and the item only gets a new time if it is not pinned. A value with
+ * the same topic words as an item of another list (`isNearDuplicate` both
+ * ways: "Tears" as a project while it is an interest) is refused and
+ * changes nothing; the lists are looked at in PROFILE_LISTS order, so one
+ * update that proposes the same value for two lists keeps it in the first.
+ * A value that only overlaps partly with an item of another list is kept.
+ *
+ * At a list's cap the oldest unpinned item goes, and a list of pinned items
+ * only takes nothing new. `pinned` is never set here, and the result always
+ * fits in MAX_PROFILE_BYTES. `makeId` makes the id of a new item. `source`
+ * is where the update came from.
  */
 export function mergeProfile(
   current: Profile,
@@ -379,7 +393,13 @@ export function mergeProfile(
     for (const text of update[list] ?? []) {
       const value = accept(text);
       if (value === undefined) continue;
-      const index = merged[list].findIndex((item) => isNearDuplicate(value, item.value));
+      const elsewhere = PROFILE_LISTS.some(
+        (other) => other !== list && merged[other].some((item) => sameTopic(value, item.value)),
+      );
+      if (elsewhere) continue;
+      const index = merged[list].findIndex(
+        (item) => isNearDuplicate(value, item.value) || isNearDuplicate(item.value, value),
+      );
       const old = merged[list][index];
       if (old) {
         if (!old.pinned) merged[list][index] = { ...old, updatedAt: now };

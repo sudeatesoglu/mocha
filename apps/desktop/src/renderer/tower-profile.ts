@@ -1,5 +1,10 @@
 import type { ProfileEditProblem } from '@mocha/core';
-import type { ProfileField, ProfileItemView, ProfileView } from '../shared/profile.ts';
+import type {
+  ProfileField,
+  ProfileItemView,
+  ProfileReply,
+  ProfileView,
+} from '../shared/profile.ts';
 
 /**
  * What the Tower's Profile view shows (ADR-0016), as plain data and text, so
@@ -18,6 +23,17 @@ const PROFILE_OFF_TEXT_WITH_ITEMS =
   'Profile building is off, so nothing new is added. You can still change or delete what is here.';
 
 export const PROFILE_EMPTY_TEXT = 'Nothing yet. Mocha builds this from your chats.';
+
+/**
+ * After a delete: the profile and the memories are separate stores, so a
+ * memory about the same thing may stay and Mocha may still mention it. The
+ * text, and the link that opens What Mocha remembers.
+ */
+export const DELETED_NOTE_TEXT = 'Mocha may still have this in its memories.';
+export const DELETED_NOTE_LINK = 'See What Mocha remembers.';
+
+/** Whether the note shows: only after a delete that went through, not one that was refused. */
+export const showsDeletedNote = (reply: ProfileReply): boolean => reply.ok;
 
 const TITLES: Readonly<Record<ProfileField, string>> = {
   addressAs: 'Call you',

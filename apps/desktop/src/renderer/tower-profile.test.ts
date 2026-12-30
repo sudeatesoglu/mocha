@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { ProfileItemView, ProfileView } from '../shared/profile.ts';
 import {
+  DELETED_NOTE_LINK,
+  DELETED_NOTE_TEXT,
   itemNote,
   PROFILE_EMPTY_TEXT,
   PROFILE_NOTE,
@@ -8,6 +10,7 @@ import {
   profileGroups,
   profileLine,
   profileProblemText,
+  showsDeletedNote,
 } from './tower-profile.ts';
 
 const item = (
@@ -95,5 +98,22 @@ describe('texts', () => {
       expect(profileProblemText(reason).length).toBeGreaterThan(10);
     }
     expect(profileProblemText('too-many')).toContain('12');
+  });
+});
+
+describe('the note after a delete', () => {
+  it('says the memories are separate, and names the view to open', () => {
+    expect(`${DELETED_NOTE_TEXT} ${DELETED_NOTE_LINK}`).toBe(
+      'Mocha may still have this in its memories. See What Mocha remembers.',
+    );
+  });
+
+  it('shows after a delete that went through, not after a refused one', () => {
+    expect(showsDeletedNote({ ok: true, view: view() })).toBe(true);
+    expect(showsDeletedNote({ ok: false, reason: 'not-found' })).toBe(false);
+  });
+
+  it('is plain text, so nothing in it can be read as HTML', () => {
+    expect(DELETED_NOTE_TEXT + DELETED_NOTE_LINK).not.toMatch(/[<>&]/);
   });
 });

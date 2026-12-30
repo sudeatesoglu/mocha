@@ -671,9 +671,33 @@ describe('mergeProfile, near duplicates and generic words', () => {
     expect(merged.interests.map((it) => it.value)).toEqual(['Ravens', 'Rust']);
   });
 
-  it('adds a value that says more than the existing one', () => {
-    const current = withLists({ interests: [item('Rust')] });
-    expect(merge(current, { interests: ['Rust game engine'] }).interests).toHaveLength(2);
+  it('does not add a value that says more than a saved one, and keeps the saved id', () => {
+    const current = withLists({ interests: [item('Pixel-art app', { id: 'keep', updatedAt: 1 })] });
+    const merged = merge(current, { interests: ['Building a pixel-art app'] });
+    expect(merged.interests).toEqual([item('Pixel-art app', { id: 'keep', updatedAt: 9 })]);
+  });
+
+  it('does not add "Pixel-art app" next to a saved "Building a pixel-art app"', () => {
+    const current = withLists({
+      interests: [item('Building a pixel-art app', { id: 'keep', updatedAt: 1 })],
+    });
+    const merged = merge(current, { interests: ['Pixel-art app'] });
+    expect(merged.interests).toEqual([
+      item('Building a pixel-art app', { id: 'keep', updatedAt: 9 }),
+    ]);
+  });
+
+  it('adds a value that only overlaps partly with one in the same list', () => {
+    const current = withLists({ interests: [item('Rust game engine')] });
+    expect(merge(current, { interests: ['Rust web server'] }).interests).toHaveLength(2);
+  });
+
+  it('leaves a pinned item as it is when a wider value is proposed', () => {
+    const pinned = item('Pixel-art app', { pinned: true, updatedAt: 1 });
+    const merged = merge(withLists({ interests: [pinned] }), {
+      interests: ['Building a pixel-art app'],
+    });
+    expect(merged.interests).toEqual([pinned]);
   });
 
   it('covers Turkish word forms', () => {
@@ -688,9 +712,64 @@ describe('mergeProfile, near duplicates and generic words', () => {
     expect(merged.interests).toEqual([pinned]);
   });
 
-  it('only compares within the same list', () => {
-    const current = withLists({ dislikes: [item('Ravens')] });
-    expect(merge(current, { interests: ['Ravens'] }).interests).toHaveLength(1);
+  it('refuses a value that is already an item of another list, and changes nothing', () => {
+    const current = withLists({ interests: [item('Tears', { id: 'keep', updatedAt: 1 })] });
+    const merged = merge(current, { currentProjects: ['Tears'], dislikes: ['Tears'] });
+    expect(merged.currentProjects).toEqual([]);
+    expect(merged.dislikes).toEqual([]);
+    expect(merged.interests).toEqual([item('Tears', { id: 'keep', updatedAt: 1 })]);
+  });
+
+  it('refuses it across lists in other word forms too', () => {
+    const current = withLists({ interests: [item('Ravens')] });
+    expect(merge(current, { dislikes: ['Loves raven'] }).dislikes).toEqual([]);
+    const turkish = withLists({ interests: [item('Kuşlar')] });
+    expect(merge(turkish, { dislikes: ['Kuşları seviyor'] }).dislikes).toEqual([]);
+  });
+
+  it('keeps a value proposed for two lists in one update only in the first list', () => {
+    const merged = merge(emptyProfile(), {
+      currentProjects: ['Tears'],
+      interests: ['Tears'],
+      dislikes: ['Tears'],
+    });
+    expect(merged.interests.map((it) => it.value)).toEqual(['Tears']);
+    expect(merged.currentProjects).toEqual([]);
+    expect(merged.dislikes).toEqual([]);
+  });
+
+  it('refuses a value that is the same as a pinned item of another list, and leaves the pin', () => {
+    const pinned = item('Tears', { pinned: true, updatedAt: 1 });
+    const merged = merge(withLists({ interests: [pinned] }), { currentProjects: ['Tears'] });
+    expect(merged.interests).toEqual([pinned]);
+    expect(merged.currentProjects).toEqual([]);
+  });
+
+  it('saves a value that only overlaps partly with an item of another list', () => {
+    const current = withLists({ interests: [item('Pixel-art app')] });
+    const merged = merge(current, { currentProjects: ['Building a pixel-art app'] });
+    expect(merged.currentProjects.map((it) => it.value)).toEqual(['Building a pixel-art app']);
+    expect(merged.interests).toHaveLength(1);
+    const reverse = withLists({ currentProjects: [item('Building a pixel-art app')] });
+    expect(merge(reverse, { interests: ['Pixel-art app'] }).interests).toHaveLength(1);
+  });
+
+  it('does not let a refused value replace anything, nor touch the name', () => {
+    const current = withLists({
+      addressAs: item('Tears', { updatedAt: 1 }),
+      interests: [item('Tears', { updatedAt: 1 })],
+    });
+    const merged = merge(current, { currentProjects: ['Tears'] });
+    expect(merged).toEqual(current);
+  });
+
+  it("does not count the user's own edits in the Tower as proposals", () => {
+    const current = withLists({
+      interests: [item('Tears')],
+      currentProjects: [item('Pixel-art app', { id: 'p' })],
+    });
+    const result = editProfileItem(current, 'p', 'Tears', 5);
+    expect(result.ok && result.profile.currentProjects[0]?.value).toBe('Tears');
   });
 
   it('rejects a generic one-word value, but keeps a specific phrase', () => {

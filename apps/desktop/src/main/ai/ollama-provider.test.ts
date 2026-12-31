@@ -1,5 +1,12 @@
+import { chatPrompt, type Prompt, READ_CHUNK_CHARS, readPagePrompt } from '@mocha/core';
 import { describe, expect, it, vi } from 'vitest';
-import { createOllamaProvider, OLLAMA_URL, ollamaModels } from './ollama-provider.ts';
+import { CHAT_ANSWER_TOKENS, CHAT_BUDGET_TOKENS } from './chat-service.ts';
+import {
+  createOllamaProvider,
+  OLLAMA_CONTEXT_TOKENS,
+  OLLAMA_URL,
+  ollamaModels,
+} from './ollama-provider.ts';
 
 const PROMPT = {
   system: 'You are Mocha.',
@@ -63,7 +70,7 @@ describe('createOllamaProvider', () => {
       ],
       stream: true,
       think: false,
-      options: { num_predict: 50 },
+      options: { num_ctx: OLLAMA_CONTEXT_TOKENS, num_predict: 50 },
     });
   });
 
@@ -72,7 +79,11 @@ describe('createOllamaProvider', () => {
 
     await createOllamaProvider(fetch, 'm').answer({ ...PROMPT, temperature: 1 });
     const [, init] = fetch.mock.calls[0] as unknown as [string, RequestInit];
-    expect(JSON.parse(init.body as string).options).toEqual({ num_predict: 50, temperature: 1 });
+    expect(JSON.parse(init.body as string).options).toEqual({
+      num_ctx: OLLAMA_CONTEXT_TOKENS,
+      num_predict: 50,
+      temperature: 1,
+    });
   });
 
   it.each([
@@ -127,5 +138,66 @@ describe('createOllamaProvider', () => {
 
     expect((await answer).ok).toBe(false);
     expect(sent?.aborted).toBe(true);
+  });
+});
+
+describe('the context size', () => {
+  // Measured Turkish ran near three characters a token; two leaves room.
+  const tokens = ({ system, turns, maxTokens }: Prompt) =>
+    Math.ceil([system, ...turns.map(({ content }) => content)].join('').length / 2) + maxTokens;
+  const turkish = (length: number) =>
+    'Öğrendiklerimizi çalışırken düşünüyorum. '.repeat(200).slice(0, length);
+
+  it('holds the largest chat prompt and its answer', () => {
+    const prompt = chatPrompt({
+      message: turkish(2_000),
+      history: Array.from({ length: 20 }, () => ({ role: 'user' as const, content: turkish(400) })),
+      memories: Array.from({ length: 8 }, () => turkish(200)),
+      summaries: [turkish(600), turkish(600), turkish(600)],
+      budgetTokens: CHAT_BUDGET_TOKENS,
+      maxTokens: CHAT_ANSWER_TOKENS,
+    });
+
+    expect(tokens(prompt)).toBeLessThanOrEqual(OLLAMA_CONTEXT_TOKENS);
+  });
+
+  it('holds a chunk of a page and its answer', () => {
+    const prompt = readPagePrompt({}, turkish(READ_CHUNK_CHARS));
+
+    expect(tokens(prompt)).toBeLessThanOrEqual(OLLAMA_CONTEXT_TOKENS);
+  });
+});
+
+describe('how an answer ended', () => {
+  const answer = async (last: object) => {
+    const log = vi.fn();
+    const fetch = async () => ndjson({ message: { content: 'Secret answer.' } }, last);
+    const result = await createOllamaProvider(fetch, 'm', log).answer(PROMPT);
+    return { result, lines: log.mock.calls.map(([line]) => line as string) };
+  };
+
+  it('is logged as the reason and the token counts', async () => {
+    const { lines } = await answer({
+      done: true,
+      done_reason: 'length',
+      prompt_eval_count: 812,
+      eval_count: 50,
+    });
+
+    expect(lines).toEqual([
+      '[ai] ollama answer ended: reason=length promptTokens=812 answerTokens=50',
+    ]);
+  });
+
+  it.each([
+    ['missing', { done: true }],
+    ['odd', { done: true, done_reason: 'hi', prompt_eval_count: 'hi', eval_count: { text: 'hi' } }],
+  ])('keeps the answer and logs no text when the fields are %s', async (_name, last) => {
+    const { result, lines } = await answer(last);
+
+    expect(result).toEqual({ ok: true, text: 'Secret answer.' });
+    expect(lines).toEqual([
+      '[ai] ollama answer ended: reason=unknown promptTokens=unknown answerTokens=unknown',
+    ]);
   });
 });

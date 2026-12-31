@@ -13,6 +13,28 @@ import {
 export const OLLAMA_URL = 'http://127.0.0.1:11434';
 const LIST_TIMEOUT_MS = 3_000;
 
+/**
+ * The context asked for with every request. Without it Ollama picks its own
+ * (4,096 tokens on a 16 GB Mac) and cuts a longer prompt without an error.
+ * One value for all, since Ollama reloads the model when it changes. It holds
+ * the largest prompt Mocha builds at two characters a token, plus its answer.
+ */
+export const OLLAMA_CONTEXT_TOKENS = 8_192;
+
+/** Ollama's own words for why an answer ended; anything else is not logged. */
+const DONE_REASONS = ['stop', 'length', 'load', 'unload'];
+
+/** How an answer ended, as a log line: a known word and numbers, never text. */
+function ending(event: {
+  done_reason?: unknown;
+  prompt_eval_count?: unknown;
+  eval_count?: unknown;
+}) {
+  const reason = DONE_REASONS.find((known) => known === event.done_reason) ?? 'unknown';
+  const count = (value: unknown) => (Number.isSafeInteger(value) ? String(value) : 'unknown');
+  return `[ai] ollama answer ended: reason=${reason} promptTokens=${count(event.prompt_eval_count)} answerTokens=${count(event.eval_count)}`;
+}
+
 const messagesOf = (prompt: Prompt) => [
   { role: 'system', content: prompt.system },
   ...prompt.turns.map(({ role, content }) => ({ role, content })),
@@ -36,7 +58,11 @@ export async function ollamaModels(fetchFn: Fetch): Promise<string[] | null> {
 }
 
 /** Answers with `model` in Ollama, streaming its NDJSON reply. */
-export function createOllamaProvider(fetchFn: Fetch, model: string): AiProvider {
+export function createOllamaProvider(
+  fetchFn: Fetch,
+  model: string,
+  log: (line: string) => void = console.warn,
+): AiProvider {
   return {
     async answer(prompt, options = {}): Promise<AiResult> {
       let response: Response;
@@ -52,6 +78,7 @@ export function createOllamaProvider(fetchFn: Fetch, model: string): AiProvider 
             // nothing; Mocha needs only the answer. Others ignore it.
             think: false,
             options: {
+              num_ctx: OLLAMA_CONTEXT_TOKENS,
               num_predict: prompt.maxTokens,
               ...(prompt.temperature !== undefined && { temperature: prompt.temperature }),
             },
@@ -67,13 +94,21 @@ export function createOllamaProvider(fetchFn: Fetch, model: string): AiProvider 
       try {
         for await (const line of lines(response.body)) {
           if (!line.trim()) continue;
-          const event = JSON.parse(line) as { message?: { content?: unknown }; error?: unknown };
+          const event = JSON.parse(line) as {
+            message?: { content?: unknown };
+            error?: unknown;
+            done?: unknown;
+            done_reason?: unknown;
+            prompt_eval_count?: unknown;
+            eval_count?: unknown;
+          };
           if (event.error !== undefined) return { ok: false, problem: 'unavailable' };
           const piece = event.message?.content;
           if (typeof piece === 'string' && piece) {
             text += piece;
             options.onText?.(piece);
           }
+          if (event.done === true) log(ending(event));
         }
       } catch (error) {
         return {

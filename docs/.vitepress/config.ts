@@ -48,6 +48,7 @@ export default defineConfig({
           { text: 'Local API', link: '/api' },
           { text: 'Skins', link: '/skins' },
           { text: 'Checking the dev app', link: '/dev-check' },
+          { text: 'Comparing local models', link: '/chat-eval' },
           { text: 'Architecture decisions', link: '/adr/' },
         ],
       },

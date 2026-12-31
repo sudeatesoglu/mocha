@@ -13,6 +13,7 @@ export default defineConfig({
         '{packages,apps}/*/src/**/*.{ts,tsx}',
         'apps/*/scripts/dev-check/**/*.ts',
         'apps/*/scripts/check-fuses/**/*.ts',
+        'apps/*/scripts/chat-eval/**/*.ts',
       ],
       exclude: [
         '**/*.{test,spec}.{ts,tsx}',
@@ -26,6 +27,7 @@ export default defineConfig({
         // The harness's command line only wires the real machine into its modules.
         'apps/desktop/scripts/dev-check/index.ts',
         'apps/desktop/scripts/check-fuses/index.ts',
+        'apps/desktop/scripts/chat-eval/index.ts',
       ],
       reporter: ['text', 'html', 'lcov'],
       thresholds: {

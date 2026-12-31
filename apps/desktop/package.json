@@ -26,7 +26,8 @@
     "package": "electron-vite build && electron-builder --mac --publish never --config electron-builder.yml",
     "generate:readme-art": "node scripts/generate-readme-art.mjs",
     "generate:icon": "node scripts/generate-app-icon.mjs",
-    "dev-check": "node scripts/dev-check/index.ts"
+    "dev-check": "node scripts/dev-check/index.ts",
+    "chat-eval": "node scripts/chat-eval/index.ts"
   },
   "devDependencies": {
     "@mocha/core": "workspace:*",

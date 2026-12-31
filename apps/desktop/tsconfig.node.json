@@ -11,6 +11,7 @@
     "src/shared",
     "scripts/dev-check",
     "scripts/check-fuses",
+    "scripts/chat-eval",
     "*.config.ts"
   ]
 }

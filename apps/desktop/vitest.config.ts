@@ -10,6 +10,7 @@ export default mergeConfig(
         'src/**/*.{test,spec}.{ts,tsx}',
         'scripts/dev-check/**/*.test.ts',
         'scripts/check-fuses/**/*.test.ts',
+        'scripts/chat-eval/**/*.test.ts',
       ],
     },
   }),

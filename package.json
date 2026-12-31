@@ -28,6 +28,7 @@
     "dev": "pnpm --filter @mocha/desktop dev",
     "build": "pnpm --recursive --if-present build",
     "package": "pnpm --filter @mocha/desktop package",
+    "chat-eval": "pnpm --filter @mocha/desktop chat-eval",
     "typecheck": "tsc -p tsconfig.json && pnpm --recursive typecheck",
     "lint": "biome check --error-on-warnings .",
     "lint:fix": "biome check --write .",

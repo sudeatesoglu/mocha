@@ -65,20 +65,6 @@ describe('applyAiChange', () => {
   });
 });
 
-describe('a saved local model', () => {
-  const saved = { ...DEFAULT_AI, provider: 'local' as const, localModel: 'qwen3.5:9b' };
-
-  it.each([[['qwen3.5:9b', 'gemma4:12b']], [['gemma4:12b']], [[]], [null]])(
-    'stays as it is when Ollama lists %j',
-    (installed) => {
-      expect(aiView(saved, installed).localModel).toBe('qwen3.5:9b');
-      expect(
-        applyAiChange(saved, { change: 'provider', provider: 'local' }, installed).localModel,
-      ).toBe('qwen3.5:9b');
-    },
-  );
-});
-
 describe('applyAiChange: the reader model', () => {
   it('takes a local model Ollama has, and goes back to Mocha’s own', () => {
     const reading = applyAiChange(

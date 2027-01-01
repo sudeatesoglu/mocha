@@ -15,7 +15,7 @@ const LIST_TIMEOUT_MS = 3_000;
 
 /**
  * The context asked for with every request. Without it Ollama picks its own
- * (4,096 tokens on a 24 GB Mac) and cuts a longer prompt without an error.
+ * (4,096 tokens on a 16 GB Mac) and cuts a longer prompt without an error.
  * One value for all, since Ollama reloads the model when it changes. It holds
  * the largest prompt Mocha builds at two characters a token, plus its answer.
  */

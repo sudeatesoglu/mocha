@@ -15,7 +15,7 @@ If you chat with Mocha, `mocha.db` also keeps the chat for 90 days, a short summ
 
 ### When you answer a remark
 
-Mocha's remarks in its bubbles are kept in memory only, unless you answer one with **Answer** in the Tower. Then that remark, which may mention the page you were on, is saved with the chat in `mocha.db`, just before your message, once Mocha has replied. It is kept for 90 days like the rest of the chat, stays even if you later turn off **Let the chat see what you browse**, and goes when you delete that chat or choose **Forget everything**. Mocha sums up a chat without the remark and does not remember anything from it, though what you and Mocha say about it can be in the summary like any chat. With Claude as the model, the remark goes to Anthropic as part of the chat. If the answer fails or you stop it, nothing is saved.
+Mocha's remarks in its bubbles are kept in memory only, unless you answer one, with **Answer** in the Tower or by clicking its bubble. A click alone saves nothing. Then that remark, which may mention the page you were on, is saved with the chat in `mocha.db`, just before your message, once Mocha has replied. It is kept for 90 days like the rest of the chat, stays even if you later turn off **Let the chat see what you browse**, and goes when you delete that chat or choose **Forget everything**. Mocha sums up a chat without the remark and does not remember anything from it, though what you and Mocha say about it can be in the summary like any chat. With Claude as the model, the remark goes to Anthropic as part of the chat. If the answer fails or you stop it, nothing is saved.
 
 Deleting the files resets Mocha.
 

@@ -50,6 +50,7 @@ function setup() {
     browsing?: RecentPage[] | undefined;
     week?: DayNumbers[] | undefined;
     moment?: Moment;
+    heard?: () => void;
   } = {};
   const provider: AiProvider = {
     answer: vi.fn(async (prompt: Prompt, options?: { onText?: (piece: string) => void }) => {
@@ -67,6 +68,7 @@ function setup() {
     enabled: () => world.enabled,
     provider: () => (world.aiOff ? undefined : (world.problem ?? provider)),
     remark: said,
+    onAnswering: () => holder.heard?.(),
     context: () => ({
       ...(holder.browsing && { browsing: holder.browsing }),
       ...(holder.week && { week: holder.week }),
@@ -98,6 +100,9 @@ function setup() {
     },
     set moment(moment: Moment) {
       holder.moment = moment;
+    },
+    set heard(listener: () => void) {
+      holder.heard = listener;
     },
     set week(days: DayNumbers[] | undefined) {
       holder.week = days;
@@ -1039,5 +1044,14 @@ describe('answering a remark', () => {
       'I am Jane, and I like it',
       'Caw!',
     ]);
+  });
+
+  it('says when an answer starts and when it is done', async () => {
+    const seen: boolean[] = [];
+    s.heard = () => seen.push(s.chat.answering());
+
+    await s.chat.send('Which lamp?', noop);
+
+    expect(seen).toEqual([true, false]);
   });
 });

@@ -9,6 +9,11 @@
   margin: 0;
 }
 
+/* A click opens the chat on this line; only then does the bubble take one. */
+body[data-clickable] .bubble {
+  cursor: pointer;
+}
+
 /* It fades in, stays and fades out on its own; main closes the window after. */
 body[data-ready] .bubble {
   animation: speak var(--show-ms, 7000ms) ease both;

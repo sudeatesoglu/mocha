@@ -121,6 +121,8 @@ export interface ChatDeps {
     moment?: Pick<Present, 'doing' | 'tired' | 'saidLately'>;
   };
   now(): number;
+  /** Called when an answer starts being written, and when it is done. */
+  onAnswering?(): void;
   /** Mocha's remark the user chose to answer (#376), if one is pending. */
   remark?: {
     pending(): string | undefined;
@@ -154,6 +156,9 @@ export function createChatService(deps: ChatDeps) {
   let inFlight: AbortController | undefined;
 
   return {
+    /** Whether an answer is being written. */
+    answering: (): boolean => inFlight !== undefined,
+
     /** Stops the answer being written; true if there was one. */
     stop(): boolean {
       if (!inFlight) return false;
@@ -225,6 +230,7 @@ export function createChatService(deps: ChatDeps) {
       // The provider adds its own timeout to this signal.
       const stopper = new AbortController();
       inFlight = stopper;
+      deps.onAnswering?.();
       let result: Awaited<ReturnType<AiProvider['answer']>>;
       try {
         result = await provider.answer(prompt, {
@@ -233,6 +239,7 @@ export function createChatService(deps: ChatDeps) {
         });
       } finally {
         inFlight = undefined;
+        deps.onAnswering?.();
       }
       // Checked after the answer, so a stop that arrives as the model
       // finishes still keeps nothing.

@@ -158,3 +158,42 @@ describe('a line to answer', () => {
     expect(said.canAnswer()).toBe(false);
   });
 });
+
+describe('a named line to answer', () => {
+  it('can be chosen while it is held, fresh and unanswered', () => {
+    let now = 0;
+    const said = createSaidLately(() => now);
+    const one = said.add('One.');
+    said.add('Two.');
+
+    expect(said.choose(one)).toBe(true);
+    expect(said.pending()).toBe('One.');
+
+    said.answered('One.');
+    expect(said.canAnswer(one)).toBe(false);
+
+    const three = said.add('Three.');
+    now = SAID_LATELY_MS;
+    expect(said.choose(three)).toBe(false);
+  });
+
+  it('is gone once forgotten, or pushed out by newer ones', () => {
+    const said = createSaidLately(() => 0);
+    const first = said.add('First.');
+    for (const text of ['Second.', 'Third.', 'Fourth.']) said.add(text);
+    expect(said.canAnswer(first)).toBe(false);
+
+    const last = said.add('Last.');
+    said.clear();
+    expect(said.choose(last)).toBe(false);
+  });
+
+  it('is what a line written later hands back, unless forgotten meanwhile', () => {
+    const said = createSaidLately(() => 0);
+    expect(said.canAnswer(said.later()('Written.'))).toBe(true);
+
+    const late = said.later();
+    said.clear();
+    expect(late('Too late.')).toBeUndefined();
+  });
+});

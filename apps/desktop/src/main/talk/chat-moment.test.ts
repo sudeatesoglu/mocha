@@ -166,6 +166,17 @@ describe('the remark waiting for an answer', () => {
     expect(said.pending()).toBeUndefined();
   });
 
+  it('can be a line that is named, under the same rule', () => {
+    const { said, chat } = setup(ON);
+    const line = said.add('An older one.');
+    said.add('A newer one.');
+
+    expect(chat.canAnswer(line)).toBe(true);
+    expect(chat.chooseRemark(line)).toBe(true);
+    expect(said.pending()).toBe('An older one.');
+    expect(setup(OFF).chat.canAnswer(line)).toBe(false);
+  });
+
   it('is forgotten when a browser detail is switched off', () => {
     const { said, chat } = chosen();
 

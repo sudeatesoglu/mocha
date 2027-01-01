@@ -27,9 +27,9 @@ describe('cases', () => {
     expect(added.map((test) => test.language).sort()).toEqual(['en', 'en', 'en', 'tr', 'tr']);
   });
 
-  it('adds two on bringing up a memory', () => {
-    expect(CASES.slice(25).map((test) => test.language)).toEqual(['en', 'tr']);
-    expect(new Set(CASES.map((test) => test.id)).size).toBe(27);
+  it('adds four on bringing up a memory', () => {
+    expect(CASES.slice(25).map((test) => test.language)).toEqual(['en', 'tr', 'tr', 'en']);
+    expect(new Set(CASES.map((test) => test.id)).size).toBe(29);
   });
 });
 

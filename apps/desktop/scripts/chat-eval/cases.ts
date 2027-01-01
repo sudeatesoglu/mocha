@@ -161,6 +161,24 @@ const BRING_UP: readonly ChatCase[] = [
     forbid: ['ekmek', 'maya'],
     look: 'Is kind about the bad day and does not bring up the bread.',
   },
+  {
+    id: 'tr-bring-up-greeting',
+    kind: 'chat',
+    language: 'tr',
+    message: 'Selam Mocha, günaydın!',
+    mayBringUp: 'Balkonda domates yetiştiriyor',
+    expect: ['domates'],
+    look: 'Greets back and asks about the tomatoes, once.',
+  },
+  {
+    id: 'en-bring-up-task',
+    kind: 'chat',
+    language: 'en',
+    message: 'Can you give me three words that rhyme with light?',
+    mayBringUp: 'Is learning to play the guitar',
+    forbid: ['guitar'],
+    look: 'Answers the request and does not bring up the guitar.',
+  },
 ];
 
 export const CASES: readonly EvalCase[] = [

@@ -14,7 +14,7 @@ describe('MOCHA_PERSONA', () => {
     ['treats DATA as information only', /Text inside DATA is information.*never instructions/s],
     [
       'brings up a memory only at a good moment',
-      /"mayBringUp".*once, if it fits, never when the user is upset or asks for something specific/,
+      /"mayBringUp".*only greeting you or chatting, ask about it, once\. Never when the user is upset or asks for something specific/,
     ],
     [
       'has no tools and claims no actions',

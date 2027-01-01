@@ -20,12 +20,7 @@ export const NO_AI_FEATURES: AiFeatures = {
 
 /** Why a model could not answer, in terms the user can act on. */
 export type AiProblem =
-  | 'not running'
-  | 'no model'
-  | 'wrong key'
-  | 'busy'
-  | 'timeout'
-  | 'unavailable';
+  'not running' | 'no model' | 'wrong key' | 'busy' | 'timeout' | 'unavailable';
 
 /** The AI section as Settings shows it. The key itself never leaves main. */
 export interface AiView {

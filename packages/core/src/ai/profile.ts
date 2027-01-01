@@ -447,8 +447,7 @@ export type ProfileEditProblem =
   | 'too-big';
 
 export type ProfileEditResult =
-  | { ok: true; profile: Profile }
-  | { ok: false; reason: ProfileEditProblem };
+  { ok: true; profile: Profile } | { ok: false; reason: ProfileEditProblem };
 
 /** The profile with `change` applied to the item `id`; undefined when no item has that id. */
 function changeItem(

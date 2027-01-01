@@ -19,7 +19,7 @@ Run it on Node 24, from `apps/desktop` (the app is started from there).
 pnpm dev-check start [--look baby|adult] [--perch] [--sounds] [--browser]
 pnpm dev-check comment <folder>
 pnpm dev-check inject <folder> <script.json>
-pnpm dev-check capture <folder> [--seconds N] [--every MS]
+pnpm dev-check capture <folder> [--seconds N] [--every MS] [--page comment]
 pnpm dev-check stop <folder>
 pnpm dev-check clean <folder>
 ```
@@ -68,6 +68,13 @@ Mocha comments when the extension tells it about a page. A run has no extension,
 - The token is in the run folder's `settings.json` and in the request. No command prints it, and `clean` deletes it with the folder.
 - The port is a random one above 49151, never Mocha's usual one, so a real extension stays paired with the real app.
 - It works on a development run only.
+- The bubble is a window of its own, so a plain `capture` does not show it. `capture <folder> --page comment` waits up to `--seconds` for that window to show words, takes screenshots of it until it closes, and fails when no comment shows. Start it right after `comment`.
+
+### The CI job
+
+The second job of `.github/workflows/smoke.yml`, **Dev-check with a comment on macOS**, does all of this on a macOS runner, so that the development app need not be started on a developer's machine. It runs for the same pull requests as the packaged smoke job and is not a required check. It starts the app with `--browser`, runs `comment`, captures the bubble, plays a short cursor script while capturing Mocha, then stops and cleans the run, also when a step failed, and fails when a process is left.
+
+The screenshots (`comment-000.png`, `pet-000.png` and so on) and the commands' output are uploaded as the `dev-check-comment` artifact (kept 7 days), only when `scan <folder> --run <run folder>` passes: on top of the checks above, no file may hold the run's pairing token, which the scan reads from the run's settings and never prints. The job has no secrets, and AI is off in a run, so it calls no model.
 
 ## A cursor script
 

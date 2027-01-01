@@ -94,6 +94,23 @@ describe('debuggerUrl', () => {
     expect(debuggerUrl(list, 9223, 'page')).toBe('ws://127.0.0.1:9223/b');
   });
 
+  it('takes the target of one page by its file name', () => {
+    const page = (url: unknown, path: string) => ({
+      type: 'page',
+      url,
+      webSocketDebuggerUrl: `ws://127.0.0.1:9223/${path}`,
+    });
+    const list = JSON.stringify([
+      page(undefined, 'a'),
+      page('not a url', 'b'),
+      page('http://localhost:5173/index.html', 'c'),
+      page('http://localhost:5173/comment.html?x=1', 'd'),
+    ]);
+
+    expect(debuggerUrl(list, 9223, 'page', 'comment.html')).toBe('ws://127.0.0.1:9223/d');
+    expect(() => debuggerUrl(list, 9223, 'page', 'tower.html')).toThrow('nothing to talk to');
+  });
+
   it('refuses when there is nothing to talk to', () => {
     expect(() => debuggerUrl('[]', 9229)).toThrow('nothing to talk to');
     expect(() => debuggerUrl('{}', 9229)).toThrow('nothing to talk to');

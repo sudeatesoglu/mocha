@@ -73,7 +73,7 @@ export const postContext: Post = (port, token, body) =>
   });
 
 /** The port and token in a run's settings, as the app last wrote them. */
-function pairingOf(settings: string): RunPairing {
+export function pairingOf(settings: string): RunPairing {
   let browser: { allowed?: unknown; port?: unknown; token?: unknown } | undefined;
   try {
     browser = (JSON.parse(settings) as { browser?: typeof browser }).browser;

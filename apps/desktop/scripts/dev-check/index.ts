@@ -26,7 +26,7 @@ import { readAsarFile } from './asar.ts';
 import { capture } from './capture.ts';
 import { checkPackaged, stopRun } from './check.ts';
 import { collect } from './collect.ts';
-import { newRunPairing, postContext, sendComment } from './comment.ts';
+import { newRunPairing, pairingOf, postContext, sendComment } from './comment.ts';
 import { settingsFixture } from './fixture.ts';
 import { injectScript } from './inject.ts';
 import { connectVerified, type DebugDeps, type SocketLike } from './inspector.ts';
@@ -219,7 +219,13 @@ if (command.kind === 'start') {
     outDir,
     files: await capture(
       { ...debug, ...clock, writeFile: (path, data) => writeFileSync(path, data) },
-      { port, outDir, seconds: command.seconds, everyMs: command.everyMs },
+      {
+        port,
+        outDir,
+        seconds: command.seconds,
+        everyMs: command.everyMs,
+        ...(command.page && { page: command.page }),
+      },
     ),
   });
 } else if (command.kind === 'check-packaged') {
@@ -235,12 +241,19 @@ if (command.kind === 'start') {
   const names = readdirSync(command.dir, { recursive: true, encoding: 'utf8' }).filter((name) =>
     statSync(`${command.dir}/${name}`).isFile(),
   );
+  const token =
+    command.run === undefined
+      ? undefined
+      : pairingOf(
+          readFileSync(`${assertRunFolder(folderFs, command.run, tmpdir())}/settings.json`, 'utf8'),
+        ).token;
   const problems = scanFiles(
-    names.map((name) =>
-      name.endsWith('.png')
-        ? { name }
-        : { name, text: readFileSync(`${command.dir}/${name}`, 'utf8') },
-    ),
+    names.map((name) => ({
+      name,
+      ...(!name.endsWith('.png') && { text: readFileSync(`${command.dir}/${name}`, 'utf8') }),
+      bytes: readFileSync(`${command.dir}/${name}`, 'latin1'),
+    })),
+    token,
   );
   if (problems.length > 0) {
     process.stderr.write(`${problems.join('\n')}\n`);

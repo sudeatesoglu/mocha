@@ -115,6 +115,16 @@ describe('parseArgs: inject and capture', () => {
     expect(parseArgs(argv)).toEqual({ kind: 'error', message });
   });
 
+  it('reads capture of the comment bubble', () => {
+    expect(parseArgs(['capture', '/tmp/x', '--page', 'comment', '--seconds', '20'])).toEqual({
+      kind: 'capture',
+      folder: '/tmp/x',
+      seconds: 20,
+      everyMs: 200,
+      page: 'comment',
+    });
+  });
+
   it('reads capture with its defaults, or with seconds and every in any order', () => {
     expect(parseArgs(['capture', '/tmp/x'])).toEqual({
       kind: 'capture',
@@ -136,6 +146,8 @@ describe('parseArgs: inject and capture', () => {
     [['capture', '/tmp/x', '--loud', '1'], 'unknown argument "--loud"'],
     [['capture', '/tmp/x', '--seconds'], '--seconds needs a number'],
     [['capture', '/tmp/x', '--every', 'fast'], '--every needs a number'],
+    [['capture', '/tmp/x', '--page', 'tower'], '--page needs comment'],
+    [['capture', '/tmp/x', '--page'], '--page needs comment'],
   ])('refuses %j', (argv, message) => {
     expect(parseArgs(argv)).toEqual({ kind: 'error', message });
   });
@@ -242,12 +254,20 @@ describe('parseArgs: check-packaged', () => {
 describe('parseArgs: scan', () => {
   it('takes one folder', () => {
     expect(parseArgs(['scan', '/tmp/out'])).toEqual({ kind: 'scan', dir: '/tmp/out' });
+    expect(parseArgs(['scan', '/tmp/out', '--run', '/tmp/r'])).toEqual({
+      kind: 'scan',
+      dir: '/tmp/out',
+      run: '/tmp/r',
+    });
   });
 
   it.each([
     [[], 'scan needs a folder'],
     [['--x'], 'scan needs a folder'],
     [['/a', '/b'], 'scan takes one folder'],
+    [['/a', '--run'], '--run needs a run folder'],
+    [['/a', '--run', '--x'], '--run needs a run folder'],
+    [['/a', '--run', '/b', '/c'], 'scan takes one folder'],
   ])('refuses %j', (rest, message) => {
     expect(parseArgs(['scan', ...rest])).toEqual({ kind: 'error', message });
   });

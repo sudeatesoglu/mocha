@@ -54,6 +54,14 @@ describe('createSettingsStore', () => {
       });
     });
 
+    it('reads a saved local model as it was chosen', async () => {
+      const { files } = memoryFiles('{"ai":{"provider":"local","localModel":"qwen3.5:9b"}}');
+
+      await expect(createSettingsStore(PATH, files, logger).load()).resolves.toMatchObject({
+        ai: { localModel: 'qwen3.5:9b' },
+      });
+    });
+
     describe('the chat week switch (ADR-0013)', () => {
       const load = async (features: unknown) => {
         const { files } = memoryFiles(JSON.stringify({ ai: { provider: 'local', features } }));

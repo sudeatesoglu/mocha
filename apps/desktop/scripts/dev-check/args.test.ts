@@ -25,6 +25,27 @@ describe('parseArgs: start', () => {
     });
   });
 
+  it('reads --browser, for a development run only', () => {
+    expect(parseArgs(['start', '--browser'])).toEqual({
+      kind: 'start',
+      perch: false,
+      sounds: false,
+      browser: true,
+    });
+    expect(parseArgs(['start-packaged', 'Mocha Smoke.app', '--browser'])).toEqual({
+      kind: 'error',
+      message: 'unknown argument "--browser"',
+    });
+  });
+
+  it('reads comment with one folder', () => {
+    expect(parseArgs(['comment', '/tmp/mocha-check-a'])).toEqual({
+      kind: 'comment',
+      folder: '/tmp/mocha-check-a',
+    });
+    expect(parseArgs(['comment'])).toEqual({ kind: 'error', message: 'comment needs a folder' });
+  });
+
   it('refuses an unknown look', () => {
     expect(parseArgs(['start', '--look', 'raven'])).toEqual({
       kind: 'error',

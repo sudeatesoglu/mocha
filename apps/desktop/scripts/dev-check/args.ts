@@ -8,6 +8,8 @@ export type Command =
       readonly look?: FixtureLook;
       readonly perch: boolean;
       readonly sounds: boolean;
+      /** The browser companion on, so `comment` can be used. */
+      readonly browser?: true;
     }
   | {
       readonly kind: 'start-packaged';
@@ -18,6 +20,7 @@ export type Command =
       readonly sounds: boolean;
     }
   | { readonly kind: 'stop'; readonly folder: string }
+  | { readonly kind: 'comment'; readonly folder: string }
   | { readonly kind: 'clean'; readonly folder: string }
   | { readonly kind: 'inject'; readonly folder: string; readonly script: string }
   | {
@@ -39,7 +42,7 @@ export type Command =
   | { readonly kind: 'error'; readonly message: string };
 
 export const USAGE =
-  'usage: pnpm dev-check start [--look baby|adult] [--perch] [--sounds] | start-packaged <Mocha Smoke.app> [--look baby|adult] [--perch] [--sounds] [--origin app|file] | check-packaged <folder> [--seconds N] | scan <dir> | collect <folder> <outDir> --label baby|adult --check <file> --bundle <app> | stop <folder> | clean <folder> | inject <folder> <script.json> | capture <folder> [--seconds N] [--every MS]';
+  'usage: pnpm dev-check start [--look baby|adult] [--perch] [--sounds] [--browser] | comment <folder> | start-packaged <Mocha Smoke.app> [--look baby|adult] [--perch] [--sounds] [--origin app|file] | check-packaged <folder> [--seconds N] | scan <dir> | collect <folder> <outDir> --label baby|adult --check <file> --bundle <app> | stop <folder> | clean <folder> | inject <folder> <script.json> | capture <folder> [--seconds N] [--every MS]';
 
 /** The defaults of `capture`. */
 export const DEFAULT_SECONDS = 10;
@@ -50,7 +53,7 @@ const error = (message: string): Command => ({ kind: 'error', message });
 /** Reads the arguments after `dev-check`; a mistake is an error to print, never a guess. */
 export function parseArgs(argv: readonly string[]): Command {
   const [command, ...rest] = argv;
-  if (command === 'stop' || command === 'clean') {
+  if (command === 'stop' || command === 'clean' || command === 'comment') {
     const [folder, ...extra] = rest;
     if (folder === undefined || folder.startsWith('--')) return error(`${command} needs a folder`);
     if (extra.length > 0) return error(`${command} takes one folder`);
@@ -86,11 +89,13 @@ export function parseArgs(argv: readonly string[]): Command {
   let look: FixtureLook | undefined;
   let perch = false;
   let sounds = false;
+  let browser = false;
   let origin: Origin = 'app';
   for (let index = 0; index < rest.length; index += 1) {
     const arg = rest[index];
     if (arg === '--perch') perch = true;
     else if (arg === '--sounds') sounds = true;
+    else if (arg === '--browser' && app === undefined) browser = true;
     else if (arg === '--origin' && app !== undefined) {
       const value = rest[index + 1];
       if (!ORIGINS.includes(value as Origin)) return error('--origin needs app or file');
@@ -106,7 +111,7 @@ export function parseArgs(argv: readonly string[]): Command {
   }
   const options = look === undefined ? { perch, sounds } : { look, perch, sounds };
   return app === undefined
-    ? { kind: 'start', ...options }
+    ? { kind: 'start', ...options, ...(browser && { browser }) }
     : { kind: 'start-packaged', app, origin, ...options };
 }
 

@@ -1,8 +1,9 @@
 // The command line of the dev-check harness (Node 24):
-// pnpm dev-check <start|stop|clean|inject|capture> ...
+// pnpm dev-check <start|stop|clean|inject|capture|comment> ...
 // Development only; it never ships. It wires the real machine into the modules next to it,
 // which hold the rules and are unit-tested; keep logic out of this file.
 import { execFileSync, spawn } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import {
   appendFileSync,
   closeSync,
@@ -25,6 +26,7 @@ import { readAsarFile } from './asar.ts';
 import { capture } from './capture.ts';
 import { checkPackaged, stopRun } from './check.ts';
 import { collect } from './collect.ts';
+import { newRunPairing, postContext, sendComment } from './comment.ts';
 import { settingsFixture } from './fixture.ts';
 import { injectScript } from './inject.ts';
 import { connectVerified, type DebugDeps, type SocketLike } from './inspector.ts';
@@ -146,6 +148,7 @@ if (command.kind === 'start') {
       ...(command.look === undefined ? {} : { look: command.look }),
       perch: command.perch,
       sounds: command.sounds,
+      ...(command.browser && { browser: newRunPairing(randomBytes) }),
     }),
   );
   out({ folder, ...(await startVerified(deps, { folder }, () => checked(folder))) });
@@ -198,6 +201,13 @@ if (command.kind === 'start') {
   } finally {
     rpc.close();
   }
+} else if (command.kind === 'comment') {
+  const folder = assertRunFolder(folderFs, command.folder, tmpdir());
+  const page = await sendComment(
+    { ...deps, verify: () => checked(folder), post: postContext, random: randomBytes },
+    folder,
+  );
+  out({ reported: page });
 } else if (command.kind === 'capture') {
   const folder = assertRunFolder(folderFs, command.folder, tmpdir());
   const port = await capturePort({ ...deps, targets: () => listTargets(debug) }, folder, () =>

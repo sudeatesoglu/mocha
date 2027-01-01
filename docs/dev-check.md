@@ -10,13 +10,14 @@ Run it on Node 24, from `apps/desktop` (the app is started from there).
 - **A proof, not a promise.** After the app starts, the harness asks it over the inspector where its data folder is. If that is not the run folder, it stops what it started and reports an error. Before `start` finishes, and before every `inject` and `capture`, it also reads who listens on 9223 and 9229 and refuses unless every listener is a process the run recorded, so another browser with remote debugging on one of those ports is never connected to or captured.
 - **The loopback only.** The inspector listens on `127.0.0.1:9229` and the screenshot debugger on `127.0.0.1:9223`. The harness has no option for another host, refuses a debugger address that is not on 127.0.0.1, and stops the run if either port listens on more than the loopback. If either port is already in use, `start` starts nothing.
 - **Its own processes.** `start` writes down every process it started, with each one's start time. `stop` stops only a recorded process whose start time still matches, one at a time, children first. A process number the system reused later has another start time and is left alone, and the same goes for anything else on the machine, such as Ollama. If the main process dies and leaves its children running, `stop` still stops them, and `clean` refuses to delete the folder while any of them is alive.
-- **No keychain, no accounts.** The settings the harness writes have no AI key, no browser companion and no cloud provider, so nothing asks for the keychain. Reduce motion is a system setting that a run cannot change.
+- **No keychain, no accounts.** The settings the harness writes have no AI key and no cloud provider, so nothing asks for the keychain. The browser companion is off unless the run is started with `--browser`. Reduce motion is a system setting that a run cannot change.
 - **The installed Mocha.** If it is running, `start` prints a line saying two Mochas will be on screen, then goes on. The lock is per data folder, so the two do not collide.
 
 ## Commands
 
 ```sh
-pnpm dev-check start [--look baby|adult] [--perch] [--sounds]
+pnpm dev-check start [--look baby|adult] [--perch] [--sounds] [--browser]
+pnpm dev-check comment <folder>
 pnpm dev-check inject <folder> <script.json>
 pnpm dev-check capture <folder> [--seconds N] [--every MS]
 pnpm dev-check stop <folder>
@@ -58,6 +59,15 @@ The job has no secrets and no signing variable, a read-only token, pinned action
 `collect <folder> <outDir> --label baby|adult --check <file> --bundle <app>` adds one look to the artifact: the check's JSON to `summary.log`, and the screenshots as `adult-000.png`, `baby-000.png` and so on. It replaces only the exact run folder, the exact bundle path and the home folder with `<run>`, `<bundle>` and `~`. `scan` then fails the job on anything that is left in a file name or in the text of a file: an email address, a `/Users/` path or a private IP address (10/8, 172.16/12, 192.168/16, 169.254/16; 127.0.0.1 is allowed). It names the file and the kind, never the value.
 
 The workflow uses the default origin, `app`, so the job fails unless every window loads from `app://mocha/` (#287).
+
+## A comment on a page
+
+Mocha comments when the extension tells it about a page. A run has no extension, so `start --browser` turns the browser companion on in the run's own settings, with a port and a token made for that run, and `comment <folder>` reports a made-up video page to the app's local API, the way the extension does. Mocha shows one of its own lines about five seconds later (AI is off in a run), or twenty seconds after its last comment; capture for long enough to see it. Each report is a new site, so each call can bring a new comment.
+
+- The request goes to `127.0.0.1` only, and only when the app on the debug ports uses the run folder and every process listening on the API's port is one the run started. Anything else, and nothing is sent, so the installed Mocha is never told anything.
+- The token is in the run folder's `settings.json` and in the request. No command prints it, and `clean` deletes it with the folder.
+- The port is a random one above 49151, never Mocha's usual one, so a real extension stays paired with the real app.
+- It works on a development run only.
 
 ## A cursor script
 

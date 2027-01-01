@@ -12,7 +12,7 @@ The model runs on your Mac and nothing leaves it.
 2. Download a model in Terminal, for example `ollama pull qwen3.5:9b`.
 3. In **Settings → AI**, choose **On this computer, with Ollama** and pick the model.
 
-Bigger models write more natural replies but need more memory. On a Mac with 16 GB of memory or more, `qwen3.5:9b` wrote Mocha's liveliest comments in our tests, in about three seconds. With 8 GB, `qwen3.5:4b` is quicker, with odder lines now and then. The first answer after Ollama loads a model can take several seconds. If a comment is not ready within ten seconds, Mocha says one of its own lines instead.
+Bigger models write more natural replies but need more memory. On a Mac with 16 GB of memory or more, `qwen3.5:9b` wrote Mocha's liveliest comments in our tests, in about three seconds. With 8 GB, `qwen3.5:4b` is quicker, with odder lines now and then. Mocha asks Ollama for a context of 8,192 tokens, so a long chat is not cut off; a loaded model takes a little more memory for it (about 0.25 GB with `qwen3.5:9b`). For a very long chat, only the newest part is summed up. The first answer after Ollama loads a model can take several seconds. If a comment is not ready within ten seconds, Mocha says one of its own lines instead.
 
 ### Claude, with your own API key
 

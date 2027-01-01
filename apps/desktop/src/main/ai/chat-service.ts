@@ -53,6 +53,8 @@ export type ChatReply = { ok: true; text: string } | { ok: false; problem: ChatP
 /** A chat prompt's size: enough for memories, summaries and the talk so far. */
 export const CHAT_BUDGET_TOKENS = 3_000;
 export const CHAT_ANSWER_TOKENS = 400;
+/** How much of an ended chat is summed up, in characters: its newest turns. */
+export const SUMMARY_BUDGET_CHARS = 10_000;
 export const MAX_CHAT_ANSWER_CHARS = 1_200;
 /** How many past chats the Tower lists. */
 export const PAST_CHATS = 50;
@@ -61,6 +63,21 @@ const RECALLED = 8;
 const SUMMARIES = 3;
 /** Turns of the conversation going on that may go into a prompt. */
 const HISTORY = 20;
+
+/**
+ * The newest turns that fit the summary's budget, oldest first. A long chat
+ * would not fit a local model's context, and Ollama would cut it silently.
+ */
+function newestTurns(turns: readonly ChatTurn[]): ChatTurn[] {
+  let room = SUMMARY_BUDGET_CHARS;
+  let from = turns.length;
+  for (const turn of [...turns].reverse()) {
+    room -= JSON.stringify(turn).length;
+    if (room < 0) break;
+    from--;
+  }
+  return turns.slice(from);
+}
 
 export interface ChatDeps {
   memory: MemoryRepository;
@@ -199,7 +216,7 @@ export function createChatService(deps: ChatDeps) {
       const learned: string[] = [];
       if (typeof provider !== 'string') {
         for (const { id, turns } of deps.memory.toSummarize(now, limit)) {
-          const result = await provider.answer(summaryPrompt(turns));
+          const result = await provider.answer(summaryPrompt(newestTurns(turns)));
           const text = result.ok ? result.text : '';
           const parsed = parseSummary(text);
           // A failed summary is tried again next time.

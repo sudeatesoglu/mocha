@@ -22,7 +22,17 @@ describe('towerView', () => {
     const onBreak: BreakState = { phase: 'onBreak', startedAt: now, endsAt: now, workStartedAt: 0 };
 
     expect(
-      towerView({ needs, breaks: onBreak, finds: none, look: BARE_LOOK, room: EMPTY_ROOM }, now),
+      towerView(
+        {
+          needs,
+          breaks: onBreak,
+          finds: none,
+          look: BARE_LOOK,
+          room: EMPTY_ROOM,
+          canAnswer: false,
+        },
+        now,
+      ),
     ).toEqual({
       mood: 62,
       energy: 20,
@@ -44,6 +54,7 @@ describe('towerView', () => {
       wardrobe: { items: [], toFind: 5 },
       room: EMPTY_ROOM,
       timeOfDay: 'day',
+      canAnswer: false,
       decor: { items: [], toFind: 6 },
     });
   });
@@ -57,6 +68,7 @@ describe('towerView', () => {
           finds: none,
           look: BARE_LOOK,
           room: EMPTY_ROOM,
+          canAnswer: false,
         },
         now,
       ),
@@ -76,13 +88,27 @@ describe('towerView', () => {
 
     expect(
       towerView(
-        { needs: startNeeds(now), breaks: onBreak, finds: none, look: BARE_LOOK, room: EMPTY_ROOM },
+        {
+          needs: startNeeds(now),
+          breaks: onBreak,
+          finds: none,
+          look: BARE_LOOK,
+          room: EMPTY_ROOM,
+          canAnswer: false,
+        },
         now + 30_000,
       ).breakMinutesLeft,
     ).toBe(10);
     expect(
       towerView(
-        { needs: startNeeds(now), breaks: onBreak, finds: none, look: BARE_LOOK, room: EMPTY_ROOM },
+        {
+          needs: startNeeds(now),
+          breaks: onBreak,
+          finds: none,
+          look: BARE_LOOK,
+          room: EMPTY_ROOM,
+          canAnswer: false,
+        },
         now + 12 * MINUTE,
       ).breakMinutesLeft,
     ).toBe(0);
@@ -94,6 +120,7 @@ describe('towerView', () => {
           finds: none,
           look: BARE_LOOK,
           room: EMPTY_ROOM,
+          canAnswer: false,
         },
         now,
       ).breakMinutesLeft,
@@ -116,6 +143,7 @@ describe('towerView', () => {
           finds: none,
           look: BARE_LOOK,
           room: EMPTY_ROOM,
+          canAnswer: false,
         },
         now,
       ).focusMinutesLeft,
@@ -128,6 +156,7 @@ describe('towerView', () => {
           finds: none,
           look: BARE_LOOK,
           room: EMPTY_ROOM,
+          canAnswer: false,
         },
         now + 24 * MINUTE + 1,
       ).focusMinutesLeft,
@@ -140,6 +169,7 @@ describe('towerView', () => {
           finds: none,
           look: BARE_LOOK,
           room: EMPTY_ROOM,
+          canAnswer: false,
         },
         now + 26 * MINUTE,
       ).focusMinutesLeft,
@@ -152,6 +182,7 @@ describe('towerView', () => {
           finds: none,
           look: BARE_LOOK,
           room: EMPTY_ROOM,
+          canAnswer: false,
         },
         now,
       ).focusMinutesLeft,
@@ -177,6 +208,7 @@ describe('towerView', () => {
           finds: finds,
           look: BARE_LOOK,
           room: EMPTY_ROOM,
+          canAnswer: false,
         },
         now,
       ).finds,
@@ -199,6 +231,7 @@ describe('towerView', () => {
           finds: finds,
           look: BARE_LOOK,
           room: EMPTY_ROOM,
+          canAnswer: false,
         },
         tomorrow,
       ).finds.waiting,
@@ -219,6 +252,7 @@ describe('towerView', () => {
           finds: complete,
           look: BARE_LOOK,
           room: EMPTY_ROOM,
+          canAnswer: false,
         },
         now,
       ).finds,
@@ -241,7 +275,14 @@ describe('towerView', () => {
     const look = { neck: 'redScarf', hat: null } as const;
 
     const view = towerView(
-      { needs: startNeeds(now), breaks: startWorking(now), finds, look, room: EMPTY_ROOM },
+      {
+        needs: startNeeds(now),
+        breaks: startWorking(now),
+        finds,
+        look,
+        room: EMPTY_ROOM,
+        canAnswer: false,
+      },
       now,
     );
 
@@ -266,10 +307,18 @@ describe('towerView', () => {
     const room = { ...EMPTY_ROOM, shelf: 'bookStack' } as const;
 
     const view = towerView(
-      { needs: startNeeds(now), breaks: startWorking(now), finds, look: BARE_LOOK, room },
+      {
+        needs: startNeeds(now),
+        breaks: startWorking(now),
+        finds,
+        look: BARE_LOOK,
+        room,
+        canAnswer: true,
+      },
       now,
     );
 
+    expect(view.canAnswer).toBe(true);
     expect(view.room).toBe(room);
     expect(view.decor).toEqual({
       items: [
@@ -288,6 +337,7 @@ describe('towerView', () => {
       finds: none,
       look: BARE_LOOK,
       room: EMPTY_ROOM,
+      canAnswer: false,
     };
 
     expect([6, 12, 18, 23].map((hour) => towerView(state, at(hour)).timeOfDay)).toEqual([

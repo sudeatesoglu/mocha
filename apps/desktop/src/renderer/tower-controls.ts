@@ -28,6 +28,7 @@ export function towerControls(view: TowerView) {
       disabled: view.paused,
     },
     finds: findsControls(view.finds),
+    answer: { hidden: !view.canAnswer },
     wardrobe: wardrobeControls(view.wardrobe),
     room: roomControls(view.decor),
     status: resting

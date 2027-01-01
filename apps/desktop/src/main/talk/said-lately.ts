@@ -17,8 +17,8 @@ export interface SaidLine {
  * (ADR-0013). Only a line the user answers is saved, by the chat (#376).
  *
  * One can be answered (#376), the newest from the Tower or a bubble's own
- * on a click: choosing it makes it pending, so the chat opens with it. Everything that forgets what was said forgets a
- * pending line too.
+ * on a click: choosing it makes it pending, so the chat opens with it.
+ * Everything that forgets what was said forgets a pending line too.
  */
 export function createSaidLately(now: () => number) {
   let said: SaidLine[] = [];

@@ -23,8 +23,11 @@ and its type. No track, artist, album or id is written.
 
 ## Not yet confirmed
 
-The listener has not been run. Still to be seen on a real Mac:
+The listener has not been run against Spotify or Music. The self-test passed: it started, no
+window of it was seen, and it logged the made-up notification as expected. A brief Dock icon
+at launch is possible, since macOS listed it as a foreground app for a moment before the
+policy that hides it applied. Still to be seen on a real Mac:
 
-- that it starts, and shows no window, no Dock icon (not even briefly) and no permission prompt;
+- whether a Dock icon or a permission prompt actually shows on screen;
 - that the two apps still send these notifications, and what they carry;
 - that the playback state is in a field called `Player State` and the genre in `Genre`.

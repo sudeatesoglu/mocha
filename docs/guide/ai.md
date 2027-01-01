@@ -20,7 +20,7 @@ What each feature you turn on allows goes to Anthropic, under your own account a
 
 1. Create an API key in your [Anthropic account](https://console.anthropic.com).
 2. In **Settings → AI**, choose **Claude, with your own API key**, paste the key and choose **Save key**. Mocha keeps it only encrypted by the macOS keychain and never shows it again; without the keychain it is not kept at all. Mocha asks the keychain for access only when you save a Claude key or when a saved key is used.
-3. Pick **Claude Haiku** for quick answers or **Claude Sonnet** for better ones.
+3. Pick **Claude Haiku** (5.5) for quick answers or **Claude Sonnet** (5.6) for better ones. Mocha asks for low effort, with thinking off on Haiku, and caps each answer at 1,500 tokens.
 
 Choose **Try it** to check that the model answers.
 

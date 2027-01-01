@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { CLAUDE_URL, createClaudeProvider } from './claude-provider.ts';
+import { CLAUDE_MAX_TOKENS, CLAUDE_URL, createClaudeProvider } from './claude-provider.ts';
 
 const KEY = 'sk-ant-test-0123456789abcdefghij';
 const PROMPT = {
@@ -17,7 +17,61 @@ const sse = (...events: object[]) =>
   );
 
 describe('createClaudeProvider', () => {
-  it('sends the persona, the turns and the key to Anthropic only, and streams the answer', async () => {
+  it.each([
+    ['claude-haiku-5-5', { output_config: { effort: 'low' }, thinking: { type: 'disabled' } }],
+    // Sonnet 5.6 answers 400 to `thinking: disabled`, so it is left out.
+    ['claude-sonnet-5-6', { output_config: { effort: 'low' } }],
+  ] as const)('asks %s for what it accepts', async (model, settings) => {
+    const fetch = vi.fn(async () =>
+      sse({ type: 'content_block_delta', delta: { type: 'text_delta', text: 'Caw' } }),
+    );
+
+    await createClaudeProvider(fetch, KEY, model).answer(PROMPT);
+
+    const [, init] = fetch.mock.calls[0] as unknown as [string, RequestInit];
+    expect(JSON.parse(init.body as string)).toEqual({
+      model,
+      max_tokens: CLAUDE_MAX_TOKENS,
+      ...settings,
+      system: 'You are Mocha.',
+      messages: [{ role: 'user', content: 'hi' }],
+      stream: true,
+    });
+  });
+
+  it.each([
+    [
+      'the API says',
+      { input_tokens: 20 },
+      'max_tokens',
+      { output_tokens: 7 },
+      'reason=max_tokens promptTokens=20 answerTokens=7',
+    ],
+    [
+      'it says something unexpected',
+      { input_tokens: 'secret' },
+      'hi, secret',
+      undefined,
+      'reason=unknown promptTokens=unknown answerTokens=unknown',
+    ],
+  ])('logs only a known word and numbers, whatever %s', async (_, usage, reason, end, line) => {
+    const fetch = async () =>
+      sse(
+        { type: 'message_start', message: { usage } },
+        { type: 'content_block_delta', delta: { type: 'thinking_delta', thinking: 'hmm' } },
+        { type: 'content_block_delta', delta: { type: 'text_delta', text: 'Caw' } },
+        { type: 'message_delta', delta: { stop_reason: reason }, usage: end },
+      );
+    const log = vi.fn();
+
+    const result = await createClaudeProvider(fetch, KEY, 'claude-sonnet-5-6', log).answer(PROMPT);
+
+    // Thinking is never part of the answer.
+    expect(result).toEqual({ ok: true, text: 'Caw' });
+    expect(log.mock.calls).toEqual([[`[ai] claude answer ended: ${line}`]]);
+  });
+
+  it('sends the key to Anthropic only, and streams the answer', async () => {
     const fetch = vi.fn(async () =>
       sse(
         { type: 'message_start' },
@@ -37,13 +91,6 @@ describe('createClaudeProvider', () => {
     const [url, init] = fetch.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe(CLAUDE_URL);
     expect(init.headers).toMatchObject({ 'x-api-key': KEY, 'anthropic-version': '2023-06-01' });
-    expect(JSON.parse(init.body as string)).toEqual({
-      model: 'claude-haiku-5-5',
-      max_tokens: 50,
-      system: 'You are Mocha.',
-      messages: [{ role: 'user', content: 'hi' }],
-      stream: true,
-    });
   });
 
   it.each([

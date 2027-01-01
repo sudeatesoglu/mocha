@@ -4,6 +4,7 @@ import {
   type DayNumbers,
   MESSAGE_RETENTION_DAYS,
   NO_BROWSER_CAPABILITIES,
+  type Present,
   type Prompt,
   type RecentPage,
 } from '@mocha/core';
@@ -19,6 +20,7 @@ import { createProfileAccess } from './profile-access.ts';
 
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
+type Moment = Pick<Present, 'doing' | 'tired' | 'saidLately'>;
 const dataOf = (prompt: Prompt) =>
   JSON.parse(prompt.system.slice(prompt.system.lastIndexOf('\n') + 1));
 
@@ -37,7 +39,11 @@ function setup() {
     aiOff: false,
   };
   const prompts: Prompt[] = [];
-  const holder: { browsing?: RecentPage[] | undefined; week?: DayNumbers[] | undefined } = {};
+  const holder: {
+    browsing?: RecentPage[] | undefined;
+    week?: DayNumbers[] | undefined;
+    moment?: Moment;
+  } = {};
   const provider: AiProvider = {
     answer: vi.fn(async (prompt: Prompt, options?: { onText?: (piece: string) => void }) => {
       prompts.push(prompt);
@@ -55,6 +61,7 @@ function setup() {
     context: () => ({
       ...(holder.browsing && { browsing: holder.browsing }),
       ...(holder.week && { week: holder.week }),
+      ...(holder.moment && { moment: holder.moment }),
       today: {
         day: 'today',
         minutesWorked: 200,
@@ -78,6 +85,9 @@ function setup() {
     },
     set browsing(pages: RecentPage[] | undefined) {
       holder.browsing = pages;
+    },
+    set moment(moment: Moment) {
+      holder.moment = moment;
     },
     set week(days: DayNumbers[] | undefined) {
       holder.week = days;
@@ -299,6 +309,55 @@ describe('createChatService', () => {
     s.world.now += CONVERSATION_IDLE_MS + MINUTE;
 
     expect(s.chat.history()).toEqual([]);
+  });
+
+  describe('the present moment', () => {
+    const last = () => dataOf(s.prompts.at(-1) as Prompt);
+
+    it('tells how long ago the last chat was, only with a new chat’s first message', async () => {
+      await s.chat.send('hi');
+      expect(last()).toHaveProperty('now');
+      expect(last()).not.toHaveProperty('lastChat');
+
+      s.world.now += 3 * DAY;
+      await s.chat.send('back again');
+      expect(last().lastChat).toBe('3 days ago');
+
+      await s.chat.send('and more');
+      expect(last()).not.toHaveProperty('lastChat');
+    });
+
+    it('still knows it once the old messages are gone', async () => {
+      s.memory.saveSummary(s.memory.addMessage('user', 'old', 0), 'Talked about ravens.');
+      s.memory.prune(100 * DAY, MESSAGE_RETENTION_DAYS);
+      s.world.now = 100 * DAY;
+
+      await s.chat.send('hi');
+
+      expect(last().lastChat).toBe('100 days ago');
+    });
+
+    it('says nothing of a last chat after "Forget everything"', async () => {
+      await s.chat.send('hi');
+      s.memory.forgetEverything();
+      s.world.now += DAY;
+
+      await s.chat.send('hi again');
+
+      expect(last()).not.toHaveProperty('lastChat');
+    });
+
+    it('passes on what Mocha is doing and what it said, as given', async () => {
+      s.moment = { doing: 'break', tired: true, saidLately: ['A fine lamp.'] };
+
+      await s.chat.send('what did you mean?');
+
+      expect(last()).toMatchObject({
+        youAreDoing: 'on a break with the user',
+        youAreTired: true,
+        youSaidLately: ['A fine lamp.'],
+      });
+    });
   });
 
   describe('a new chat', () => {

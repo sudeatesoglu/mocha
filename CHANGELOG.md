@@ -4,9 +4,14 @@ All notable changes to Mocha are documented here. The format follows [Keep a Cha
 
 ## [Unreleased]
 
+### Added
+
+- The chat knows the present moment: the day and time, how long since you last talked and what Mocha is doing. With **Let the chat see what you browse** on, it also knows what Mocha just said in its bubbles, so you can ask what it meant; those lines stay in memory only. With Claude as the model, all of this goes to Anthropic ([#369](https://github.com/sudeatesoglu/mocha/issues/369))
+
 ### Changed
 
 - Mocha now suggests `gemma4:12b` as the local model, an 8 GB download: in our test its Turkish was much clearer than `qwen3.5:9b`'s, though it answers more slowly. On a Mac with less memory it now suggests `gemma3:4b`. A model you already picked stays as it is ([#365](https://github.com/sudeatesoglu/mocha/issues/365), [#371](https://github.com/sudeatesoglu/mocha/issues/371))
+- With your own Claude key, **Claude Sonnet** is now Sonnet 5.6, and a saved choice of Sonnet moves to it. Mocha asks Claude for low effort, turns thinking off on Haiku, and leaves room for 1,500 tokens an answer, since thinking counts toward that limit; its log notes why each answer ended, with token counts and never the text ([#349](https://github.com/sudeatesoglu/mocha/issues/349))
 
 ### Fixed
 

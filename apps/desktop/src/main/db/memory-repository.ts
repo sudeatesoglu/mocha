@@ -117,6 +117,18 @@ export function createMemoryRepository(db: DatabaseSync) {
     SELECT id, text FROM memories WHERE pinned = 0
     ORDER BY uses DESC, coalesce(last_used_at, created_at) DESC LIMIT ?
   `);
+  // The one to offer in a new conversation: never offered first, then offered
+  // longest ago, then longest unused.
+  const offerOrder = 'offered_at NULLS FIRST, coalesce(last_used_at, created_at), id';
+  const selectToBringUp = db.prepare(
+    `SELECT id, text FROM memories WHERE pinned = 0 ORDER BY ${offerOrder} LIMIT 1`,
+  );
+  const selectToBringUpNotMatching = db.prepare(`
+    SELECT id, text FROM memories WHERE pinned = 0
+      AND id NOT IN (SELECT rowid FROM memories_fts WHERE memories_fts MATCH ?)
+    ORDER BY ${offerOrder} LIMIT 1
+  `);
+  const markMemoryOffered = db.prepare('UPDATE memories SET offered_at = ? WHERE id = ?');
   const markMemoryUsed = db.prepare(
     'UPDATE memories SET uses = uses + 1, last_used_at = ? WHERE id = ?',
   );
@@ -255,22 +267,42 @@ export function createMemoryRepository(db: DatabaseSync) {
 
     /**
      * Up to `limit` memories for a prompt: pinned ones first, then those
-     * matching `query` best, then the most used. Marks them used.
+     * matching `query` best, then the most used. Marks them used. `without`
+     * is left out and stays unmarked: it goes into the prompt on its own.
      */
-    recall(query: string | null, limit: number, now: number): string[] {
+    recall(query: string | null, limit: number, now: number, without?: number): string[] {
       const picked = new Map<number, string>();
       const add = (rows: unknown[]) => {
         for (const { id, text } of rows as { id: number; text: string }[]) {
-          if (picked.size < limit) picked.set(id, text);
+          if (id !== without && picked.size < limit) picked.set(id, text);
         }
       };
       add(selectPinned.all(limit));
       if (query) add(selectMatching.all(query, limit));
-      add(selectUseful.all(limit));
+      // One spare row, in case `without` is among them.
+      add(selectUseful.all(limit + 1));
       inTransaction(() => {
         for (const id of picked.keys()) markMemoryUsed.run(now, id);
       });
       return [...picked.values()];
+    },
+
+    /**
+     * The memory Mocha may bring up by itself: not pinned and not a match for
+     * `query`; one never offered, else the one offered longest ago. Reading it
+     * does not mark it.
+     */
+    toBringUp(query: string | null): { id: number; text: string } | undefined {
+      const row = query ? selectToBringUpNotMatching.get(query) : selectToBringUp.get();
+      return row as { id: number; text: string } | undefined;
+    },
+
+    /** An answer came with this memory offered: it is used, and waits its turn again. */
+    markOffered(id: number, now: number): void {
+      inTransaction(() => {
+        markMemoryUsed.run(now, id);
+        markMemoryOffered.run(now, id);
+      });
     },
 
     /** Every memory, pinned first, for the Tower's list. */

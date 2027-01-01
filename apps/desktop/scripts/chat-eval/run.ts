@@ -52,6 +52,7 @@ export function buildPrompt(test: EvalCase, index: number, temperature?: number)
     profile,
     memories,
     summaries,
+    mayBringUp,
     present,
   } = test;
   const prompt = chatPrompt({
@@ -63,6 +64,7 @@ export function buildPrompt(test: EvalCase, index: number, temperature?: number)
     profile,
     memories,
     summaries,
+    mayBringUp,
     present,
     budgetTokens: CHAT_BUDGET_TOKENS,
     maxTokens: CHAT_ANSWER_TOKENS,

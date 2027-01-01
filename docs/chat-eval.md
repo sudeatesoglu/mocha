@@ -14,10 +14,10 @@ You need Ollama running and the model installed. The command downloads nothing.
 
 ## What it does
 
-There are 25 made-up cases. The first 20 are half Turkish and half English: small talk, the day's numbers,
+There are 29 made-up cases. The first 20 are half Turkish and half English: small talk, the day's numbers,
 memories and the profile, a follow-up, a bored user, an opinion, page remarks, and
 instructions hidden inside the data. Five more, added after them so that older runs still
-compare, cover the present moment. Each one is built into a prompt by the same code the
+compare, cover the present moment, and four after those a memory Mocha may bring up. Each one is built into a prompt by the same code the
 app uses. Page remarks are English, as they are in the app.
 
 Each answer gets simple checks: not empty, length, language, no markdown, no numbers that

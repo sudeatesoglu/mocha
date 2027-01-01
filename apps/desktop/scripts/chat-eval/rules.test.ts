@@ -22,10 +22,14 @@ describe('cases', () => {
   });
 
   it('adds five on the present moment, each case with its own name', () => {
-    const added = CASES.slice(20);
+    const added = CASES.slice(20, 25);
 
     expect(added.map((test) => test.language).sort()).toEqual(['en', 'en', 'en', 'tr', 'tr']);
-    expect(new Set(CASES.map((test) => test.id)).size).toBe(25);
+  });
+
+  it('adds four on bringing up a memory', () => {
+    expect(CASES.slice(25).map((test) => test.language)).toEqual(['en', 'tr', 'tr', 'en']);
+    expect(new Set(CASES.map((test) => test.id)).size).toBe(29);
   });
 });
 

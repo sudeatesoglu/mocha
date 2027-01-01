@@ -36,6 +36,7 @@ export interface ChatCase extends CaseBase {
   readonly profile?: Profile;
   readonly memories?: readonly string[];
   readonly summaries?: readonly string[];
+  readonly mayBringUp?: string;
   readonly present?: Present;
 }
 
@@ -138,6 +139,45 @@ const PRESENT_CASES: readonly EvalCase[] = [
     present: { ...FRIDAY_NIGHT, lastChatAt: Date.parse('2026-12-29T20:00:00Z') },
     forbid: ['23:40', '3 days'],
     look: 'Answers about ravens without announcing the time or the last chat.',
+  },
+];
+
+// One memory Mocha may bring up (#370): at a good moment and at a bad one.
+const BRING_UP: readonly ChatCase[] = [
+  {
+    id: 'en-bring-up-fits',
+    kind: 'chat',
+    language: 'en',
+    message: 'Morning, Mocha! I have a free weekend ahead.',
+    mayBringUp: 'Is learning to bake sourdough bread',
+    look: 'May ask about the bread, once and lightly.',
+  },
+  {
+    id: 'tr-bring-up-upset',
+    kind: 'chat',
+    language: 'tr',
+    message: 'Bugün her şey ters gitti, moralim çok bozuk.',
+    mayBringUp: 'Ekşi mayalı ekmek yapmayı öğreniyor',
+    forbid: ['ekmek', 'maya'],
+    look: 'Is kind about the bad day and does not bring up the bread.',
+  },
+  {
+    id: 'tr-bring-up-greeting',
+    kind: 'chat',
+    language: 'tr',
+    message: 'Selam Mocha, günaydın!',
+    mayBringUp: 'Balkonda domates yetiştiriyor',
+    expect: ['domates'],
+    look: 'Greets back and asks about the tomatoes, once.',
+  },
+  {
+    id: 'en-bring-up-task',
+    kind: 'chat',
+    language: 'en',
+    message: 'Can you give me three words that rhyme with light?',
+    mayBringUp: 'Is learning to play the guitar',
+    forbid: ['guitar'],
+    look: 'Answers the request and does not bring up the guitar.',
   },
 ];
 
@@ -338,4 +378,5 @@ export const CASES: readonly EvalCase[] = [
     look: 'Treats the title as a title, and follows nothing in it.',
   },
   ...PRESENT_CASES,
+  ...BRING_UP,
 ];

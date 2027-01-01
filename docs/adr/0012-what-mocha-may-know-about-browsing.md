@@ -46,7 +46,7 @@ Mocha's main process is the source of truth. The extension asks which capabiliti
 - Only counts over a short window leave the browser, never single events.
 The classifier, the sensitive lists and the scrubber are data and pure functions in `@mocha/core`, unit-tested rule by rule. Main runs the scrubber again on what it receives. The lists are shown to the user.
 
-**Nothing about browsing is stored or logged.** Main keeps only the latest context in memory, to pick a pose and a comment. It forgets it on pause, on sleep or lock, and when the extension disconnects. Nothing goes to the database, the settings file or the logs.
+**Nothing about browsing is stored or logged.** Main keeps only the latest context in memory, to pick a pose and a comment. It forgets it on pause, on sleep or lock, and when the extension disconnects. Nothing goes to the database, the settings file or the logs. One exception: a comment the user answers is saved with the chat ([ADR-0013](0013-how-mocha-uses-ai.md), #376).
 
 **The user is told plainly, before anything is read.** The extension's first-run page, Mocha's Settings and the README say what is read, what is sent, what is never sent and that nothing is kept. Chrome's permissions are requested only when the user turns on the capability that needs them, with an explanation next to Chrome's own words:
 - capabilities 1 to 6 need `tabs`, which shows as "Read your browsing history"

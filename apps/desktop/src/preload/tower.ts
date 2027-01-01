@@ -16,6 +16,12 @@ const bridge: TowerBridge = {
   wear: (slot, id) => ipcRenderer.send(IpcChannel.TowerWear, { slot, id }),
   place: (slot, id) => ipcRenderer.send(IpcChannel.TowerPlace, { slot, id }),
   chat: () => ipcRenderer.invoke(IpcChannel.TowerChat),
+  answerRemark: () => ipcRenderer.invoke(IpcChannel.TowerAnswerRemark),
+  onRemarkForgotten: (callback) => {
+    const listener = () => callback();
+    ipcRenderer.on(IpcChannel.TowerRemarkForgotten, listener);
+    return () => ipcRenderer.removeListener(IpcChannel.TowerRemarkForgotten, listener);
+  },
   sendChat: async (message, onText) => {
     // Pieces arrive while the answer is being written; only this answer's.
     const listener = (_event: unknown, piece: string) => onText(piece);

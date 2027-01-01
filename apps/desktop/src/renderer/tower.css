@@ -156,6 +156,11 @@ button.finds {
   border-top: 2px solid var(--track);
 }
 
+/* `display: flex` above would otherwise show a hidden row. */
+button.finds[hidden] {
+  display: none;
+}
+
 /* Two rows like Finds, side by side, so the Tower keeps its height. */
 .ai-links {
   display: flex;
@@ -163,7 +168,7 @@ button.finds {
 }
 
 .ai-links button.finds {
-  flex: 1 1 0;
+  flex: 1 1 auto;
 }
 
 #finds-dots {

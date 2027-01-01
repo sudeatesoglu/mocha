@@ -29,6 +29,7 @@ describe('registerChatHandlers', () => {
   let release: () => void = () => {};
   const chat = {
     view: vi.fn(() => ({ available: true, entries: [], learned: [] })),
+    chooseRemark: vi.fn(),
     send: vi.fn(async (_message: string, onText: (piece: string) => void) => {
       onText('Caw');
       await new Promise<void>((resolve) => {
@@ -73,6 +74,29 @@ describe('registerChatHandlers', () => {
     const next = invoke(IpcChannel.TowerChatSend, 'third') as Promise<unknown>;
     release();
     expect(await next).toEqual({ ok: true, text: 'Caw!' });
+  });
+
+  it('takes the remark into the chat, but not while an answer is being written', async () => {
+    expect(invoke(IpcChannel.TowerAnswerRemark)).toEqual({
+      available: true,
+      entries: [],
+      learned: [],
+    });
+    expect(chat.chooseRemark).toHaveBeenCalledOnce();
+
+    const first = invoke(IpcChannel.TowerChatSend, 'hi') as Promise<unknown>;
+    invoke(IpcChannel.TowerAnswerRemark);
+    release();
+    await first;
+
+    expect(chat.chooseRemark).toHaveBeenCalledOnce();
+  });
+
+  it('chooses no remark for a payload or another sender', () => {
+    invoke(IpcChannel.TowerAnswerRemark, 'A line of my own.');
+    invoke(IpcChannel.TowerAnswerRemark, undefined, {});
+
+    expect(chat.chooseRemark).not.toHaveBeenCalled();
   });
 
   it('lists the past chats and deletes one by its id', () => {

@@ -23,7 +23,7 @@ import {
   workRhythm,
 } from '@mocha/core';
 import type { AiProblem } from '../../shared/ai.ts';
-import type { PastChat } from '../../shared/chat.ts';
+import type { ChatEntry, PastChat } from '../../shared/chat.ts';
 import type {
   DeleteChatResult,
   MemoryRepository,
@@ -31,6 +31,14 @@ import type {
 } from '../db/memory-repository.ts';
 import type { ProfileRepository } from '../db/profile-repository.ts';
 import type { AiProvider } from './ai-provider.ts';
+
+/** A turn of the chat going on; `remark` marks Mocha's line that waits for an answer. */
+type ShownTurn = ChatTurn & { remark?: true };
+
+/** A turn as it crosses to the Tower. */
+export function toChatEntry({ role, content, remark }: ShownTurn): ChatEntry {
+  return { from: role === 'user' ? 'user' : 'mocha', text: content, ...(remark && { remark }) };
+}
 
 /** A past chat as it crosses to the Tower: `null` for what is missing. */
 export function toPastChat(chat: PastConversation): PastChat {
@@ -64,6 +72,15 @@ const RECALLED = 8;
 const SUMMARIES = 3;
 /** Turns of the conversation going on that may go into a prompt. */
 const HISTORY = 20;
+
+/**
+ * The chat without the remarks the user answered: every other line of Mocha's
+ * answers a message, so a remark is one that follows none. It may name the
+ * page the user was on, and a summary and what Mocha remembers never do.
+ */
+function withoutRemarks(turns: readonly ChatTurn[]): ChatTurn[] {
+  return turns.filter((turn, index) => turn.role === 'user' || turns[index - 1]?.role === 'user');
+}
 
 /**
  * The newest turns that fit the summary's budget, oldest first. A long chat
@@ -104,12 +121,19 @@ export interface ChatDeps {
     moment?: Pick<Present, 'doing' | 'tired' | 'saidLately'>;
   };
   now(): number;
+  /** Mocha's remark the user chose to answer (#376), if one is pending. */
+  remark?: {
+    pending(): string | undefined;
+    answered(line: string): void;
+    drop(): void;
+  };
 }
 
 /**
  * Mocha's chat (ADR-0013): each message is answered with the conversation
  * so far, the memories that matter and the latest summaries, within a
- * budget. Both sides are kept only once the answer came; ended
+ * budget. Both sides are kept only once the answer came, with the remark the
+ * user answered before them; ended
  * conversations are summed up later, and what Mocha learns is remembered.
  */
 export function createChatService(deps: ChatDeps) {
@@ -144,6 +168,7 @@ export function createChatService(deps: ChatDeps) {
      */
     newChat(): boolean {
       inFlight?.abort();
+      deps.remark?.drop();
       return deps.memory.endConversation(deps.now());
     },
 
@@ -160,10 +185,14 @@ export function createChatService(deps: ChatDeps) {
       return deps.memory.deleteConversation(id, deps.now());
     },
 
-    /** The conversation going on, oldest first; empty once it has ended. */
-    history(): ChatTurn[] {
+    /** The conversation going on, oldest first, and then a remark waiting for an answer. */
+    history(): ShownTurn[] {
       const conversation = deps.memory.currentConversation(deps.now());
-      return conversation === undefined ? [] : deps.memory.turns(conversation, 50);
+      const turns = conversation === undefined ? [] : deps.memory.turns(conversation, 50);
+      const line = deps.remark?.pending();
+      return line === undefined
+        ? turns
+        : [...turns, { role: 'assistant', content: line, remark: true }];
     },
 
     async send(message: string, onText?: (piece: string) => void): Promise<ChatReply> {
@@ -174,9 +203,13 @@ export function createChatService(deps: ChatDeps) {
       const now = deps.now();
       const conversation = deps.memory.currentConversation(now);
       const { moment, ...context } = deps.context();
+      // Cleaned once, so what is sent and what is saved are the same words.
+      const remark = deps.remark?.pending();
+      const line = untrusted(remark ?? '', MAX_MESSAGE_CHARS) || undefined;
+      const turns = conversation === undefined ? [] : deps.memory.turns(conversation, HISTORY);
       const prompt = chatPrompt({
         message: text,
-        history: conversation === undefined ? [] : deps.memory.turns(conversation, HISTORY),
+        history: line === undefined ? turns : [...turns, { role: 'assistant', content: line }],
         ...context,
         present: {
           ...moment,
@@ -207,8 +240,10 @@ export function createChatService(deps: ChatDeps) {
       if (!result.ok) return result;
       const answer = cleanAnswer(result.text, { maxChars: MAX_CHAT_ANSWER_CHARS });
       if (!answer) return { ok: false, problem: 'unavailable' };
+      if (line !== undefined) deps.memory.addMessage('mocha', line, now);
       deps.memory.addMessage('user', text, now);
       deps.memory.addMessage('mocha', answer, Math.max(now, deps.now()));
+      if (remark !== undefined) deps.remark?.answered(remark);
       return { ok: true, text: answer };
     },
 
@@ -224,7 +259,7 @@ export function createChatService(deps: ChatDeps) {
       const learned: string[] = [];
       if (typeof provider !== 'string') {
         for (const { id, turns } of deps.memory.toSummarize(now, limit)) {
-          const result = await provider.answer(summaryPrompt(newestTurns(turns)));
+          const result = await provider.answer(summaryPrompt(newestTurns(withoutRemarks(turns))));
           const text = result.ok ? result.text : '';
           const parsed = parseSummary(text);
           // A failed summary is tried again next time.

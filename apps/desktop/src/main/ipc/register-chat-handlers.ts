@@ -17,6 +17,8 @@ import { type IpcLogger, isTrustedSenderUrl, senderUrl, validated } from './vali
 export interface ChatAccess {
   /** The chat, and what Mocha learned since it was last opened. */
   view(): ChatView;
+  /** Takes Mocha's last remark into the chat, if it still may be answered. */
+  chooseRemark(): void;
   send(message: string, onText: (piece: string) => void): Promise<ChatReply>;
   /** Stops the answer being written; true if there was one. */
   stop(): boolean;
@@ -79,6 +81,16 @@ export function registerChatHandlers(
   // The answer being written, so a new chat can wait for it to settle.
   let answer: Promise<ChatReply> | undefined;
   handle(IpcChannel.TowerChat, z.undefined(), () => chat.view(), undefined);
+  // No payload: main keeps the remark. Not while an answer is being written.
+  handle(
+    IpcChannel.TowerAnswerRemark,
+    z.undefined(),
+    () => {
+      if (!answering) chat.chooseRemark();
+      return chat.view();
+    },
+    undefined,
+  );
   handle(
     IpcChannel.TowerChatSend,
     z.string().min(1).max(MAX_CHAT_MESSAGE),

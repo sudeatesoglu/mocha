@@ -16,6 +16,7 @@ const view = (patch: Partial<TowerView>): TowerView => ({
   wardrobe: { items: [], toFind: 5 },
   room: EMPTY_ROOM,
   timeOfDay: 'day',
+  canAnswer: false,
   decor: { items: [], toFind: 6 },
   ...patch,
 });
@@ -47,8 +48,13 @@ describe('towerControls', () => {
       },
       wardrobe: { rows: [], note: 'Nothing to wear yet. Mocha finds things during breaks.' },
       room: { rows: [], note: 'No decor yet. Mocha finds things during breaks.' },
+      answer: { hidden: true },
       status: '',
     });
+  });
+
+  it('offers to answer Mocha’s last remark while there is one', () => {
+    expect(towerControls(view({ canAnswer: true })).answer).toEqual({ hidden: false });
   });
 
   it('says when the treats for today are gone', () => {

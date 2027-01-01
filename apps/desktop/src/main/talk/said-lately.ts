@@ -33,8 +33,13 @@ export function createSaidLately(now: () => number) {
     chosen = undefined;
     forgot();
   };
+  /** Lets a chosen line go once it is too old to answer, so it leaves the chat too. */
+  const expire = (): void => {
+    if (chosen && !fresh(chosen)) drop();
+  };
   return {
     add,
+    expire,
     /** Whether the newest line is still there to be answered. */
     canAnswer,
     /** Makes the newest line pending; false when there is none to answer. */
@@ -45,7 +50,8 @@ export function createSaidLately(now: () => number) {
     },
     /** The line the user is about to answer, for half an hour after it was said. */
     pending(): string | undefined {
-      return chosen && fresh(chosen) ? chosen.text : undefined;
+      expire();
+      return chosen?.text;
     },
     /** The answer came: the line is not pending, nor offered again. */
     answered(text: string): void {

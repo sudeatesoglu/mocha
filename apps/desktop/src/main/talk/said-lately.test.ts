@@ -118,6 +118,24 @@ describe('a line to answer', () => {
     expect(said.canAnswer()).toBe(false);
   });
 
+  it.each(['expire', 'pending'] as const)(
+    'is let go and reported once when %s finds it too old',
+    (how) => {
+      const { said, world, forgot } = setup();
+      said.add('Caw.');
+      said.choose();
+      world.now = SAID_LATELY_MS - 1;
+      said[how]();
+      expect(forgot).not.toHaveBeenCalled();
+
+      world.now = SAID_LATELY_MS;
+      said[how]();
+      said[how]();
+
+      expect(forgot).toHaveBeenCalledOnce();
+    },
+  );
+
   it.each(['drop', 'clear'] as const)('is let go on %s, and reported once', (how) => {
     const { said, forgot } = setup();
     said.add('Caw.');

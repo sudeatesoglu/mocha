@@ -1067,7 +1067,10 @@ if (devDataRejected) {
     // A remark grows too old to answer with nothing else changing.
     app.on(
       'will-quit',
-      every(60_000, () => sendTowerView(false)),
+      every(60_000, () => {
+        saidLately.expire();
+        sendTowerView(false);
+      }),
     );
     breaks.onChange(() => sendTowerView(false)); // a break starts or ends
     finds.onChange(() => sendTowerView(false));

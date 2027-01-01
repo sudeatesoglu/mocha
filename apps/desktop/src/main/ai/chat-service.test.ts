@@ -13,7 +13,7 @@ import type { AiProblem } from '../../shared/ai.ts';
 import { createMemoryRepository, type MemoryRepository } from '../db/memory-repository.ts';
 import { MIGRATIONS, runMigrations } from '../db/migrations.ts';
 import { createProfileRepository } from '../db/profile-repository.ts';
-import { createSaidLately } from '../talk/said-lately.ts';
+import { createSaidLately, SAID_LATELY_MS } from '../talk/said-lately.ts';
 import type { AiProvider, AiResult } from './ai-provider.ts';
 import {
   CHAT_BUDGET_TOKENS,
@@ -884,6 +884,19 @@ describe('answering a remark', () => {
     await s.chat.send('Which lamp?', noop);
 
     expect(s.said.pending()).toBe(LINE);
+  });
+
+  it('is let go when the reply comes after half an hour, and not sent', async () => {
+    const forgot = vi.fn();
+    s.said.onForgot(forgot);
+    s.world.now += SAID_LATELY_MS;
+
+    await s.chat.send('Which lamp?', noop);
+
+    expect(forgot).toHaveBeenCalledOnce();
+    const prompt = s.prompts[0] as Prompt;
+    expect(prompt.turns).toEqual([{ role: 'user', content: 'Which lamp?' }]);
+    expect(dataOf(prompt)).not.toHaveProperty('youSaidFirst');
   });
 
   it('is let go by a new chat', () => {

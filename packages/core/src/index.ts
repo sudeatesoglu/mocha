@@ -230,6 +230,22 @@ export {
   createCawGate,
   DWELL_MS as CAW_DWELL_MS,
 } from './pet/caw.ts';
+export {
+  createDanceState,
+  DANCE_MAX_MS,
+  DANCE_MIN_MS,
+  DANCE_PAUSE_MS,
+  DANCE_SETTLE_MS,
+  DANCE_SILENCE_MS,
+  DANCES,
+  type Dance,
+  type DanceMotion,
+  type DanceState,
+  type DanceStep,
+  hearPlayback,
+  type Playback,
+  stepDance,
+} from './pet/dance.ts';
 export { type Facing, facingAfter, isMirrored } from './pet/facing.ts';
 export {
   BOB_PX,

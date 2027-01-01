@@ -39,17 +39,18 @@ describe('baby skin', () => {
     expect(parsed.value.frameSize).toEqual({ width: size, height: size });
   });
 
-  it('is the same art as before the rename from skins/default to skins/baby (#275)', () => {
+  // A change to the art must be deliberate: update these, and say so in the pull request.
+  it('has the sheet and manifest the generator wrote', () => {
     const sha = (file: string) =>
       createHash('sha256')
         .update(readFileSync(join(SKIN_DIR, file)))
         .digest('hex');
 
     expect(sha('sprite.png')).toBe(
-      '7144a58d72e561d985cd1bf99e3f9d945bf35b165aa678c2ca231f8fba034cba',
+      'afd3f6279811655ae9f4aea1708bfd2c95821aefd03895f55ea55a62d4cae4bc',
     );
     expect(sha('manifest.json')).toBe(
-      '0f96aae370da8907876e46390fd8e4eb50bc9cf8e42f447bc9a4cd1929266b6f',
+      '0181e0fd7d25691cb9995000254ef8a17cc08c0af9fa0773ab04754b335bf418',
     );
   });
 

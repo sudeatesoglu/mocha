@@ -17,7 +17,7 @@ const OPEN_EYE_FRAMES = [0, 2, 3, 4, 5, 10, 11, 13, 14, 15, 16, 17, 18, 19, 20, 
  * (lookFar): their pupils are in the art or the eye is shut.
  */
 const NO_EYE_ANCHOR_FRAMES = [1, 6, 7, 8, 9, 12];
-const FRAME_COUNT = 25;
+const FRAME_COUNT = 48;
 const FRAME = 64;
 
 /** Reads a PNG the sheet generator wrote (8-bit RGBA, filter 0): alpha and red of each pixel. */
@@ -42,7 +42,7 @@ function readPixels(png: Buffer): { width: number; at: (x: number, y: number) =>
  * The sha-256 of sprite.png. A change to the sheet must be deliberate: update
  * this with the new art, and say so in the pull request.
  */
-const SPRITE_SHA256 = '533cae3b8746cd0bc04c2673a367b4a0faab37d30c4be7b51a2f29801e36bcda';
+const SPRITE_SHA256 = 'c490a9459d0d8999f97bd027e438a498ad54b71a0e7d63af2557cfda179dcc54';
 
 describe('adult skin', () => {
   const parsed = parseSkinManifest(
@@ -190,6 +190,21 @@ describe('adult skin', () => {
     expect(crown?.y).toBe(3);
     expect(rows.every((row) => row.length > 0)).toBe(true);
     expect(rows[0]?.length).toBeLessThan(rows[2]?.length ?? 0);
+  });
+
+  it('dances with its eyes shut or on the turned-back head, so no pupil is drawn', () => {
+    for (const name of ['danceNod', 'danceSway', 'danceHop', 'headBob', 'easeOff'] as const) {
+      for (const { anchors } of manifest.animations[name]?.frames ?? []) {
+        expect(anchors?.eye).toBeUndefined();
+      }
+    }
+  });
+
+  it('eases off once, and loops the dances and the head-bob', () => {
+    for (const name of ['danceNod', 'danceSway', 'danceHop', 'headBob'] as const) {
+      expect(manifest.animations[name]?.loop).toBe(true);
+    }
+    expect(manifest.animations.easeOff?.loop).toBe(false);
   });
 
   it('has the sprite sheet it was made with', () => {

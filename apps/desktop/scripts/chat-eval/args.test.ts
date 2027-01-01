@@ -11,7 +11,23 @@ describe('parseArgs', () => {
     });
   });
 
+  it.each(['0', '0.4', '2'])('takes a temperature of %s', (value) => {
+    expect(parseArgs(['--model', 'a', '--temperature', value])).toMatchObject({
+      temperature: Number(value),
+    });
+  });
+
+  it.each(['', ' ', 'warm', '-1', '2.1', '0x1', '1e0', 'NaN'])(
+    'refuses the temperature %j',
+    (value) => {
+      expect(parseArgs(['--model', 'a', '--temperature', value])).toEqual({
+        error: '--temperature is a number from 0 to 2',
+      });
+    },
+  );
+
   it.each([
+    [['--model', 'a', '--temperature']],
     [[]],
     [['--model']],
     [['--model', '--out']],

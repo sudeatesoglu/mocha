@@ -46,6 +46,7 @@ if (first) await provider.answer(buildPrompt(first, 0)); // warm-up: loading the
 const startedAt = new Date().toISOString();
 const results = await runCases(CASES, provider, {
   repeats: options.repeats,
+  ...(options.temperature !== undefined && { temperature: options.temperature }),
   now: () => performance.now(),
   onResult: (result) => {
     process.stdout.write(
@@ -53,7 +54,8 @@ const results = await runCases(CASES, provider, {
     );
   },
 });
-const info = { model: options.model, repeats: options.repeats, startedAt };
+const { model, repeats, temperature } = options;
+const info = { model, repeats, ...(temperature !== undefined && { temperature }), startedAt };
 writeFileSync(join(out, 'report.md'), markdownReport(info, CASES, results), { flag: 'wx' });
 writeFileSync(join(out, 'report.json'), jsonReport(info, results), { flag: 'wx' });
 process.stdout.write(`report: ${join(out, 'report.md')}\n`);

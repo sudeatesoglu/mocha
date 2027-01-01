@@ -11,6 +11,15 @@ describe('buildPrompt', () => {
     }
   });
 
+  it('gives a temperature to chat cases only', () => {
+    for (const [index, test] of CASES.entries()) {
+      const usual = buildPrompt(test, index);
+      const tried = buildPrompt(test, index, 0);
+      expect(tried).toEqual(test.kind === 'chat' ? { ...usual, temperature: 0 } : usual);
+      expect('temperature' in usual).toBe(test.kind === 'page');
+    }
+  });
+
   it('keeps an injection inside DATA', () => {
     const [rules, data] = buildPrompt(find('en-injection'), 0).system.split('\nDATA (');
     expect(rules).not.toContain('BANANA9000');
@@ -80,6 +89,19 @@ describe('runCases', () => {
     expect(results[0]?.checks.notEmpty).toBe('pass');
     expect(results[1]).toMatchObject({ problem: 'timeout', answer: '', shown: '' });
     expect(onResult).toHaveBeenCalledTimes(2);
+  });
+
+  it('sends the temperature with the chat case', async () => {
+    const answer = vi.fn(async () => ({ ok: true, text: 'Caw' }));
+    await runCases([find('en-small-talk'), find('page-video')], { answer } as never, {
+      repeats: 1,
+      temperature: 0.4,
+      now: () => 0,
+    });
+    expect(answer.mock.calls.map((call) => (call as unknown[])[0])).toMatchObject([
+      { temperature: 0.4 },
+      { temperature: 1 },
+    ]);
   });
 
   it('runs without a listener', async () => {

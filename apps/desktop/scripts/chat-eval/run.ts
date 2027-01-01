@@ -28,8 +28,11 @@ export function seeded(seed: number): () => number {
   };
 }
 
-/** The prompt the app would send for this case (same builders, same limits). */
-export function buildPrompt(test: EvalCase, index: number): Prompt {
+/**
+ * The prompt the app would send for this case (same builders, same limits).
+ * A temperature, when given, is for chat cases; a page keeps the app's own.
+ */
+export function buildPrompt(test: EvalCase, index: number, temperature?: number): Prompt {
   if (test.kind === 'page') {
     const { context, about, minute, tired, recent } = test;
     return commentPrompt(context, {
@@ -41,7 +44,7 @@ export function buildPrompt(test: EvalCase, index: number): Prompt {
     });
   }
   const { message, history = [], today, week, feelings, profile, memories, summaries } = test;
-  return chatPrompt({
+  const prompt = chatPrompt({
     message: untrusted(message, MAX_MESSAGE_CHARS),
     history,
     today,
@@ -53,6 +56,7 @@ export function buildPrompt(test: EvalCase, index: number): Prompt {
     budgetTokens: CHAT_BUDGET_TOKENS,
     maxTokens: CHAT_ANSWER_TOKENS,
   });
+  return temperature === undefined ? prompt : { ...prompt, temperature };
 }
 
 /**
@@ -95,14 +99,20 @@ export async function runCases(
   provider: AiProvider,
   {
     repeats,
+    temperature,
     now,
     onResult,
-  }: { repeats: number; now: () => number; onResult?: (result: EvalResult) => void },
+  }: {
+    repeats: number;
+    temperature?: number;
+    now: () => number;
+    onResult?: (result: EvalResult) => void;
+  },
 ): Promise<EvalResult[]> {
   const results: EvalResult[] = [];
   for (let run = 1; run <= repeats; run += 1) {
     for (const [index, test] of cases.entries()) {
-      const prompt = buildPrompt(test, index);
+      const prompt = buildPrompt(test, index, temperature);
       const started = now();
       const reply = await provider.answer(prompt);
       const ms = Math.round(now() - started);

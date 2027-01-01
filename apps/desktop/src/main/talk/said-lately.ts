@@ -6,8 +6,8 @@ export const SAID_LATELY_MS = 30 * 60_000;
 /**
  * Mocha's own latest comments, so the next one neither repeats them nor
  * forgets them (#233), and so the chat knows them when it may see browsing
- * (#369). Kept in memory only, never stored: they are about what the user
- * browses (ADR-0013).
+ * (#369). Kept in memory only: they are about what the user browses
+ * (ADR-0013). Only a line the user answers is saved, by the chat (#376).
  *
  * The newest one can be answered (#376): choosing it makes it pending, so
  * the chat opens with it. Everything that forgets what was said forgets a

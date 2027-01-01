@@ -490,7 +490,8 @@ if (devDataRejected) {
       provider: () => readerFor(ai, { fetch: aiFetch, claudeKey: () => keys.open(ai.claudeKey) }),
     });
     let reading: { context: BrowsingContext; gist: Promise<PageGist | undefined> } | undefined;
-    // What Mocha said lately, for its next written comment and for the chat; memory only.
+    // What Mocha said lately, for its next written comment and for the chat; memory only
+    // (the chat saves a line the user answers).
     const saidLately = createSaidLately(Date.now);
     /** Forgets the page, the half hour, every gist and what Mocha said: pause, sleep, lock. */
     const forgetBrowsing = () => {
@@ -946,6 +947,7 @@ if (devDataRejected) {
       tryIt: () =>
         tryAi(providerFor(ai, { fetch: aiFetch, claudeKey: () => keys.open(ai.claudeKey) })),
       forgetEverything: () => {
+        chatService?.stop();
         saidLately.drop();
         memory?.forgetEverything();
       },
@@ -1156,6 +1158,7 @@ if (devDataRejected) {
         return memoryViews();
       },
       forgetEverything() {
+        chatService?.stop();
         saidLately.drop();
         memory?.forgetEverything();
       },

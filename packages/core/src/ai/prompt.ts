@@ -177,11 +177,13 @@ export function chatPrompt(input: {
     for (const [key, value] of presentData(input.present)) take(key, value);
     // The newest that fit, still oldest first; quoted and capped like a title.
     // A remark that is also a turn of the chat goes in once, as that turn.
+    // Compared cleaned: a saved turn holds the remark as it was sent.
+    const clean = (line: string) => untrusted(line, MAX_MESSAGE_CHARS);
     const spoken = new Set(
-      input.history.filter((turn) => turn.role === 'assistant').map((turn) => turn.content),
+      input.history.filter((turn) => turn.role === 'assistant').map((turn) => clean(turn.content)),
     );
     const said = (input.present.saidLately ?? [])
-      .filter((line) => !spoken.has(line))
+      .filter((line) => !spoken.has(clean(line)))
       .slice(-RECENT_COMMENTS)
       .reverse();
     fitting('youSaidLately', said, MAX_COMMENT_CHARS);

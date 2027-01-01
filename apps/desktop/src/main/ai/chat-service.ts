@@ -74,6 +74,15 @@ const SUMMARIES = 3;
 const HISTORY = 20;
 
 /**
+ * The chat without the remarks the user answered: every other line of Mocha's
+ * answers a message, so a remark is one that follows none. It may name the
+ * page the user was on, and a summary and what Mocha remembers never do.
+ */
+function withoutRemarks(turns: readonly ChatTurn[]): ChatTurn[] {
+  return turns.filter((turn, index) => turn.role === 'user' || turns[index - 1]?.role === 'user');
+}
+
+/**
  * The newest turns that fit the summary's budget, oldest first. A long chat
  * would not fit a local model's context, and Ollama would cut it silently.
  */
@@ -123,7 +132,8 @@ export interface ChatDeps {
 /**
  * Mocha's chat (ADR-0013): each message is answered with the conversation
  * so far, the memories that matter and the latest summaries, within a
- * budget. Both sides are kept only once the answer came; ended
+ * budget. Both sides are kept only once the answer came, with the remark the
+ * user answered before them; ended
  * conversations are summed up later, and what Mocha learns is remembered.
  */
 export function createChatService(deps: ChatDeps) {
@@ -193,7 +203,9 @@ export function createChatService(deps: ChatDeps) {
       const now = deps.now();
       const conversation = deps.memory.currentConversation(now);
       const { moment, ...context } = deps.context();
-      const line = deps.remark?.pending();
+      // Cleaned once, so what is sent and what is saved are the same words.
+      const remark = deps.remark?.pending();
+      const line = untrusted(remark ?? '', MAX_MESSAGE_CHARS) || undefined;
       const turns = conversation === undefined ? [] : deps.memory.turns(conversation, HISTORY);
       const prompt = chatPrompt({
         message: text,
@@ -228,9 +240,10 @@ export function createChatService(deps: ChatDeps) {
       if (!result.ok) return result;
       const answer = cleanAnswer(result.text, { maxChars: MAX_CHAT_ANSWER_CHARS });
       if (!answer) return { ok: false, problem: 'unavailable' };
+      if (line !== undefined) deps.memory.addMessage('mocha', line, now);
       deps.memory.addMessage('user', text, now);
       deps.memory.addMessage('mocha', answer, Math.max(now, deps.now()));
-      if (line !== undefined) deps.remark?.answered(line);
+      if (remark !== undefined) deps.remark?.answered(remark);
       return { ok: true, text: answer };
     },
 
@@ -246,7 +259,7 @@ export function createChatService(deps: ChatDeps) {
       const learned: string[] = [];
       if (typeof provider !== 'string') {
         for (const { id, turns } of deps.memory.toSummarize(now, limit)) {
-          const result = await provider.answer(summaryPrompt(newestTurns(turns)));
+          const result = await provider.answer(summaryPrompt(newestTurns(withoutRemarks(turns))));
           const text = result.ok ? result.text : '';
           const parsed = parseSummary(text);
           // A failed summary is tried again next time.

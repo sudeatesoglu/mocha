@@ -867,12 +867,13 @@ describe('answering a remark', () => {
     expect(prompt.system).not.toContain(LINE);
   });
 
-  it('is done with once answered, and not saved with the chat', async () => {
+  it('is done with once answered', async () => {
     await s.chat.send('Which lamp?', noop);
 
     expect(s.said.pending()).toBeUndefined();
     expect(s.said.canAnswer()).toBe(false);
     expect(entries()).toEqual([
+      { from: 'mocha', text: LINE },
       { from: 'user', text: 'Which lamp?' },
       { from: 'mocha', text: 'Caw!' },
     ]);
@@ -904,5 +905,139 @@ describe('answering a remark', () => {
 
     expect(s.said.pending()).toBeUndefined();
     expect(entries()).toEqual([]);
+  });
+
+  const saved = () => s.db.prepare('SELECT role, text FROM messages ORDER BY id').all();
+  const rows = (...turns: [string, string][]) => turns.map(([role, text]) => ({ role, text }));
+
+  it('saves it before the message and the answer of a new chat', async () => {
+    await s.chat.send('Which lamp?', noop);
+
+    expect(saved()).toEqual(rows(['mocha', LINE], ['user', 'Which lamp?'], ['mocha', 'Caw!']));
+    expect(s.db.prepare('SELECT count(*) AS n FROM conversations').get()).toEqual({ n: 1 });
+  });
+
+  it('saves it in its place in a chat that runs', async () => {
+    s.said.drop();
+    await s.chat.send('Hi', noop);
+    s.said.choose();
+
+    await s.chat.send('Which lamp?', noop);
+
+    expect(saved()).toEqual(
+      rows(
+        ['user', 'Hi'],
+        ['mocha', 'Caw!'],
+        ['mocha', LINE],
+        ['user', 'Which lamp?'],
+        ['mocha', 'Caw!'],
+      ),
+    );
+    expect(s.db.prepare('SELECT count(*) AS n FROM conversations').get()).toEqual({ n: 1 });
+  });
+
+  it.each<[string, AiResult]>([
+    ['the answer fails', { ok: false, problem: 'not running' }],
+    ['the answer is empty', { ok: true, text: '   ' }],
+  ])('saves nothing when %s, and once after Retry', async (_name, result) => {
+    s.world.answers.push(result);
+    await s.chat.send('Which lamp?', noop);
+    expect(saved()).toEqual([]);
+
+    await s.chat.send('Which lamp?', noop);
+    await s.chat.send('Thanks', noop);
+
+    expect(saved().filter((row) => row['text'] === LINE)).toHaveLength(1);
+  });
+
+  it('saves nothing when the answer is stopped', async () => {
+    const reply = s.chat.send('Which lamp?', noop);
+    s.chat.stop();
+
+    expect(await reply).toEqual({ ok: false, problem: 'stopped' });
+    expect(saved()).toEqual([]);
+    expect(s.said.pending()).toBe(LINE);
+  });
+
+  it('saves the words the model saw', async () => {
+    s.said.drop();
+    s.said.add('  A\t\tfine   lamp. ');
+    s.said.choose();
+
+    await s.chat.send('Yes', noop);
+
+    const sent = dataOf(s.prompts[0] as Prompt).youSaidFirst[0];
+    expect(saved()[0]).toEqual({ role: 'mocha', text: sent });
+    expect(sent).toBe('A fine lamp.');
+    expect(s.said.pending()).toBeUndefined();
+  });
+
+  it('still saves it when it grows too old while the answer is written', async () => {
+    const reply = s.chat.send('Which lamp?', noop);
+    s.world.now += SAID_LATELY_MS;
+    s.said.expire();
+
+    await reply;
+
+    expect(saved()[0]).toEqual({ role: 'mocha', text: LINE });
+  });
+
+  it('never saves a line nobody answered', async () => {
+    s.said.drop();
+
+    await s.chat.send('Hi', noop);
+
+    expect(saved()).toEqual(rows(['user', 'Hi'], ['mocha', 'Caw!']));
+  });
+
+  it('gives it to the model once from then on', async () => {
+    await s.chat.send('Which lamp?', noop);
+
+    await s.chat.send('Tell me more', noop);
+
+    const prompt = s.prompts[1] as Prompt;
+    expect(dataOf(prompt).youSaidFirst).toEqual([LINE]);
+    expect(dataOf(prompt)).not.toHaveProperty('youSaidLately');
+    expect(prompt.system.split(LINE)).toHaveLength(2);
+    expect(entries().filter(({ text }) => text === LINE)).toHaveLength(1);
+  });
+
+  it('goes with its chat, and with Forget everything', async () => {
+    await s.chat.send('Which lamp?', noop);
+    s.chat.newChat();
+    const [past] = s.chat.pastChats();
+    expect(s.chat.deleteChat(past?.id ?? 0)).toBe('deleted');
+    expect(saved()).toEqual([]);
+
+    s.said.add(LINE);
+    s.said.choose();
+    await s.chat.send('Which lamp?', noop);
+    s.memory.forgetEverything();
+
+    expect(saved()).toEqual([]);
+  });
+
+  it.each([
+    ['opens', false],
+    ['is inside', true],
+  ])('is left out of the summary when it %s the chat', async (_name, running) => {
+    const remark = '“Folding a paper boat”? Scoot over.';
+    s.said.drop();
+    if (running) await s.chat.send('Hi Mocha', noop);
+    s.said.add(remark);
+    s.said.choose();
+    await s.chat.send('I am Jane, and I like it', noop);
+    s.world.now += CONVERSATION_IDLE_MS + MINUTE;
+    s.world.answers.push({ ok: true, text: '{"summary": "Jane said hello.", "remember": []}' });
+
+    await s.chat.tidy();
+
+    const summed = s.prompts.at(-1) as Prompt;
+    expect(summed.system).not.toContain('paper boat');
+    expect(dataOf(summed).conversation.map(({ text }: { text: string }) => text)).toEqual([
+      ...(running ? ['Hi Mocha', 'Caw!'] : []),
+      'I am Jane, and I like it',
+      'Caw!',
+    ]);
   });
 });

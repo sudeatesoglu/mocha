@@ -414,6 +414,7 @@ function drawChat(): void {
 async function askMocha(): Promise<void> {
   if (chatState.phase !== 'thinking') return;
   const { message, token } = chatState;
+  forgottenWhileThinking = false;
   userBubble = bubble('user', message);
   answerBubble = bubble('mocha', '');
   drawChat();
@@ -440,6 +441,13 @@ async function askMocha(): Promise<void> {
   settleChat(before);
 }
 
+// A remark forgotten while its answer is being written stays in the log: if
+// the answer comes, it is saved with the chat.
+let forgottenWhileThinking = false;
+function removeRemarks(): void {
+  for (const item of chatLog.querySelectorAll('li.remark')) item.remove();
+}
+
 /**
  * Draws what a failure or a stop left behind. Called by whichever of the two
  * moved the state (main's reply or the Stop click, in either order): the other
@@ -447,6 +455,7 @@ async function askMocha(): Promise<void> {
  */
 function settleChat(before: ChatSendState): void {
   if (!applied(before, chatState)) return;
+  if (forgottenWhileThinking) removeRemarks();
   if (dropsBubbles(chatState)) {
     // The message goes back into the input, so it leaves the log until it is
     // sent again. A stopped partial answer stays in the log.
@@ -603,7 +612,8 @@ talkButton.addEventListener('click', () => void openChat());
 answerButton.addEventListener('click', () => void openChat(window.tower.answerRemark));
 // A remark forgotten before it was answered leaves the log too.
 window.tower.onRemarkForgotten(() => {
-  for (const item of chatLog.querySelectorAll('li.remark')) item.remove();
+  if (chatState.phase === 'thinking') forgottenWhileThinking = true;
+  else removeRemarks();
 });
 chatBack.addEventListener('click', () => showView('main', talkButton));
 chatNew.addEventListener('click', () => void startNewChat());

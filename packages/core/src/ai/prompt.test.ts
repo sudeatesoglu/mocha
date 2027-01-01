@@ -83,6 +83,16 @@ describe('a chat that Mocha opened', () => {
     expect(prompt.system).not.toContain(line);
   });
 
+  it('knows a remark saved cleaned from the same one as it was said', () => {
+    const prompt = chatPrompt({
+      ...base,
+      history: [user('Hi'), mocha('A fine lamp.')],
+      present: { ...present, saidLately: ['  A\t\tfine   lamp. '] },
+    });
+
+    expect(dataOf(prompt.system)).not.toHaveProperty('youSaidLately');
+  });
+
   it('adds nothing when the user spoke first', () => {
     const prompt = chatPrompt({ ...base, history: [user('Hi'), mocha('Hello.')] });
 

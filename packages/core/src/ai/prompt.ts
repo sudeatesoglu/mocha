@@ -188,7 +188,7 @@ export function chatPrompt(input: {
   if (aboutUser) take('aboutUser', aboutUser);
   fitting('memories', input.memories, 200);
   const broughtUp =
-    input.mayBringUp !== undefined && take('mayBringUp', untrusted(input.mayBringUp, 200));
+    input.mayBringUp !== undefined && take('askWhenJustChatting', untrusted(input.mayBringUp, 200));
   fitting('earlierChats', input.summaries, 600);
   const pages: object[] = [];
   for (const page of input.browsing ?? []) {

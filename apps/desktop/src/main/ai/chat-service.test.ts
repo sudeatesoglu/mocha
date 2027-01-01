@@ -365,7 +365,7 @@ describe('createChatService', () => {
       const s = setup();
       s.memory.remember(['Is learning Rust'], 0);
       s.memory.remember(['Likes tea'], 1);
-      const offered = () => dataOf(s.prompts.at(-1) as Prompt).mayBringUp;
+      const offered = () => dataOf(s.prompts.at(-1) as Prompt).askWhenJustChatting;
       return { ...s, offered, next: () => s.memory.toBringUp(null)?.text };
     };
 
@@ -445,7 +445,7 @@ describe('createChatService', () => {
 
       await s.chat.send('hello');
 
-      expect(dataOf(s.prompts[0] as Prompt)).not.toHaveProperty('mayBringUp');
+      expect(dataOf(s.prompts[0] as Prompt)).not.toHaveProperty('askWhenJustChatting');
     });
   });
 

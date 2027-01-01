@@ -537,21 +537,21 @@ describe('chatPrompt and a memory to bring up', () => {
   it('puts it in DATA under its own name, made safe to quote', () => {
     const prompt = chatPrompt({ ...base, mayBringUp, budgetTokens: 3_000 });
 
-    expect(prompt.system).toContain('"mayBringUp":"Likes tea"');
+    expect(prompt.system).toContain('"askWhenJustChatting":"Likes tea"');
     expect(prompt.broughtUp).toBe(true);
   });
 
   it('adds nothing when there is none', () => {
     const prompt = chatPrompt({ ...base, budgetTokens: 3_000 });
 
-    expect(prompt.system).not.toContain('"mayBringUp":');
+    expect(prompt.system).not.toContain('"askWhenJustChatting":');
     expect(prompt.broughtUp).toBe(false);
   });
 
   it('says it was left out when the budget has no room', () => {
     const prompt = chatPrompt({ ...base, mayBringUp, budgetTokens: 1 });
 
-    expect(prompt.system).not.toContain('"mayBringUp":');
+    expect(prompt.system).not.toContain('"askWhenJustChatting":');
     expect(prompt.broughtUp).toBe(false);
   });
 });

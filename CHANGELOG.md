@@ -10,7 +10,7 @@ All notable changes to Mocha are documented here. The format follows [Keep a Cha
 
 ### Changed
 
-- Mocha now suggests `gemma4:12b` as the local model, an 8 GB download: in our test its Turkish was much clearer than `qwen3.5:9b`'s, though it answers more slowly. A model you already picked stays as it is ([#365](https://github.com/sudeatesoglu/mocha/issues/365))
+- Mocha now suggests `gemma4:12b` as the local model, an 8 GB download: in our test its Turkish was much clearer than `qwen3.5:9b`'s, though it answers more slowly. On a Mac with less memory it now suggests `gemma3:4b`. A model you already picked stays as it is ([#365](https://github.com/sudeatesoglu/mocha/issues/365), [#371](https://github.com/sudeatesoglu/mocha/issues/371))
 
 ### Fixed
 

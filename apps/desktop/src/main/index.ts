@@ -11,7 +11,6 @@ import {
   cleanMemory,
   createCawGate,
   dayNumbers,
-  doingOf,
   EMPTY_ROOM,
   EXTENSION_ORIGIN,
   FRESH_TALK,
@@ -137,6 +136,7 @@ import { loginItemView } from './settings/login-item.ts';
 import { chooseLook } from './settings/look-choice.ts';
 import { createSettingsStore, type Settings } from './settings/settings-store.ts';
 import { watchSpaceChanges } from './space/space-watcher.ts';
+import { chatSeesBrowsing, createChatMoment, forgetWhenAway } from './talk/chat-moment.ts';
 import { keepQuiet } from './talk/keep-quiet.ts';
 import { createSaidLately } from './talk/said-lately.ts';
 import { trayIconBitmap } from './tray/tray-icon.ts';
@@ -799,7 +799,7 @@ if (devDataRejected) {
         return true;
       },
       setCapability: (name: BrowserCapability, enabled: boolean) => {
-        if (!enabled) saidLately.clear();
+        chatMoment.capabilityChanged(enabled);
         setBrowser({ ...browser, capabilities: { ...browser.capabilities, [name]: enabled } });
         return browserAccess.get();
       },
@@ -900,9 +900,13 @@ if (devDataRejected) {
     let ai: AiSettings = saved.ai ?? DEFAULT_AI;
     const keys = createKeyStore(safeStorage);
     const aiFetch = (url: string, init: RequestInit) => net.fetch(url, init);
+    const chatMoment = createChatMoment({
+      ai: () => ai,
+      said: saidLately,
+      phase: () => breaks.state.phase,
+      tired: () => isTired(needs.state),
+    });
     // Main keeps the last half hour only while the chat may see it.
-    const chatSeesBrowsing = ({ provider, features }: AiSettings) =>
-      provider !== 'off' && features.chat && features.chatBrowsing;
     awareness.keepRecent(chatSeesBrowsing(ai));
     const readsPages = () =>
       ai.provider !== 'off' && (ai.features.comments || chatSeesBrowsing(ai));
@@ -929,7 +933,7 @@ if (devDataRejected) {
       return awareness.about;
     }
     const setAi = (next: AiSettings) => {
-      if (chatSeesBrowsing(ai) && !chatSeesBrowsing(next)) saidLately.clear();
+      chatMoment.aiChanged(ai, next);
       ai = next;
       awareness.keepRecent(chatSeesBrowsing(ai));
       void settings.update({ ai });
@@ -965,11 +969,7 @@ if (devDataRejected) {
                 ...(chatSeesBrowsing(ai) && {
                   browsing: recentPages(awareness.recent(), browser.capabilities, Date.now()),
                 }),
-                moment: {
-                  doing: doingOf(breaks.state.phase),
-                  tired: isTired(needs.state),
-                  ...(chatSeesBrowsing(ai) && { saidLately: saidLately.list() }),
-                },
+                moment: chatMoment.moment(),
                 feelings: {
                   mood: Math.round(needs.state.mood),
                   energy: Math.round(needs.state.energy),
@@ -1158,18 +1158,18 @@ if (devDataRejected) {
       console,
     );
 
-    const markAway = () => {
-      lastIdleMs = Number.POSITIVE_INFINITY; // away until the next sample says otherwise
-      activity.markAway();
-      forgetBrowsing();
-    };
-    powerMonitor.on('suspend', markAway);
-    powerMonitor.on('lock-screen', markAway);
-
     const pause = createPauseController();
+    const stopForgetting = forgetWhenAway({
+      power: powerMonitor,
+      pause,
+      markAway: () => {
+        lastIdleMs = Number.POSITIVE_INFINITY; // away until the next sample says otherwise
+        activity.markAway();
+      },
+      forget: forgetBrowsing,
+    });
     pause.onChange((paused) => {
       window.webContents.send(IpcChannel.OverlayPaused, paused);
-      if (paused) forgetBrowsing();
       breaks.dispatch({ type: paused ? 'pause' : 'resume', now: Date.now() });
       if (paused) {
         stopCursorTracking?.();
@@ -1538,8 +1538,7 @@ if (devDataRejected) {
       perch?.stop();
       stare?.stop();
       activity.stop();
-      powerMonitor.off('suspend', markAway);
-      powerMonitor.off('lock-screen', markAway);
+      stopForgetting();
       stopWatchingSpaces();
       stopCursorTracking?.();
       screen.off('display-removed', onDisplaysChanged);

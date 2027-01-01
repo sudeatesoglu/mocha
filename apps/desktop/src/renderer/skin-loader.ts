@@ -12,8 +12,7 @@ export interface LoadedSkin<I extends SkinImage = SkinImage> {
 }
 
 export type SkinLoadResult<I extends SkinImage> =
-  | { ok: true; skin: LoadedSkin<I> }
-  | { ok: false; errors: string[] };
+  { ok: true; skin: LoadedSkin<I> } | { ok: false; errors: string[] };
 
 /**
  * Validates a skin in two stages: the manifest (before touching any file),

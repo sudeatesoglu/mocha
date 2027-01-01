@@ -2,8 +2,7 @@ import type { LookName } from '../../shared/looks.ts';
 
 /** What a request to change the look comes to. */
 export type LookChoice =
-  | { kind: 'change'; look: LookName }
-  | { kind: 'same' | 'unavailable' | 'busy'; look: LookName };
+  { kind: 'change'; look: LookName } | { kind: 'same' | 'unavailable' | 'busy'; look: LookName };
 
 /**
  * Decides a request from Settings to show another look.

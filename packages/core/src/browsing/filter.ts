@@ -5,11 +5,7 @@ import { classifySite } from './site-kinds.ts';
 
 /** Why a page is not sent. It stays in the extension, for its own status line. */
 export type HoldReason =
-  | 'private window'
-  | 'not a web page'
-  | 'private network'
-  | 'sensitive'
-  | 'excluded';
+  'private window' | 'not a web page' | 'private network' | 'sensitive' | 'excluded';
 
 export type PageVerdict =
   | { readonly send: false; readonly reason: HoldReason }

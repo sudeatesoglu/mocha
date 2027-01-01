@@ -2,11 +2,7 @@ import type { ProfileEditProblem } from '@mocha/core';
 
 /** The five things the profile holds. */
 export type ProfileField =
-  | 'addressAs'
-  | 'interests'
-  | 'currentProjects'
-  | 'dislikes'
-  | 'workRhythm';
+  'addressAs' | 'interests' | 'currentProjects' | 'dislikes' | 'workRhythm';
 
 /** One item of the profile as the Tower sees it. */
 export interface ProfileItemView {
@@ -30,5 +26,4 @@ export interface ProfileView {
 
 /** The answer to a change: the profile as it is now, or why nothing changed. */
 export type ProfileReply =
-  | { ok: true; view: ProfileView }
-  | { ok: false; reason: ProfileEditProblem };
+  { ok: true; view: ProfileView } | { ok: false; reason: ProfileEditProblem };

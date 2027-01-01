@@ -43,7 +43,17 @@ export function buildPrompt(test: EvalCase, index: number, temperature?: number)
       angles: pickAngles(seeded(index + 1)),
     });
   }
-  const { message, history = [], today, week, feelings, profile, memories, summaries } = test;
+  const {
+    message,
+    history = [],
+    today,
+    week,
+    feelings,
+    profile,
+    memories,
+    summaries,
+    present,
+  } = test;
   const prompt = chatPrompt({
     message: untrusted(message, MAX_MESSAGE_CHARS),
     history,
@@ -53,6 +63,7 @@ export function buildPrompt(test: EvalCase, index: number, temperature?: number)
     profile,
     memories,
     summaries,
+    present,
     budgetTokens: CHAT_BUDGET_TOKENS,
     maxTokens: CHAT_ANSWER_TOKENS,
   });

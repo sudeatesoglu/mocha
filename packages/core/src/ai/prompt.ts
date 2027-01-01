@@ -3,6 +3,7 @@ import { LATE_NIGHT_END_MINUTE } from '../browsing/talk.ts';
 import type { DailyStats } from '../habits/daily-stats.ts';
 import { nextDayName } from '../habits/week.ts';
 import { MOCHA_PERSONA } from './persona.ts';
+import { type Present, presentData } from './present.ts';
 import { MAX_PROFILE_VALUE_CHARS, type Profile } from './profile.ts';
 
 /** One turn of a conversation, as a model takes it. */
@@ -128,7 +129,8 @@ function profileData(profile: Profile): Record<string, unknown> | undefined {
 
 /**
  * The chat prompt, within `budgetTokens`. The newest message always goes
- * in; then, while there is room and in this order: the numbers, Mocha's
+ * in; then, while there is room and in this order: the present moment and
+ * Mocha's latest bubbles, the numbers, Mocha's
  * feelings, what Mocha learned about the user, the memories (most relevant first), the summaries (newest
  * first), the recent pages, last week's numbers and the conversation so
  * far (newest first).
@@ -136,6 +138,7 @@ function profileData(profile: Profile): Record<string, unknown> | undefined {
 export function chatPrompt(input: {
   message: string;
   history: readonly ChatTurn[];
+  present?: Present | undefined;
   today?: DayNumbers | undefined;
   week?: readonly DayNumbers[] | undefined;
   feelings?: MochaFeelings | undefined;
@@ -160,10 +163,6 @@ export function chatPrompt(input: {
     room -= cost;
     return true;
   };
-  if (input.today) take('today', input.today);
-  if (input.feelings) take('mochaFeels', input.feelings);
-  const aboutUser = input.profile && profileData(input.profile);
-  if (aboutUser) take('aboutUser', aboutUser);
   const fitting = (key: string, items: readonly string[] | undefined, max: number) => {
     const kept: string[] = [];
     for (const item of items ?? []) {
@@ -174,6 +173,17 @@ export function chatPrompt(input: {
     }
     if (kept.length > 0) data[key] = kept;
   };
+  if (input.present) {
+    for (const [key, value] of presentData(input.present)) take(key, value);
+    // The newest that fit, still oldest first; quoted and capped like a title.
+    const said = (input.present.saidLately ?? []).slice(-RECENT_COMMENTS).reverse();
+    fitting('youSaidLately', said, MAX_COMMENT_CHARS);
+    (data['youSaidLately'] as string[] | undefined)?.reverse();
+  }
+  if (input.today) take('today', input.today);
+  if (input.feelings) take('mochaFeels', input.feelings);
+  const aboutUser = input.profile && profileData(input.profile);
+  if (aboutUser) take('aboutUser', aboutUser);
   fitting('memories', input.memories, 200);
   fitting('earlierChats', input.summaries, 600);
   const pages: object[] = [];

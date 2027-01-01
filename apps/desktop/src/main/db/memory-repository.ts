@@ -67,6 +67,7 @@ export function createMemoryRepository(db: DatabaseSync) {
       OR EXISTS (SELECT 1 FROM messages WHERE conversation_id = c.id)
     ORDER BY c.last_message_at DESC, c.id DESC LIMIT ?
   `);
+  const selectLastMessageAt = db.prepare('SELECT max(last_message_at) AS at FROM conversations');
   const deleteConversationRow = db.prepare('DELETE FROM conversations WHERE id = ?');
   const markEnded = db.prepare('UPDATE conversations SET ended_at = ? WHERE id = ?');
   const hasMessages = db.prepare('SELECT 1 FROM messages WHERE conversation_id = ? LIMIT 1');
@@ -201,6 +202,14 @@ export function createMemoryRepository(db: DatabaseSync) {
         if (open?.id === id) return 'open';
         return Number(deleteConversationRow.run(id).changes) > 0 ? 'deleted' : 'missing';
       });
+    },
+
+    /**
+     * When the latest conversation last had a message, or undefined when there
+     * is none. It stays when old messages are pruned and the summary is kept.
+     */
+    lastChatAt(): number | undefined {
+      return (selectLastMessageAt.get() as { at: number | null }).at ?? undefined;
     },
 
     /** Adds a message to the conversation going on, or starts one. */

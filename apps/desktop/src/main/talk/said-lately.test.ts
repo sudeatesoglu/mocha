@@ -23,3 +23,23 @@ describe('createSaidLately', () => {
     expect(lately.list()).toEqual([]);
   });
 });
+
+describe('a line still being written', () => {
+  it('is added when nothing was forgotten meanwhile', () => {
+    const said = createSaidLately(() => 0);
+
+    said.later()('Caw.');
+
+    expect(said.list()).toEqual(['Caw.']);
+  });
+
+  it('is dropped when Mocha forgot in the meantime', () => {
+    const said = createSaidLately(() => 0);
+    const remember = said.later();
+
+    said.clear();
+    remember('Caw.');
+
+    expect(said.list()).toEqual([]);
+  });
+});

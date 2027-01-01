@@ -84,6 +84,7 @@ export {
   READ_CHUNK_CHARS,
   readPagePrompt,
 } from './ai/reader.ts';
+
 /**
  * Public API of @mocha/core.
  *
@@ -91,6 +92,14 @@ export {
  * internals can be reorganized without breaking consumers.
  */
 
+export {
+  agoText,
+  doingOf,
+  type MochaDoing,
+  type Present,
+  presentData,
+  timeText,
+} from './ai/present.ts';
 export {
   BROWSING_POSES,
   type BrowsingPose,

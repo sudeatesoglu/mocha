@@ -4,6 +4,14 @@ All notable changes to Mocha are documented here. The format follows [Keep a Cha
 
 ## [Unreleased]
 
+### Fixed
+
+- A long chat with a local model is no longer cut off without a word: Mocha asks Ollama for a context large enough for its prompts, sums up only the newest part of a very long chat, and notes in its log how each local answer ended, with token counts and never the text ([#347](https://github.com/sudeatesoglu/mocha/issues/347))
+
+## [0.8.0] - 2026-12-31
+
+"Grown up": Mocha gets a second, larger look that breathes, hops, stares and caws, can fly to a new perch now and then, and can build a small profile of you from your chats that you see and change in the Tower, each only if you turn it on.
+
 ### Added
 
 - A second look, **Adult Mocha**, a larger pixel-art raven with raised head feathers, a readable eye that follows your cursor, its own hat, scarf, bow tie, pendant, feather and flower, and many more poses: it breathes, hops, ruffles its feathers and turns its head, and the Stretch ritual has its own shrugs, reach and leans. In the Breathe ritual a small pale cloud leaves its beak on every out-breath. Choose between **Baby Mocha** and **Adult Mocha** in **Settings → Appearance**; the change applies at once and each look keeps its own hat and scarf. A fresh install starts as Adult; an existing install keeps Baby ([#283](https://github.com/sudeatesoglu/mocha/pull/283), [#284](https://github.com/sudeatesoglu/mocha/pull/284), [#285](https://github.com/sudeatesoglu/mocha/pull/285), [#288](https://github.com/sudeatesoglu/mocha/pull/288), [#291](https://github.com/sudeatesoglu/mocha/pull/291), [#294](https://github.com/sudeatesoglu/mocha/pull/294), [#296](https://github.com/sudeatesoglu/mocha/pull/296))
@@ -36,7 +44,7 @@ All notable changes to Mocha are documented here. The format follows [Keep a Cha
 - Staring, the startle and the open beak are Adult Mocha's only; Baby Mocha does not have them. The caw needs **Play sounds** on.
 - The Baby look, the hat, scarf and other accessories of both looks, the decor, the Tower's room and the browser and focus poses are placeholder art drawn in code, until the hand-drawn versions replace them. Adult Mocha holds its standing pose for the focus and browser poses.
 
-## [0.7.0] - 2026-12-09
+## [0.7.0] - 2026-12-25
 
 "Smart": Mocha can chat with you, notice something about your week and react to what you look at like a friend, with a model on your Mac or your own Claude key, each only if you turn it on.
 
@@ -44,6 +52,7 @@ All notable changes to Mocha are documented here. The format follows [Keep a Cha
 
 - The repository is now [sudeatesoglu/mocha](https://github.com/sudeatesoglu/mocha) and the documentation lives at https://sudeatesoglu.github.io/mocha/. GitHub redirects the old repository links, but not the old documentation address ([#231](https://github.com/sudeatesoglu/mocha/issues/231))
 - Mocha comments more often: on every site you stay on for a few seconds, at most every twenty seconds, instead of only on a new kind of site every ten minutes, and on sites of any kind ([#218](https://github.com/sudeatesoglu/mocha-desktop-companion/pull/218), [#221](https://github.com/sudeatesoglu/mocha-desktop-companion/pull/221))
+- Electron and the development tools are updated to their latest patch releases ([#243](https://github.com/sudeatesoglu/mocha/pull/243))
 
 ### Added
 
@@ -243,7 +252,8 @@ The first release, "Hello, Mocha": a pixel-art raven that lives on the macOS des
 - The app is ad-hoc signed, not signed with an Apple Developer ID: a downloaded copy must be allowed once in System Settings (see the README).
 - macOS only. Windows and Linux are planned.
 
-[Unreleased]: https://github.com/sudeatesoglu/mocha/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/sudeatesoglu/mocha/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/sudeatesoglu/mocha/releases/tag/v0.8.0
 [0.7.0]: https://github.com/sudeatesoglu/mocha/releases/tag/v0.7.0
 [0.6.0]: https://github.com/sudeatesoglu/mocha-desktop-companion/releases/tag/v0.6.0
 [0.5.0]: https://github.com/sudeatesoglu/mocha-desktop-companion/releases/tag/v0.5.0

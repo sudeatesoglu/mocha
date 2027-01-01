@@ -208,6 +208,7 @@ To update, unzip the new version over the old folder and click the reload button
 - [x] **v0.5 Make it yours:** decorations and accessories
 - [x] **v0.6 Shiny things:** a browser extension, so Mocha can keep you company in the browser and talk about what you do, with what it may know up to you
 - [x] **v0.7 Smart:** opt-in AI to chat with Mocha, a weekly insight and comments that react like a friend, with a model on your Mac or your own Claude key
+- [x] **v0.8 Grown up:** Adult Mocha, perch flights, staring and cawing, and a profile Mocha builds from your chats that you can see and change
 - [ ] **v1.0:** signed and notarized installers, automatic updates, Windows and Linux
 
 See the [changelog](CHANGELOG.md) for what each release contains, and the [documentation](https://sudeatesoglu.github.io/mocha/) for guides, the skin format and the local API.

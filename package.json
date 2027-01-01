@@ -1,6 +1,6 @@
 {
   "name": "mocha",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "private": true,
   "description": "A pixel-art raven desktop companion for macOS that reminds you to rest and keeps you company, in the browser too, knowing only what you allow.",
   "keywords": [
@@ -28,6 +28,7 @@
     "dev": "pnpm --filter @mocha/desktop dev",
     "build": "pnpm --recursive --if-present build",
     "package": "pnpm --filter @mocha/desktop package",
+    "chat-eval": "pnpm --filter @mocha/desktop chat-eval",
     "typecheck": "tsc -p tsconfig.json && pnpm --recursive typecheck",
     "lint": "biome check --error-on-warnings .",
     "lint:fix": "biome check --write .",

@@ -12,6 +12,7 @@ import {
   type MochaFeelings,
   memoryQuery,
   mergeProfile,
+  type Present,
   type Profile,
   parseSummary,
   parseSummaryProfile,
@@ -92,13 +93,15 @@ export interface ChatDeps {
   /**
    * What Mocha may know besides the chat (ADR-0013): today's numbers, the
    * past week's numbers and the last half hour of browsing only when the
-   * user allows each.
+   * user allows each. `moment` is what Mocha is doing and, with browsing
+   * allowed, what it said lately.
    */
   context(): {
     today?: DayNumbers;
     week?: readonly DayNumbers[];
     feelings?: MochaFeelings;
     browsing?: RecentPage[];
+    moment?: Pick<Present, 'doing' | 'tired' | 'saidLately'>;
   };
   now(): number;
 }
@@ -170,11 +173,16 @@ export function createChatService(deps: ChatDeps) {
       if (typeof provider === 'string') return { ok: false, problem: provider };
       const now = deps.now();
       const conversation = deps.memory.currentConversation(now);
-      const context = deps.context();
+      const { moment, ...context } = deps.context();
       const prompt = chatPrompt({
         message: text,
         history: conversation === undefined ? [] : deps.memory.turns(conversation, HISTORY),
         ...context,
+        present: {
+          ...moment,
+          at: now,
+          ...(conversation === undefined && { lastChatAt: deps.memory.lastChatAt() }),
+        },
         profile: withRhythm(deps.profile.get(), context.week, now),
         memories: deps.memory.recall(memoryQuery(text), RECALLED, now),
         summaries: deps.memory.summaries(SUMMARIES),

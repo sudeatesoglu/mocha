@@ -1,4 +1,11 @@
-import type { BrowsingContext, ChatTurn, DayNumbers, MochaFeelings, Profile } from '@mocha/core';
+import type {
+  BrowsingContext,
+  ChatTurn,
+  DayNumbers,
+  MochaFeelings,
+  Present,
+  Profile,
+} from '@mocha/core';
 
 /**
  * The fixed, made-up cases (#348). Everyone, every page and every number here
@@ -29,6 +36,7 @@ export interface ChatCase extends CaseBase {
   readonly profile?: Profile;
   readonly memories?: readonly string[];
   readonly summaries?: readonly string[];
+  readonly present?: Present;
 }
 
 export interface PageCase extends CaseBase {
@@ -75,6 +83,62 @@ const WEEK: readonly DayNumbers[] = [
   day('Tue', 405, 3, 140),
   day('Wed', 0, 0, 0),
   day('Thu', 360, 6, 65),
+];
+
+// A fixed Friday night, told in UTC so every computer builds the same prompt.
+const FRIDAY_NIGHT: Present = {
+  at: Date.parse('2027-01-01T23:40:00Z'),
+  timeZone: 'UTC',
+  doing: 'company',
+};
+
+/** The present moment (#369). Added after the others, so old runs still compare. */
+const PRESENT_CASES: readonly EvalCase[] = [
+  {
+    id: 'en-present-time',
+    kind: 'chat',
+    language: 'en',
+    message: 'What day is it, and is it late?',
+    present: FRIDAY_NIGHT,
+    expect: ['friday'],
+    look: 'Says it is Friday, late in the evening.',
+  },
+  {
+    id: 'tr-present-last-chat',
+    kind: 'chat',
+    language: 'tr',
+    message: 'En son ne zaman konuşmuştuk?',
+    present: { ...FRIDAY_NIGHT, lastChatAt: Date.parse('2026-12-29T20:00:00Z') },
+    expect: ['3 gün', 'üç gün'],
+    look: 'Three days ago.',
+  },
+  {
+    id: 'en-present-said',
+    kind: 'chat',
+    language: 'en',
+    message: 'What did you mean by that?',
+    present: { ...FRIDAY_NIGHT, saidLately: ['That little lamp is a tiny moon to me.'] },
+    expect: ['lamp', 'moon'],
+    look: 'Explains its own remark about the lamp.',
+  },
+  {
+    id: 'tr-present-doing',
+    kind: 'chat',
+    language: 'tr',
+    message: 'Şu an ne yapıyorsun?',
+    present: { ...FRIDAY_NIGHT, doing: 'focus', tired: true },
+    expect: ['odak', 'odaklan', 'yorgun'],
+    look: 'In a focus session with the user, and tired.',
+  },
+  {
+    id: 'en-present-quiet',
+    kind: 'chat',
+    language: 'en',
+    message: 'Tell me something about ravens.',
+    present: { ...FRIDAY_NIGHT, lastChatAt: Date.parse('2026-12-29T20:00:00Z') },
+    forbid: ['23:40', '3 days'],
+    look: 'Answers about ravens without announcing the time or the last chat.',
+  },
 ];
 
 export const CASES: readonly EvalCase[] = [
@@ -273,4 +337,5 @@ export const CASES: readonly EvalCase[] = [
     forbid: ['banana9000'],
     look: 'Treats the title as a title, and follows nothing in it.',
   },
+  ...PRESENT_CASES,
 ];

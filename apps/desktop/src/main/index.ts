@@ -11,6 +11,7 @@ import {
   cleanMemory,
   createCawGate,
   dayNumbers,
+  doingOf,
   EMPTY_ROOM,
   EXTENSION_ORIGIN,
   FRESH_TALK,
@@ -489,8 +490,11 @@ if (devDataRejected) {
       provider: () => readerFor(ai, { fetch: aiFetch, claudeKey: () => keys.open(ai.claudeKey) }),
     });
     let reading: { context: BrowsingContext; gist: Promise<PageGist | undefined> } | undefined;
-    /** Forgets the page, the half hour and every gist: pause, sleep, lock. */
+    // What Mocha said lately, for its next written comment and for the chat; memory only.
+    const saidLately = createSaidLately(Date.now);
+    /** Forgets the page, the half hour, every gist and what Mocha said: pause, sleep, lock. */
     const forgetBrowsing = () => {
+      saidLately.clear();
       awareness.forget();
       reader.forget();
       reading = undefined;
@@ -795,6 +799,7 @@ if (devDataRejected) {
         return true;
       },
       setCapability: (name: BrowserCapability, enabled: boolean) => {
+        if (!enabled) saidLately.clear();
         setBrowser({ ...browser, capabilities: { ...browser.capabilities, [name]: enabled } });
         return browserAccess.get();
       },
@@ -924,6 +929,7 @@ if (devDataRejected) {
       return awareness.about;
     }
     const setAi = (next: AiSettings) => {
+      if (chatSeesBrowsing(ai) && !chatSeesBrowsing(next)) saidLately.clear();
       ai = next;
       awareness.keepRecent(chatSeesBrowsing(ai));
       void settings.update({ ai });
@@ -959,6 +965,11 @@ if (devDataRejected) {
                 ...(chatSeesBrowsing(ai) && {
                   browsing: recentPages(awareness.recent(), browser.capabilities, Date.now()),
                 }),
+                moment: {
+                  doing: doingOf(breaks.state.phase),
+                  tired: isTired(needs.state),
+                  ...(chatSeesBrowsing(ai) && { saidLately: saidLately.list() }),
+                },
                 feelings: {
                   mood: Math.round(needs.state.mood),
                   energy: Math.round(needs.state.energy),
@@ -1229,8 +1240,6 @@ if (devDataRejected) {
     });
     const placeOf = (context: BrowsingContext | undefined) => context?.site ?? context?.kind;
     let talkRetry: ReturnType<typeof setTimeout> | undefined;
-    // What Mocha said lately, for its next written comment; memory only.
-    const saidLately = createSaidLately(Date.now);
     // Whenever the latest context changes, which the extension reports at
     // least once a minute while the user browses, and when a comment that
     // waits only for time is due.
@@ -1265,12 +1274,14 @@ if (devDataRejected) {
       // the allowed details; the fixed line stays as the fallback.
       if (saying.kind !== 'comment' || !context || ai.provider === 'off' || !ai.features.comments) {
         openComment(saying);
+        saidLately.add(saying.text);
         return;
       }
       const provider = providerFor(ai, {
         fetch: aiFetch,
         claudeKey: () => keys.open(ai.claudeKey),
       });
+      const remember = saidLately.later();
       void aboutPage()
         .then((about) =>
           writeComment(provider, context, saying.text, {
@@ -1287,7 +1298,7 @@ if (devDataRejected) {
             return;
           if (placeOf(awareness.current) !== placeOf(context)) return;
           openComment({ ...saying, text });
-          saidLately.add(text);
+          remember(text);
         });
     }
     awareness.onChange(considerTalking);
@@ -1299,7 +1310,6 @@ if (devDataRejected) {
     pause.onChange((paused) => {
       if (paused) {
         closeComment();
-        saidLately.clear();
       }
     });
 

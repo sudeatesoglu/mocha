@@ -5,7 +5,8 @@ import { AI_FEATURE_TEXTS, AI_FEATURES, claudeKeyHint, localModelHint, readerHin
 describe('localModelHint', () => {
   it('says what to do without Ollama or a model, and nothing otherwise', () => {
     expect(localModelHint(null)).toMatch(/ollama\.com/);
-    expect(localModelHint([])).toMatch(/ollama pull/);
+    expect(localModelHint([])).toMatch(/ollama pull gemma4:12b \(an 8 GB download\)/);
+    expect(localModelHint([])).toMatch(/less memory, pull qwen3\.5:4b/);
     expect(localModelHint(['mistral:7b'])).toBe('');
   });
 });

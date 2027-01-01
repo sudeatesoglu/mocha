@@ -1,6 +1,6 @@
 # ADR-0017: Let Mocha react to a few signals from other apps, read-only and on this Mac
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2027-01-01
 - **Amends:** [ADR-0013](0013-how-mocha-uses-ai.md): Mocha may read a few signals from other apps to change how it moves; the model still never sees them
 

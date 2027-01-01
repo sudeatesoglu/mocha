@@ -30,6 +30,13 @@ export const ANIMATION_NAMES = [
   'tiltRight',
   'flutter',
   'focus',
+  // Dancing to music (see pet/dance.ts): three dances, the light head-bob they
+  // settle into, and the one-shot between the two.
+  'danceNod',
+  'danceSway',
+  'danceHop',
+  'headBob',
+  'easeOff',
   // Keeping the user company in the browser (see browsing-pose.ts).
   'readAlong',
   'watch',
@@ -129,6 +136,11 @@ const manifestSchema = z
       readAlong: animationSchema.optional(),
       watch: animationSchema.optional(),
       bob: animationSchema.optional(),
+      danceNod: animationSchema.optional(),
+      danceSway: animationSchema.optional(),
+      danceHop: animationSchema.optional(),
+      headBob: animationSchema.optional(),
+      easeOff: animationSchema.optional(),
       shiny: animationSchema.optional(),
       scribble: animationSchema.optional(),
       /** Turning to look at the user, front-on, and the beak open for a caw. */

@@ -152,3 +152,90 @@ describe('createPetAnimator', () => {
     });
   });
 });
+
+describe('dancing', () => {
+  const one = (index: number, loop = true) => ({
+    loop,
+    frames: [frame(index, 300)] as [ReturnType<typeof frame>],
+  });
+  const DANCING: SkinManifest['animations'] = {
+    ...ANIMATIONS,
+    tired: one(5),
+    focus: one(6),
+    bob: one(7),
+    danceNod: one(10),
+    danceSway: one(11),
+    headBob: one(12),
+    easeOff: one(13, false),
+  };
+
+  it('dances over the browser pose, and goes back to it', () => {
+    const animator = createPetAnimator(DANCING, options);
+    animator.setBrowsing('bob');
+
+    expect(animator.setDance('danceNod')).toBe(true);
+    expect(animator.current).toBe('danceNod');
+    animator.setDance(null);
+    expect(animator.current).toBe('bob');
+  });
+
+  it('lets focus and tiredness come before a dance', () => {
+    const animator = createPetAnimator(DANCING, options);
+    animator.setTired(true);
+    animator.setDance('danceNod');
+    expect(animator.current).toBe('tired');
+    animator.setFocus(true);
+    expect(animator.current).toBe('focus');
+    expect(animator.setDance('headBob')).toBe(false);
+    expect(animator.current).toBe('focus');
+  });
+
+  it('eases off from a dance into the head-bob, then keeps bobbing', () => {
+    const animator = createPetAnimator(DANCING, options);
+    animator.setDance('danceSway');
+
+    expect(animator.setDance('headBob')).toBe(true);
+    expect(animator.current).toBe('easeOff');
+    animator.update(300);
+    expect(animator.current).toBe('headBob');
+  });
+
+  it('bobs at once when no dance came before', () => {
+    const animator = createPetAnimator(DANCING, options);
+
+    animator.setDance('headBob');
+    animator.setDance('headBob');
+
+    expect(animator.current).toBe('headBob');
+  });
+
+  it('does not cut a hop short to ease off', () => {
+    const animator = createPetAnimator(DANCING, options);
+    animator.setDance('danceNod');
+    animator.play('hop');
+
+    animator.setDance('headBob');
+
+    expect(animator.current).toBe('hop');
+    animator.update(300);
+    expect(animator.current).toBe('headBob');
+  });
+
+  it('bobs without easing off in a skin that has no art for it', () => {
+    const { easeOff: _, ...animations } = DANCING;
+    const animator = createPetAnimator(animations, options);
+    animator.setDance('danceNod');
+
+    animator.setDance('headBob');
+
+    expect(animator.current).toBe('headBob');
+  });
+
+  it('stays idle in a skin without dances', () => {
+    const animator = createPetAnimator(ANIMATIONS, options);
+
+    animator.setDance('danceHop');
+
+    expect(animator.current).toBe('idle');
+  });
+});

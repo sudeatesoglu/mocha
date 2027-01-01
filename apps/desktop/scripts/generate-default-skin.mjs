@@ -700,6 +700,110 @@ const dizzyAnchors = (dx) => {
   return { beak: move(beak), head: move(head), feet, neck: move(neck) };
 };
 
+// Dancing to music (#389): three dances, the light head-bob they settle into, and
+// the one-shot between. A pose is the normal raven with a few moves; poses that
+// match a frame already in the sheet reuse it, the rest are added at its end.
+function dancePose({
+  drop = 0,
+  wing = 0,
+  shift = [0, 0],
+  lean = 0,
+  crouch = 0,
+  up = 0,
+  tail = 0,
+  note,
+}) {
+  let grid = squeezedEye(drawRaven({ headDrop: drop, wing, wingShift: shift }), drop);
+  if (note) stamp(grid, ...note, NOTE);
+  if (crouch) grid = squash(grid, crouch);
+  // A tail flick: the tail's tip, behind the body, jumps up.
+  if (tail) {
+    grid = grid.map((row, y) =>
+      row.map((color, x) =>
+        x >= 38 && y >= 28 && y <= 44 ? (grid[y + tail]?.[x] ?? null) : color,
+      ),
+    );
+  }
+  if (lean) grid = shear(grid, lean, LEAN.pivot, LEAN.top);
+  if (up) grid = lift(grid, up);
+
+  const key = JSON.stringify(grid);
+  let index = FRAMES.findIndex((frame) => JSON.stringify(frame) === key);
+  if (index < 0) index = FRAMES.push(grid) - 1;
+  const moved = ({ x, y }) => {
+    const low = y + drop + crouch;
+    return { x: x + shearShift(lean, low, LEAN.pivot, LEAN.top), y: low - up };
+  };
+  const { beak, head, feet, neck } = closedAnchors(0);
+  return {
+    index,
+    anchors: {
+      beak: moved(beak),
+      head: moved(head),
+      feet: { x: feet.x, y: feet.y - up },
+      neck: moved(neck),
+    },
+  };
+}
+
+/** The frames of one dance: poses, each held for `beat` ms unless it says otherwise. */
+const danceFrames = (beat, poses) =>
+  poses.map(([pose, beats = 1]) => ({ ...dancePose(pose), durationMs: beat * beats }));
+
+// Where the note floats: high on the up beat, lower on the down beat.
+const HIGH = [36, 4];
+const LOW = [38, 1];
+const onUp = (pose = {}) => ({ drop: -1, note: HIGH, ...pose });
+const onDown = (pose = {}) => ({ drop: 1, crouch: 1, note: LOW, ...pose });
+
+// The note steps aside for a raised wing and stays inside the frame on a hop.
+const DANCES = {
+  danceNod: danceFrames(300, [
+    [onUp()],
+    [onDown()],
+    [onUp()],
+    [onDown()],
+    [onUp({ wing: 1 })],
+    [onDown({ tail: 2 })],
+    [onUp({ wing: 2, up: 2, note: [40, 4] })],
+    [onDown({ drop: 2, crouch: 2 })],
+  ]),
+  danceSway: danceFrames(360, [
+    [{ lean: -4, note: HIGH }],
+    [{ lean: -4, drop: 1, crouch: 1, shift: [0, -3], note: LOW }],
+    [{ note: HIGH }],
+    [{ lean: 4, note: LOW }],
+    [{ lean: 4, drop: 1, crouch: 1, shift: [0, -3], note: HIGH }],
+    [{ note: LOW }],
+    [{ lean: -4, wing: 1, note: HIGH }],
+    [{ note: LOW }],
+    [{ lean: 4, wing: 1, note: LOW }],
+    [onDown()],
+  ]),
+  danceHop: danceFrames(250, [
+    [onDown({ drop: 2, crouch: 2 })],
+    [onUp({ up: 3, wing: 1, note: [36, 7] })],
+    [onUp({ up: 4, wing: 2, note: [40, 6] })],
+    [onDown()],
+    [onUp({ shift: [0, -3] })],
+    [onDown({ shift: [2, -2] })],
+    [onUp({ shift: [2, 0] })],
+    [onDown({ tail: 2 })],
+    [onDown({ drop: 2, crouch: 2 })],
+    [onUp({ up: 3, wing: 2, note: [40, 5] }), 2],
+    [onDown()],
+  ]),
+  headBob: danceFrames(600, [[{ drop: 2 }], [{}]]),
+  // The same nod, smaller and slower each time.
+  easeOff: [
+    [{ drop: -1 }, 340],
+    [{ drop: 1, crouch: 1 }, 380],
+    [{ drop: -1 }, 420],
+    [{ drop: 2 }, 480],
+    [{}, 540],
+  ].map(([pose, durationMs]) => ({ ...dancePose(pose), durationMs })),
+};
+
 const manifest = {
   schemaVersion: 1,
   name: 'Mocha (placeholder)',
@@ -934,6 +1038,12 @@ const manifest = {
         return { index: i % 2 === 0 ? 8 : 9, durationMs: 150, anchors: dizzyAnchors(dx) };
       }),
     },
+    // Dancing to music, then settling into a head-bob (see DANCES).
+    danceNod: { loop: true, frames: DANCES.danceNod },
+    danceSway: { loop: true, frames: DANCES.danceSway },
+    danceHop: { loop: true, frames: DANCES.danceHop },
+    headBob: { loop: true, frames: DANCES.headBob },
+    easeOff: { loop: false, frames: DANCES.easeOff },
   },
 };
 

@@ -2,6 +2,7 @@ import type { BrowsingPose } from '../browsing/browsing-pose.ts';
 import type { AnimationName, SkinFrame, SkinManifest } from '../skin/skin-manifest.ts';
 import { createAnimationPlayer } from './animation-player.ts';
 import { createBlinkTimer } from './blink-timer.ts';
+import type { DanceMotion } from './dance.ts';
 
 export interface PetAnimatorOptions {
   /** Shortest and longest pause between blinks. */
@@ -27,9 +28,15 @@ export interface PetAnimator {
    */
   setFocus(focusing: boolean): boolean;
   /**
+   * Dances or bobs its head to music, or neither. Focus and tiredness come
+   * first; a dance shows over the browser pose. Going from a dance to the
+   * head-bob eases off. Returns true if the frame changed.
+   */
+  setDance(motion: DanceMotion | null): boolean;
+  /**
    * Keeps the user company in the browser with the pose for what they do
-   * there, or none. Focus and tiredness come first: a tired Mocha shows it
-   * whatever the user is doing. Returns true if the frame changed.
+   * there, or none. Focus, tiredness and dancing come first: a tired Mocha
+   * shows it whatever the user is doing. Returns true if the frame changed.
    */
   setBrowsing(pose: BrowsingPose | null): boolean;
 }
@@ -49,12 +56,14 @@ export function createPetAnimator(
   let tired = false;
   let focusing = false;
   let browsing: BrowsingPose | null = null;
+  let dance: DanceMotion | null = null;
 
   /** The pose held between other animations, from the ones the skin has. */
   function applyBase(): boolean {
     blink.reset();
     if (focusing && animations.focus) return player.setBase('focus');
     if (tired && animations.tired) return player.setBase('tired');
+    if (dance && animations[dance]) return player.setBase(dance);
     if (browsing && animations[browsing]) return player.setBase(browsing);
     return player.setBase('idle');
   }
@@ -82,6 +91,18 @@ export function createPetAnimator(
     setFocus(next) {
       focusing = next;
       return applyBase();
+    },
+
+    setDance(next) {
+      const settling = next === 'headBob' && dance !== null && dance !== 'headBob';
+      dance = next;
+      const changed = applyBase();
+      // Only out of a dance that was showing: a hop or a held pose goes on.
+      if (settling && player.current === 'headBob' && animations.easeOff) {
+        player.play('easeOff');
+        return true;
+      }
+      return changed;
     },
 
     setBrowsing(next) {

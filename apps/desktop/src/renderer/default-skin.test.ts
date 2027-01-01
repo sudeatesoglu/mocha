@@ -3,10 +3,10 @@ import { AVAILABLE_LOOKS } from '../shared/looks.ts';
 import { BUNDLED_LOOKS, loadBundledFile, loadLook } from './default-skin.ts';
 import { PLACEHOLDER_ANIMATIONS } from './placeholder-sprite.ts';
 
-/** The sprite sheet's real size: 61 frames of 48x48. */
-const sheet = { width: 61 * 48, height: 48 };
-/** The Adult sheet's real size: twenty frames of 64x64. */
-const adultSheet = { width: 25 * 64, height: 64 };
+/** The sprite sheet's real size: 84 frames of 48x48. */
+const sheet = { width: 84 * 48, height: 48 };
+/** The Adult sheet's real size: 48 frames of 64x64. */
+const adultSheet = { width: 48 * 64, height: 64 };
 
 describe('loadBundledFile', () => {
   it('loads a file the skin lists, by its bundled URL', async () => {
@@ -88,7 +88,7 @@ describe('loadLook', () => {
   it('refuses a sheet whose frames are not the size the window is built from', async () => {
     const report = vi.fn();
 
-    const look = await loadLook('baby', async () => ({ width: 61 * 64, height: 64 }), report);
+    const look = await loadLook('baby', async () => ({ width: 84 * 64, height: 64 }), report);
 
     expect(look.animations).toBe(PLACEHOLDER_ANIMATIONS);
     expect(report).toHaveBeenCalledWith(expect.stringContaining('baby skin is invalid'));

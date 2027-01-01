@@ -42,6 +42,8 @@ If you turn on **Read what pages are about** under **Settings → Browser**, a r
 
 ## Forget everything
 
+With **Let the chat see what you browse** on, the Tower also has an **Answer** button (Answer Mocha's last remark) for half an hour after Mocha says something in a bubble. It opens the chat with that line, and your answer goes to the model together with it.
+
 Mocha keeps your chats for 90 days, a short summary of each conversation and what it remembers about you, on your Mac only. See, change, pin and forget each memory in the Tower's **What Mocha remembers**. **New chat**, in the Tower's chat, starts a fresh conversation. The old one is kept (for the same 90 days), summed up soon after; an answer still being written is stopped. **Past chats**, next to **What Mocha remembers** in the Tower's chat, lists your earlier chats with their summaries (read-only, newest first). You can delete one there; the memories Mocha kept from it stay, and you remove those under **What Mocha remembers**. The chat going on can't be deleted from the list. **Forget everything**, in the Tower or in **Settings → AI**, leaves nothing of them behind, ended chats included.
 
 See [your data](./your-data) for exactly what is kept and what each model sees.

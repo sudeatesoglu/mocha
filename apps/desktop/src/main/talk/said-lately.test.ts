@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createSaidLately, SAID_LATELY_MS } from './said-lately.ts';
 
 describe('createSaidLately', () => {
@@ -41,5 +41,102 @@ describe('a line still being written', () => {
     remember('Caw.');
 
     expect(said.list()).toEqual([]);
+  });
+});
+
+describe('a line to answer', () => {
+  function setup() {
+    const world = { now: 0 };
+    const said = createSaidLately(() => world.now);
+    const changed = vi.fn();
+    const forgot = vi.fn();
+    said.onChange(changed);
+    said.onForgot(forgot);
+    return { said, world, changed, forgot };
+  }
+
+  it('is the newest one, and pending once chosen', () => {
+    const { said, changed } = setup();
+    expect(said.canAnswer()).toBe(false);
+    expect(said.choose()).toBe(false);
+
+    said.add('One.');
+    said.add('Two.');
+    expect(changed).toHaveBeenCalledTimes(2);
+    expect(said.pending()).toBeUndefined();
+
+    expect(said.choose()).toBe(true);
+    expect(said.pending()).toBe('Two.');
+  });
+
+  it('stays the chosen one when Mocha says something else', () => {
+    const { said } = setup();
+    said.add('One.');
+    said.choose();
+
+    said.add('Two.');
+
+    expect(said.pending()).toBe('One.');
+  });
+
+  it('is not offered again once answered', () => {
+    const { said, changed, forgot } = setup();
+    said.add('Old.');
+    said.add('New.');
+    said.choose();
+
+    said.answered('New.');
+
+    expect(said.pending()).toBeUndefined();
+    expect(said.canAnswer()).toBe(false);
+    expect(said.list()).toEqual(['Old.', 'New.']);
+    expect(changed).toHaveBeenCalledTimes(3);
+    expect(forgot).not.toHaveBeenCalled();
+  });
+
+  it('is left alone by an answer to another line', () => {
+    const { said } = setup();
+    said.answered('Never said.');
+    said.add('One.');
+    said.choose();
+
+    said.answered('Two.');
+
+    expect(said.pending()).toBe('One.');
+  });
+
+  it('is there for half an hour after it was said', () => {
+    const { said, world } = setup();
+    said.add('Caw.');
+    world.now = SAID_LATELY_MS - 1;
+    said.choose();
+    expect(said.pending()).toBe('Caw.');
+
+    world.now = SAID_LATELY_MS;
+
+    expect(said.pending()).toBeUndefined();
+    expect(said.canAnswer()).toBe(false);
+  });
+
+  it.each(['drop', 'clear'] as const)('is let go on %s, and reported once', (how) => {
+    const { said, forgot } = setup();
+    said.add('Caw.');
+    said.choose();
+
+    said[how]();
+    said[how]();
+
+    expect(said.pending()).toBeUndefined();
+    expect(forgot).toHaveBeenCalledOnce();
+  });
+
+  it('reports nothing when none was chosen', () => {
+    const { said, forgot } = setup();
+    said.add('Caw.');
+
+    said.clear();
+
+    expect(forgot).not.toHaveBeenCalled();
+    expect(said.canAnswer()).toBe(false);
   });
 });

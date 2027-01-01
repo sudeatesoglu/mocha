@@ -23,7 +23,7 @@ import {
   workRhythm,
 } from '@mocha/core';
 import type { AiProblem } from '../../shared/ai.ts';
-import type { PastChat } from '../../shared/chat.ts';
+import type { ChatEntry, PastChat } from '../../shared/chat.ts';
 import type {
   DeleteChatResult,
   MemoryRepository,
@@ -31,6 +31,14 @@ import type {
 } from '../db/memory-repository.ts';
 import type { ProfileRepository } from '../db/profile-repository.ts';
 import type { AiProvider } from './ai-provider.ts';
+
+/** A turn of the chat going on; `remark` marks Mocha's line that waits for an answer. */
+type ShownTurn = ChatTurn & { remark?: true };
+
+/** A turn as it crosses to the Tower. */
+export function toChatEntry({ role, content, remark }: ShownTurn): ChatEntry {
+  return { from: role === 'user' ? 'user' : 'mocha', text: content, ...(remark && { remark }) };
+}
 
 /** A past chat as it crosses to the Tower: `null` for what is missing. */
 export function toPastChat(chat: PastConversation): PastChat {
@@ -104,6 +112,12 @@ export interface ChatDeps {
     moment?: Pick<Present, 'doing' | 'tired' | 'saidLately'>;
   };
   now(): number;
+  /** Mocha's remark the user chose to answer (#376), if one is pending. */
+  remark?: {
+    pending(): string | undefined;
+    answered(line: string): void;
+    drop(): void;
+  };
 }
 
 /**
@@ -144,6 +158,7 @@ export function createChatService(deps: ChatDeps) {
      */
     newChat(): boolean {
       inFlight?.abort();
+      deps.remark?.drop();
       return deps.memory.endConversation(deps.now());
     },
 
@@ -160,10 +175,14 @@ export function createChatService(deps: ChatDeps) {
       return deps.memory.deleteConversation(id, deps.now());
     },
 
-    /** The conversation going on, oldest first; empty once it has ended. */
-    history(): ChatTurn[] {
+    /** The conversation going on, oldest first, and then a remark waiting for an answer. */
+    history(): ShownTurn[] {
       const conversation = deps.memory.currentConversation(deps.now());
-      return conversation === undefined ? [] : deps.memory.turns(conversation, 50);
+      const turns = conversation === undefined ? [] : deps.memory.turns(conversation, 50);
+      const line = deps.remark?.pending();
+      return line === undefined
+        ? turns
+        : [...turns, { role: 'assistant', content: line, remark: true }];
     },
 
     async send(message: string, onText?: (piece: string) => void): Promise<ChatReply> {
@@ -174,9 +193,11 @@ export function createChatService(deps: ChatDeps) {
       const now = deps.now();
       const conversation = deps.memory.currentConversation(now);
       const { moment, ...context } = deps.context();
+      const line = deps.remark?.pending();
+      const turns = conversation === undefined ? [] : deps.memory.turns(conversation, HISTORY);
       const prompt = chatPrompt({
         message: text,
-        history: conversation === undefined ? [] : deps.memory.turns(conversation, HISTORY),
+        history: line === undefined ? turns : [...turns, { role: 'assistant', content: line }],
         ...context,
         present: {
           ...moment,
@@ -209,6 +230,7 @@ export function createChatService(deps: ChatDeps) {
       if (!answer) return { ok: false, problem: 'unavailable' };
       deps.memory.addMessage('user', text, now);
       deps.memory.addMessage('mocha', answer, Math.max(now, deps.now()));
+      if (line !== undefined) deps.remark?.answered(line);
       return { ok: true, text: answer };
     },
 

@@ -29,6 +29,8 @@ export interface TowerView {
   room: Room;
   /** The part of the day, for the window's sky, the room's light and the candle. */
   timeOfDay: TimeOfDay;
+  /** Whether Mocha said something lately that the user may answer. */
+  canAnswer: boolean;
   /** The found decor, in catalog order, and how many are left to find. */
   decor: { items: Placeable[]; toFind: number };
 }

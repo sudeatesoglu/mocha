@@ -184,6 +184,7 @@ function show(view: TowerView): void {
   meters.mood.value = view.mood;
   meters.energy.value = view.energy;
   const controls = towerControls(view);
+  answerButton.hidden = controls.answer.hidden;
   buttons.pet.disabled = controls.pet.disabled;
   buttons.treat.disabled = controls.treat.disabled;
   buttons.treat.textContent = controls.treat.label;
@@ -308,6 +309,7 @@ collectionBack.addEventListener('click', () => showView('main', findsButton));
 // The chat (ADR-0013). Everything shown is plain text: Mocha's answers come
 // from a model and are never trusted as HTML.
 const talkButton = element('talk', HTMLButtonElement);
+const answerButton = element('answer', HTMLButtonElement);
 const chatBack = element('chat-back', HTMLButtonElement);
 const chatLog = element('chat-log', HTMLOListElement);
 const chatLearned = element('chat-learned', HTMLElement);
@@ -359,10 +361,13 @@ function setChatInput(text: string): void {
   chatInput.value = text;
 }
 
-async function openChat(): Promise<void> {
-  const view = await window.tower.chat();
+async function openChat(load = window.tower.chat): Promise<void> {
+  const view = await load();
   chatLog.replaceChildren();
-  for (const { from, text } of view.entries) bubble(from, text);
+  for (const { from, text, remark } of view.entries) {
+    const item = bubble(from, text);
+    if (remark) item.classList.add('remark');
+  }
   drawRemembered(view.learned);
   // An answer still on its way keeps its state: its bubbles are drawn again
   // (the stored history does not hold the message yet) and the input stays locked.
@@ -419,6 +424,8 @@ async function askMocha(): Promise<void> {
     drawChat();
   });
   if (reply.ok) {
+    // An answered remark is part of the chat like any other line.
+    for (const item of chatLog.querySelectorAll('li.remark')) item.classList.remove('remark');
     // The kept answer is the cleaned one: show that, not the raw pieces. After a new chat
     // the state has moved on and this old answer is ignored.
     const before = chatState;
@@ -593,6 +600,11 @@ forgetAll.addEventListener('click', async () => {
 });
 
 talkButton.addEventListener('click', () => void openChat());
+answerButton.addEventListener('click', () => void openChat(window.tower.answerRemark));
+// A remark forgotten before it was answered leaves the log too.
+window.tower.onRemarkForgotten(() => {
+  for (const item of chatLog.querySelectorAll('li.remark')) item.remove();
+});
 chatBack.addEventListener('click', () => showView('main', talkButton));
 chatNew.addEventListener('click', () => void startNewChat());
 async function openMemories(): Promise<void> {

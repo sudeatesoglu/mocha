@@ -136,3 +136,62 @@ describe('forgetWhenAway', () => {
     expect(forget).not.toHaveBeenCalled();
   });
 });
+
+describe('the remark waiting for an answer', () => {
+  function chosen() {
+    const world = setup(ON);
+    expect(world.chat.chooseRemark()).toBe(true);
+    expect(world.said.pending()).toBe('A fine lamp.');
+    return world;
+  }
+
+  it('is offered only while the chat may see browsing', () => {
+    expect(setup(ON).chat.canAnswer()).toBe(true);
+    for (const ai of [OFF, NO_MODEL, NO_CHAT]) {
+      const { chat, said } = setup(ai);
+      expect(chat.canAnswer()).toBe(false);
+      expect(chat.chooseRemark()).toBe(false);
+      expect(said.pending()).toBeUndefined();
+    }
+  });
+
+  it.each([
+    ['on to off', ON, OFF],
+    ['off to on', OFF, ON],
+  ])('is forgotten when the switches go %s', (_name, before, after) => {
+    const { said, chat } = chosen();
+
+    chat.aiChanged(before, after);
+
+    expect(said.pending()).toBeUndefined();
+  });
+
+  it('is forgotten when a browser detail is switched off', () => {
+    const { said, chat } = chosen();
+
+    chat.capabilityChanged(false);
+
+    expect(said.pending()).toBeUndefined();
+  });
+
+  it.each(['pause', 'suspend', 'lock-screen'])('is forgotten on %s', (event) => {
+    const { said } = chosen();
+    const power = new EventEmitter();
+    let pause: (paused: boolean) => void = () => {};
+    forgetWhenAway({
+      power,
+      pause: {
+        onChange: (listener) => {
+          pause = listener;
+        },
+      },
+      markAway: () => {},
+      forget: () => said.clear(),
+    });
+
+    if (event === 'pause') pause(true);
+    else power.emit(event);
+
+    expect(said.pending()).toBeUndefined();
+  });
+});

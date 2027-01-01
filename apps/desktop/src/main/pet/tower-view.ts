@@ -28,7 +28,15 @@ export function towerView(
     finds,
     look,
     room,
-  }: { needs: NeedsState; breaks: BreakState; finds: FindsState; look: Look; room: Room },
+    canAnswer,
+  }: {
+    needs: NeedsState;
+    breaks: BreakState;
+    finds: FindsState;
+    look: Look;
+    room: Room;
+    canAnswer: boolean;
+  },
   now: number,
 ): TowerView {
   const status = findStatus(finds, now);
@@ -62,6 +70,7 @@ export function towerView(
     },
     room,
     timeOfDay: timeOfDay(minuteOfDay(now)),
+    canAnswer,
     decor: {
       items: decor
         .filter(({ id }) => found.has(id))

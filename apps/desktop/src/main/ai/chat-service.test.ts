@@ -13,8 +13,15 @@ import type { AiProblem } from '../../shared/ai.ts';
 import { createMemoryRepository, type MemoryRepository } from '../db/memory-repository.ts';
 import { MIGRATIONS, runMigrations } from '../db/migrations.ts';
 import { createProfileRepository } from '../db/profile-repository.ts';
+import { createSaidLately } from '../talk/said-lately.ts';
 import type { AiProvider, AiResult } from './ai-provider.ts';
-import { CHAT_BUDGET_TOKENS, createChatService, recentPages, toPastChat } from './chat-service.ts';
+import {
+  CHAT_BUDGET_TOKENS,
+  createChatService,
+  recentPages,
+  toChatEntry,
+  toPastChat,
+} from './chat-service.ts';
 import { OLLAMA_CONTEXT_TOKENS } from './ollama-provider.ts';
 import { createProfileAccess } from './profile-access.ts';
 
@@ -52,12 +59,14 @@ function setup() {
       return next;
     }),
   };
+  const said = createSaidLately(() => world.now);
   const chat = createChatService({
     memory,
     profile,
     newId: () => `id${++ids}`,
     enabled: () => world.enabled,
     provider: () => (world.aiOff ? undefined : (world.problem ?? provider)),
+    remark: said,
     context: () => ({
       ...(holder.browsing && { browsing: holder.browsing }),
       ...(holder.week && { week: holder.week }),
@@ -80,6 +89,7 @@ function setup() {
     prompts,
     provider,
     chat,
+    said,
     get browsing() {
       return holder.browsing;
     },
@@ -816,5 +826,70 @@ describe('toPastChat', () => {
       turns: 0,
       opening: 'hi',
     });
+  });
+});
+
+describe('answering a remark', () => {
+  let s: ReturnType<typeof setup>;
+  const LINE = 'A fine lamp.';
+  beforeEach(() => {
+    s = setup();
+    s.said.add(LINE);
+    s.said.choose();
+    s.moment = { doing: 'focus', tired: false, saidLately: [LINE] };
+  });
+  const entries = () => s.chat.history().map(toChatEntry);
+  const noop = () => {};
+
+  it('shows the line at the end of the chat, marked', () => {
+    expect(entries()).toEqual([{ from: 'mocha', text: LINE, remark: true }]);
+  });
+
+  it('quotes it as data when it opens the chat, once', async () => {
+    await s.chat.send('Which lamp?', noop);
+
+    const prompt = s.prompts[0] as Prompt;
+    expect(prompt.turns).toEqual([{ role: 'user', content: 'Which lamp?' }]);
+    expect(dataOf(prompt).youSaidFirst).toEqual([LINE]);
+    expect(prompt.system.split(LINE)).toHaveLength(2);
+  });
+
+  it('is a turn of its own when the chat already runs', async () => {
+    s.said.drop();
+    await s.chat.send('Hi', noop);
+    s.said.choose();
+
+    await s.chat.send('Which lamp?', noop);
+
+    const prompt = s.prompts[1] as Prompt;
+    expect(prompt.turns.map(({ content }) => content)).toEqual(['Hi', 'Caw!', LINE, 'Which lamp?']);
+    expect(dataOf(prompt)).not.toHaveProperty('youSaidFirst');
+    expect(prompt.system).not.toContain(LINE);
+  });
+
+  it('is done with once answered, and not saved with the chat', async () => {
+    await s.chat.send('Which lamp?', noop);
+
+    expect(s.said.pending()).toBeUndefined();
+    expect(s.said.canAnswer()).toBe(false);
+    expect(entries()).toEqual([
+      { from: 'user', text: 'Which lamp?' },
+      { from: 'mocha', text: 'Caw!' },
+    ]);
+  });
+
+  it('keeps waiting when the answer fails', async () => {
+    s.world.answers.push({ ok: false, problem: 'not running' });
+
+    await s.chat.send('Which lamp?', noop);
+
+    expect(s.said.pending()).toBe(LINE);
+  });
+
+  it('is let go by a new chat', () => {
+    s.chat.newChat();
+
+    expect(s.said.pending()).toBeUndefined();
+    expect(entries()).toEqual([]);
   });
 });

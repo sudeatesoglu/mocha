@@ -176,7 +176,14 @@ export function chatPrompt(input: {
   if (input.present) {
     for (const [key, value] of presentData(input.present)) take(key, value);
     // The newest that fit, still oldest first; quoted and capped like a title.
-    const said = (input.present.saidLately ?? []).slice(-RECENT_COMMENTS).reverse();
+    // A remark that is also a turn of the chat goes in once, as that turn.
+    const spoken = new Set(
+      input.history.filter((turn) => turn.role === 'assistant').map((turn) => turn.content),
+    );
+    const said = (input.present.saidLately ?? [])
+      .filter((line) => !spoken.has(line))
+      .slice(-RECENT_COMMENTS)
+      .reverse();
     fitting('youSaidLately', said, MAX_COMMENT_CHARS);
     (data['youSaidLately'] as string[] | undefined)?.reverse();
   }
@@ -228,6 +235,11 @@ export function chatPrompt(input: {
     history.unshift({ role: turn.role, content });
     room -= chars(content);
   }
+  // Not every API takes a chat that starts with the assistant: what Mocha said
+  // before the user's first turn is quoted as data instead.
+  const first = history.findIndex((turn) => turn.role === 'user');
+  const opening = history.splice(0, first === -1 ? history.length : first);
+  if (opening.length > 0) data['youSaidFirst'] = opening.map((turn) => turn.content);
   const system =
     Object.keys(data).length > 0 ? `${MOCHA_PERSONA}\n\n${dataBlock(data)}` : MOCHA_PERSONA;
   return {

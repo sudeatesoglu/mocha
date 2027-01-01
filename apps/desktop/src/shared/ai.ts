@@ -3,7 +3,7 @@ export const AI_PROVIDERS = ['off', 'local', 'claude'] as const;
 export type AiProviderChoice = (typeof AI_PROVIDERS)[number];
 
 /** The Claude models the user may pick; the first is the default, quick and cheap. */
-export const CLAUDE_MODELS = ['claude-haiku-5-5', 'claude-sonnet-5-5'] as const;
+export const CLAUDE_MODELS = ['claude-haiku-5-5', 'claude-sonnet-5-6'] as const;
 export type ClaudeModel = (typeof CLAUDE_MODELS)[number];
 
 /** What a model may be used for, each off until the user turns it on. */

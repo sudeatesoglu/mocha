@@ -57,7 +57,7 @@ describe('registerAiHandlers', () => {
     { change: 'localModel', model: 'mistral:7b' },
     { change: 'readerModel', model: 'qwen3.5:4b' },
     { change: 'readerModel', model: null },
-    { change: 'claudeModel', model: 'claude-sonnet-5-5' },
+    { change: 'claudeModel', model: 'claude-sonnet-5-6' },
     { change: 'feature', feature: 'comments', enabled: true },
   ])('applies the change %j', async (change) => {
     await invoke(IpcChannel.SettingsChangeAi, change);

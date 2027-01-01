@@ -36,8 +36,8 @@ describe('applyAiChange', () => {
       provider: 'local',
     });
     expect(
-      applyAiChange(DEFAULT_AI, { change: 'claudeModel', model: 'claude-sonnet-5-5' }, null),
-    ).toMatchObject({ claudeModel: 'claude-sonnet-5-5' });
+      applyAiChange(DEFAULT_AI, { change: 'claudeModel', model: 'claude-sonnet-5-6' }, null),
+    ).toMatchObject({ claudeModel: 'claude-sonnet-5-6' });
     expect(
       applyAiChange(DEFAULT_AI, { change: 'feature', feature: 'chat', enabled: true }, null)
         .features,

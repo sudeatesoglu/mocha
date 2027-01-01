@@ -3,6 +3,7 @@
 - **Status:** Accepted
 - **Date:** 2026-11-25, revised 2026-11-27, accepted 2026-11-28
 - **Amends:** [ADR-0012](0012-what-mocha-may-know-about-browsing.md): main may keep the last half hour of browsing in memory for the chat
+- **Amended by:** [ADR-0017](0017-react-to-signals-from-other-apps.md) (proposed): Mocha may read a few signals from other apps to change how it moves, never for the model
 
 ## Context
 

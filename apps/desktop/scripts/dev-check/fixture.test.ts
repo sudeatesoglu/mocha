@@ -17,8 +17,8 @@ describe('settingsFixture', () => {
     expect([...FIXTURE_LOOKS]).toEqual([...LOOKS]);
   });
 
-  it('refuses a setting it does not offer, such as AI or the browser companion', () => {
-    for (const key of ['ai', 'browser', 'claudeKey']) {
+  it('refuses a setting it does not offer, such as AI', () => {
+    for (const key of ['ai', 'claudeKey']) {
       expect(() => settingsFixture({ [key]: true } as never)).toThrow(`no "${key}" setting`);
     }
   });

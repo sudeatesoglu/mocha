@@ -160,6 +160,10 @@ export const IpcChannel = {
   TowerChatDelete: 'tower:chat-delete',
   /** Main → Tower: a piece of Mocha's answer as it arrives. */
   TowerChatText: 'tower:chat-text',
+  /** Tower → main (invoke, no data): opens the chat on Mocha's last remark. */
+  TowerAnswerRemark: 'tower:answer-remark',
+  /** Main → Tower (no data): the remark waiting for an answer was forgotten. */
+  TowerRemarkForgotten: 'tower:remark-forgotten',
   TowerMemories: 'tower:memories',
   TowerEditMemory: 'tower:edit-memory',
   TowerPinMemory: 'tower:pin-memory',
@@ -300,6 +304,10 @@ export interface TowerBridge {
   place(slot: DecorSlot, id: ItemId | null): void;
   /** The chat (ADR-0013). */
   chat(): Promise<ChatView>;
+  /** The chat with Mocha's last remark waiting for an answer, if it still may be. */
+  answerRemark(): Promise<ChatView>;
+  /** The waiting remark was forgotten. Returns an unsubscribe function. */
+  onRemarkForgotten(callback: () => void): () => void;
   /** Sends a message; `onText` gets Mocha's answer piece by piece. */
   sendChat(message: string, onText: (piece: string) => void): Promise<ChatReply>;
   /** Stops the answer being written; nothing of it is kept. True if one was coming. */

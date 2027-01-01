@@ -4,6 +4,8 @@ import { AI_PROBLEM_TEXTS, type AiProblem } from './ai.ts';
 export interface ChatEntry {
   from: 'user' | 'mocha';
   text: string;
+  /** Mocha's remark that waits for the user's answer (#376). */
+  remark?: true;
 }
 
 /** The chat as the Tower opens it. */

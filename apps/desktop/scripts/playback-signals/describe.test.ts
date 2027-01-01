@@ -75,6 +75,38 @@ describe('describeEvent', () => {
     expect(JSON.parse(line)).toMatchObject({ userInfo: type, keys: {}, genre: 'absent' });
   });
 
+  it('takes odd types without throwing, and writes none of them', () => {
+    const line = read({
+      Big: 10n,
+      Call: () => 'A Made Up Song',
+      Mark: Symbol('Nobody'),
+      Nothing: undefined,
+      Genre: 7,
+      'Player State': { text: 'A Made Up Song' },
+    });
+
+    expect(line.keys).toEqual({
+      Big: 'bigint',
+      Call: 'function',
+      Genre: 'number',
+      Mark: 'symbol',
+      Nothing: 'undefined',
+      'Player State': 'object',
+    });
+    expect(line).toMatchObject({ playerState: 'other', genre: 'number' });
+    expect(JSON.stringify(line)).not.toMatch(/Song|Nobody/);
+  });
+
+  it('writes no artist, album or id', () => {
+    const line = describeEvent(
+      'made.up.name',
+      { Artist: 'Nobody Band', Album: 'Quiet Ravens', 'Track ID': 'made-up:track:123' },
+      AT,
+    );
+
+    expect(line).not.toMatch(/Nobody|Quiet|made-up:track|123/);
+  });
+
   it('cuts a very long field name', () => {
     expect(Object.keys(read({ ['k'.repeat(200)]: 1 }).keys)).toEqual(['k'.repeat(64)]);
   });

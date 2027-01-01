@@ -12,4 +12,6 @@ export interface CommentShow {
   /** Plain text, never HTML: it can hold a page title (ADR-0011). */
   text: string;
   side: ReminderSide;
+  /** Whether a click on the bubble opens the chat on this line (#376). */
+  clickable: boolean;
 }

@@ -36,7 +36,7 @@ Choose **Try it** to check that the model answers.
 
 The browser details come from [the browser extension](./browser-extension), and only those you turn on in **Settings → Browser**.
 
-With **Let the chat see what you browse** on, the Tower also has an **Answer** button (Answer Mocha's last remark) for half an hour after Mocha says something in a bubble. It opens the chat with that line, and your answer goes to the model together with it. Once Mocha replies, the line, which may mention the page you were on, is saved with the chat like your own message; [your data](./your-data#when-you-answer-a-remark) says what that means. A line you do not answer is never saved.
+With **Let the chat see what you browse** on, the Tower also has an **Answer** button (Answer Mocha's last remark) for half an hour after Mocha says something in a bubble. It opens the chat with that line, and your answer goes to the model together with it. You can also click the bubble itself while it shows: the pointer turns into a hand, and the Tower opens on that line, keeping anything you had typed. A bubble takes a click only while the chat may see your browsing and no answer is being written; otherwise, and around the bubble, clicks go to the window below. Once Mocha replies, the line, which may mention the page you were on, is saved with the chat like your own message; [your data](./your-data#when-you-answer-a-remark) says what that means. A line you do not answer is never saved.
 
 ## The reader model
 

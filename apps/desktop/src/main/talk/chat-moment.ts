@@ -1,6 +1,6 @@
 import { type BreakState, doingOf, type Present } from '@mocha/core';
 import type { AiSettings } from '../ai/ai-settings.ts';
-import type { createSaidLately } from './said-lately.ts';
+import type { createSaidLately, SaidLine } from './said-lately.ts';
 
 /** Whether the chat may see browsing: a model, the chat and its browsing switch, all on. */
 export const chatSeesBrowsing = ({ provider, features }: AiSettings) =>
@@ -25,10 +25,15 @@ export function createChatMoment(deps: {
         ...(chatSeesBrowsing(deps.ai()) && { saidLately: deps.said.list() }),
       };
     },
-    /** Whether the user may answer Mocha's last line: only while the chat may see browsing. */
-    canAnswer: (): boolean => chatSeesBrowsing(deps.ai()) && deps.said.canAnswer(),
+    /**
+     * Whether the user may answer a line of Mocha's, the newest unless one is
+     * named: only while the chat may see browsing.
+     */
+    canAnswer: (line?: SaidLine): boolean =>
+      chatSeesBrowsing(deps.ai()) && deps.said.canAnswer(line),
     /** Takes that line into the chat, under the same rule. */
-    chooseRemark: (): boolean => chatSeesBrowsing(deps.ai()) && deps.said.choose(),
+    chooseRemark: (line?: SaidLine): boolean =>
+      chatSeesBrowsing(deps.ai()) && deps.said.choose(line),
     /**
      * Forgets when the chat starts or stops seeing browsing: what was said
      * before the user allowed it is not shared either.

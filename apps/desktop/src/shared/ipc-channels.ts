@@ -98,6 +98,10 @@ export const IpcChannel = {
   ReminderShow: 'reminder:show',
   /** Main → comment: what Mocha says about what the user does in the browser. */
   CommentShow: 'comment:show',
+  /** Comment → main (send): the pointer came onto the bubble, or left it. */
+  CommentPointer: 'comment:pointer',
+  /** Comment → main (send): the user clicked the bubble. No payload. */
+  CommentAnswer: 'comment:answer',
   /** Reminder → main (send): the user's answer: accept, snooze or dismiss. */
   ReminderChoose: 'reminder:choose',
   /** Ritual → main (send): the page listens now; send it where it sits. */
@@ -164,6 +168,8 @@ export const IpcChannel = {
   TowerAnswerRemark: 'tower:answer-remark',
   /** Main → Tower (no data): the remark waiting for an answer was forgotten. */
   TowerRemarkForgotten: 'tower:remark-forgotten',
+  /** Main → Tower: show the chat, after a click on a comment. No payload. */
+  TowerOpenChat: 'tower:open-chat',
   TowerMemories: 'tower:memories',
   TowerEditMemory: 'tower:edit-memory',
   TowerPinMemory: 'tower:pin-memory',
@@ -246,6 +252,10 @@ export interface ReminderBridge {
 export interface CommentBridge {
   /** What Mocha says, and where; sent again when the bubble moves. Returns an unsubscribe function. */
   onShow(callback: (show: CommentShow) => void): () => void;
+  /** The pointer came onto the bubble, or left it. */
+  pointer(over: boolean): void;
+  /** The user clicked the bubble; main knows which line it shows. */
+  answer(): void;
 }
 
 /** The API the settings window's own preload exposes as `window.settings`. Nothing else. */
@@ -308,6 +318,8 @@ export interface TowerBridge {
   answerRemark(): Promise<ChatView>;
   /** The waiting remark was forgotten. Returns an unsubscribe function. */
   onRemarkForgotten(callback: () => void): () => void;
+  /** A click on a comment asks for the chat. Returns an unsubscribe function. */
+  onOpenChat(callback: () => void): () => void;
   /** Sends a message; `onText` gets Mocha's answer piece by piece. */
   sendChat(message: string, onText: (piece: string) => void): Promise<ChatReply>;
   /** Stops the answer being written; nothing of it is kept. True if one was coming. */

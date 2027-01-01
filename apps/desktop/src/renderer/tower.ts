@@ -615,6 +615,9 @@ window.tower.onRemarkForgotten(() => {
   if (chatState.phase === 'thinking') forgottenWhileThinking = true;
   else removeRemarks();
 });
+// A click on a comment: main has chosen its line, so the chat shows it. What
+// is typed and not sent stays.
+window.tower.onOpenChat(() => void openChat());
 chatBack.addEventListener('click', () => showView('main', talkButton));
 chatNew.addEventListener('click', () => void startNewChat());
 async function openMemories(): Promise<void> {

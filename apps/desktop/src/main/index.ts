@@ -100,6 +100,7 @@ import { createSessionRepository } from './db/session-repository.ts';
 import { devUserDataFolder } from './dev-user-data.ts';
 import { registerAiHandlers } from './ipc/register-ai-handlers.ts';
 import { type ChatAccess, registerChatHandlers } from './ipc/register-chat-handlers.ts';
+import { registerCommentHandlers } from './ipc/register-comment-handlers.ts';
 import { registerIpcHandlers } from './ipc/register-ipc-handlers.ts';
 import { registerOverlayHandlers } from './ipc/register-overlay-handlers.ts';
 import { registerProfileHandlers } from './ipc/register-profile-handlers.ts';
@@ -137,8 +138,9 @@ import { chooseLook } from './settings/look-choice.ts';
 import { createSettingsStore, type Settings } from './settings/settings-store.ts';
 import { watchSpaceChanges } from './space/space-watcher.ts';
 import { chatSeesBrowsing, createChatMoment, forgetWhenAway } from './talk/chat-moment.ts';
+import { createChatOpener, createCommentAnswer } from './talk/comment-answer.ts';
 import { keepQuiet } from './talk/keep-quiet.ts';
-import { createSaidLately } from './talk/said-lately.ts';
+import { createSaidLately, type SaidLine } from './talk/said-lately.ts';
 import { trayIconBitmap } from './tray/tray-icon.ts';
 import { trayMenuTemplate } from './tray/tray-menu.ts';
 import { appPageUrl, type RendererPage } from './windows/app-protocol.ts';
@@ -493,6 +495,8 @@ if (devDataRejected) {
     // What Mocha said lately, for its next written comment and for the chat; memory only
     // (the chat saves a line the user answers).
     const saidLately = createSaidLately(Date.now);
+    // Set once the comment bubble's answering is wired, below.
+    let refreshComment = () => {};
     /** Forgets the page, the half hour, every gist and what Mocha said: pause, sleep, lock. */
     const forgetBrowsing = () => {
       saidLately.clear();
@@ -983,6 +987,7 @@ if (devDataRejected) {
             },
             now: Date.now,
             remark: saidLately,
+            onAnswering: () => refreshComment(),
           })
         : undefined;
     // Ended chats are summed up in the background, one round at a time.
@@ -1057,12 +1062,19 @@ if (devDataRejected) {
       loadPage(opened, 'tower', shown);
       return opened;
     });
+    const chatOpener = createChatOpener(
+      () => towerWindow.current?.webContents,
+      (tower) => tower.send(IpcChannel.TowerOpenChat),
+    );
     function openTower() {
       app.focus({ steal: true });
       towerWindow.open();
     }
     needs.onChange(() => sendTowerView(false));
-    saidLately.onChange(() => sendTowerView(false));
+    saidLately.onChange(() => {
+      sendTowerView(false);
+      refreshComment();
+    });
     saidLately.onForgot(() =>
       towerWindow.current?.webContents.send(IpcChannel.TowerRemarkForgotten),
     );
@@ -1079,7 +1091,10 @@ if (devDataRejected) {
     registerTowerHandlers(
       () => towerWindow.current?.webContents,
       {
-        ready: () => sendTowerView(true),
+        ready: () => {
+          sendTowerView(true);
+          chatOpener.ready();
+        },
         act: (action) => {
           const now = Date.now();
           // Resting goes through the break rules like any break; the needs
@@ -1217,6 +1232,27 @@ if (devDataRejected) {
     let comment: BrowserWindow | undefined;
     let commentShow: CommentShow | undefined;
     let commentTimer: ReturnType<typeof setTimeout> | undefined;
+    // A click on a comment whose line may be answered opens the chat (#376).
+    const commentAnswer = createCommentAnswer({
+      eligible: (line) =>
+        chatService !== undefined && !chatService.answering() && chatMoment.canAnswer(line),
+      choose: (line) => chatMoment.chooseRemark(line),
+      close: () => closeComment(),
+      openChat() {
+        openTower();
+        chatOpener.open();
+      },
+    });
+    refreshComment = () => commentAnswer.refresh();
+    registerCommentHandlers(
+      () => comment?.webContents,
+      {
+        pointer: (over) => commentAnswer.pointer(over),
+        answer: () => commentAnswer.click(),
+      },
+      [pageUrl('comment')],
+      console,
+    );
     const placeComment = () => {
       const bounds = window.getBounds();
       return reminderPosition(
@@ -1230,24 +1266,29 @@ if (devDataRejected) {
       comment?.close();
       comment = undefined;
     }
-    const openComment = (saying: Saying) => {
+    const openComment = (saying: Saying, line?: SaidLine) => {
       perch?.interrupt(); // land first, so the bubble opens beside where Mocha stays
       stare?.end();
       const placed = placeComment();
-      commentShow = { text: saying.text, side: placed.side };
+      commentShow = { text: saying.text, side: placed.side, clickable: false };
       const opened = createBubbleWindow(
         pagePreload('comment'),
         placed,
         { width: COMMENT_WIDTH, height: COMMENT_HEIGHT, title: 'Mocha: comment' },
         process.platform,
       );
-      // It only shows words: clicks go through to whatever is under it.
-      opened.setIgnoreMouseEvents(true);
       comment = opened;
-      opened.webContents.once('did-finish-load', () =>
-        opened.webContents.send(IpcChannel.CommentShow, commentShow),
-      );
+      // Clicks go through to whatever is under it, unless its line may be answered.
+      const answerable = {
+        setIgnoreMouseEvents: (ignore: boolean, options?: { forward: boolean }) =>
+          opened.setIgnoreMouseEvents(ignore, options),
+        show: (clickable: boolean) =>
+          opened.webContents.send(IpcChannel.CommentShow, { ...commentShow, clickable }),
+      };
+      commentAnswer.opened(answerable, line);
+      opened.webContents.once('did-finish-load', () => commentAnswer.show());
       opened.on('closed', () => {
+        commentAnswer.closed(answerable);
         if (comment === opened) comment = undefined;
       });
       loadPage(opened, 'comment');
@@ -1264,7 +1305,7 @@ if (devDataRejected) {
       comment.setPosition(placed.x, placed.y);
       if (placed.side === commentShow.side) return;
       commentShow = { ...commentShow, side: placed.side };
-      comment.webContents.send(IpcChannel.CommentShow, commentShow);
+      commentAnswer.show();
     });
     const placeOf = (context: BrowsingContext | undefined) => context?.site ?? context?.kind;
     let talkRetry: ReturnType<typeof setTimeout> | undefined;
@@ -1301,8 +1342,7 @@ if (devDataRejected) {
       // With "Let AI write Mocha's comments", the model writes the line from
       // the allowed details; the fixed line stays as the fallback.
       if (saying.kind !== 'comment' || !context || ai.provider === 'off' || !ai.features.comments) {
-        openComment(saying);
-        saidLately.add(saying.text);
+        openComment(saying, saidLately.add(saying.text));
         return;
       }
       const provider = providerFor(ai, {
@@ -1325,8 +1365,7 @@ if (devDataRejected) {
           if (comment || reminder || ritual || pause.paused || breaks.state.phase !== 'working')
             return;
           if (placeOf(awareness.current) !== placeOf(context)) return;
-          openComment({ ...saying, text });
-          remember(text);
+          openComment({ ...saying, text }, remember(text));
         });
     }
     awareness.onChange(considerTalking);

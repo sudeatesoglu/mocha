@@ -22,6 +22,11 @@ const bridge: TowerBridge = {
     ipcRenderer.on(IpcChannel.TowerRemarkForgotten, listener);
     return () => ipcRenderer.removeListener(IpcChannel.TowerRemarkForgotten, listener);
   },
+  onOpenChat: (callback) => {
+    const listener = () => callback();
+    ipcRenderer.on(IpcChannel.TowerOpenChat, listener);
+    return () => ipcRenderer.removeListener(IpcChannel.TowerOpenChat, listener);
+  },
   sendChat: async (message, onText) => {
     // Pieces arrive while the answer is being written; only this answer's.
     const listener = (_event: unknown, piece: string) => onText(piece);

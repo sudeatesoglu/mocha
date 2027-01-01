@@ -7,7 +7,7 @@ All notable changes to Mocha are documented here. The format follows [Keep a Cha
 ### Added
 
 - The chat knows the present moment: the day and time, how long since you last talked and what Mocha is doing. With **Let the chat see what you browse** on, it also knows what Mocha just said in its bubbles, so you can ask what it meant; those lines stay in memory only, unless you answer one. With Claude as the model, all of this goes to Anthropic ([#369](https://github.com/sudeatesoglu/mocha/issues/369))
-- With that switch on, **Answer** in the Tower opens the chat on what Mocha just said, so you can reply to it. A line you answer, which may mention the page you were on, is saved with that chat; one you do not answer is never saved ([#376](https://github.com/sudeatesoglu/mocha/issues/376))
+- With that switch on, **Answer** in the Tower opens the chat on what Mocha just said, so you can reply to it. A line you answer, which may mention the page you were on, is saved with that chat; one you do not answer is never saved. You can also click the bubble while it shows to open the chat on it ([#376](https://github.com/sudeatesoglu/mocha/issues/376))
 
 ### Changed
 

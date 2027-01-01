@@ -28,8 +28,8 @@ Choose **Try it** to check that the model answers.
 
 | Switch | What it does | What the model sees |
 | --- | --- | --- |
-| Chat with Mocha | Talk to Mocha in the Tower. It answers in character and remembers lasting things you tell it | Your messages, today's numbers, and what Mocha remembers |
-| Let the chat see what you browse | Ask Mocha about what you were just looking at | The last half hour of the browser details you allow, kept in memory only |
+| Chat with Mocha | Talk to Mocha in the Tower. It answers in character and remembers lasting things you tell it | Your messages, today's numbers, what Mocha remembers, the day and time, how long since you last talked and what Mocha is doing |
+| Let the chat see what you browse | Ask Mocha about what you were just looking at | The last half hour of the browser details you allow, and Mocha's latest comments about them, kept in memory only |
 | Let Mocha see my last week's numbers in chat | Ask Mocha how your week went. Off by default | Minutes worked, breaks and focus sessions per day for the past seven days, numbers only. With Claude these go to Anthropic with your messages; with a local model they stay on your Mac |
 | A weekly insight | Once a week, a few words about your work and rest in the Tower's **Your week** | The past week's numbers per day |
 | Let AI write Mocha's comments | Comments that react to what you look at, the way a friend would, instead of Mocha's fixed lines | The browser details you allow, whether it is late or early, and Mocha's own last few comments |

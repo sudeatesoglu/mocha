@@ -14,6 +14,7 @@ import { MIGRATIONS, runMigrations } from '../db/migrations.ts';
 import { createProfileRepository } from '../db/profile-repository.ts';
 import type { AiProvider, AiResult } from './ai-provider.ts';
 import { CHAT_BUDGET_TOKENS, createChatService, recentPages, toPastChat } from './chat-service.ts';
+import { OLLAMA_CONTEXT_TOKENS } from './ollama-provider.ts';
 import { createProfileAccess } from './profile-access.ts';
 
 const MINUTE = 60_000;
@@ -645,6 +646,21 @@ describe('createChatService', () => {
       expect(await s.chat.tidy()).toEqual([]);
       expect(await s.chat.tidy()).toEqual([]);
       expect(s.memory.toSummarize(s.world.now, 5)).toHaveLength(1);
+    });
+
+    it('sums up only the newest turns of a long chat, so the prompt fits a local model', async () => {
+      const long = 'Öğrendiklerimizi düşünüyorum. '.repeat(30);
+      for (let n = 0; n < 40; n++) s.memory.addMessage('user', `turn-${n} ${long}`, s.world.now);
+      s.world.now += CONVERSATION_IDLE_MS + MINUTE;
+
+      await s.chat.tidy();
+
+      const prompt = s.prompts[0] as Prompt;
+      const sent = [prompt.system, ...prompt.turns.map((turn) => turn.content)].join('');
+      expect(sent).toContain('turn-39 ');
+      expect(sent).not.toContain('turn-0 ');
+      // Two characters a token is a cautious figure for Turkish.
+      expect(sent.length / 2 + prompt.maxTokens).toBeLessThanOrEqual(OLLAMA_CONTEXT_TOKENS);
     });
 
     it('sends nothing to a model while the chat is off, and still drops old messages', async () => {

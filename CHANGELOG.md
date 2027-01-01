@@ -21,6 +21,7 @@ All notable changes to Mocha are documented here. The format follows [Keep a Cha
 
 ### Fixed
 
+- A long chat with a local model is no longer cut off without a word: Mocha asks Ollama for a context large enough for its prompts, sums up only the newest part of a very long chat, and notes in its log how each local answer ended, with token counts and never the text ([#347](https://github.com/sudeatesoglu/mocha/issues/347))
 - Adult Mocha's hat and scarf now show in the Tower too; they were drawn with Baby's art there ([#293](https://github.com/sudeatesoglu/mocha/pull/293))
 - The "Mocha remembered" note in the chat stays for the whole Tower session instead of vanishing when you open the chat a second time ([#255](https://github.com/sudeatesoglu/mocha/pull/255))
 

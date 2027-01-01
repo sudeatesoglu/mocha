@@ -11,6 +11,7 @@ export default mergeConfig(
         'scripts/dev-check/**/*.test.ts',
         'scripts/check-fuses/**/*.test.ts',
         'scripts/chat-eval/**/*.test.ts',
+        'scripts/playback-signals/**/*.test.ts',
       ],
     },
   }),

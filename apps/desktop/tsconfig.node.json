@@ -12,6 +12,7 @@
     "scripts/dev-check",
     "scripts/check-fuses",
     "scripts/chat-eval",
+    "scripts/playback-signals",
     "*.config.ts"
   ]
 }

@@ -14,6 +14,7 @@ export default defineConfig({
         'apps/*/scripts/dev-check/**/*.ts',
         'apps/*/scripts/check-fuses/**/*.ts',
         'apps/*/scripts/chat-eval/**/*.ts',
+        'apps/*/scripts/playback-signals/**/*.ts',
       ],
       exclude: [
         '**/*.{test,spec}.{ts,tsx}',
@@ -28,6 +29,7 @@ export default defineConfig({
         'apps/desktop/scripts/dev-check/index.ts',
         'apps/desktop/scripts/check-fuses/index.ts',
         'apps/desktop/scripts/chat-eval/index.ts',
+        'apps/desktop/scripts/playback-signals/listen.ts',
       ],
       reporter: ['text', 'html', 'lcov'],
       thresholds: {

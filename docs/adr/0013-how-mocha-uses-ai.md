@@ -3,6 +3,7 @@
 - **Status:** Accepted
 - **Date:** 2026-11-25, revised 2026-11-27, accepted 2026-11-28
 - **Amends:** [ADR-0012](0012-what-mocha-may-know-about-browsing.md): main may keep the last half hour of browsing in memory for the chat
+- **Amended by:** [ADR-0017](0017-react-to-signals-from-other-apps.md): Mocha may read a few signals from other apps to change how it moves, never for the model
 
 ## Context
 
@@ -33,7 +34,7 @@ Mocha has no server and no key of its own. Only the main process talks to a mode
 - **Weekly insight:** the week's numbers per day, in the same terms. Never single sessions' times.
 - **Comments:** only behind a separate switch, "Let AI write Mocha's comments". The comment may use the browser fields the user already allows (ADR-0012): kind of site, site name, scrubbed title. These go only into a comment's prompt, never into the chat or the insights. The one exception: with the chat's browsing switch on, a finished comment, which may carry a word from a title, reaches the chat as one of Mocha's latest remarks (below).
 
-Never: anything the extension's filter holds back, page activity counts, other apps, files, or anything the user did not type or allow.
+Never: anything the extension's filter holds back, page activity counts, other apps (ADR-0017 lets Mocha read a few signals from them to change how it moves, and they never reach a model), files, or anything the user did not type or allow.
 
 **The last half hour, in memory only.** This amends ADR-0012, where main kept only the latest context. With the chat's browsing switch, main also keeps the pages of the last half hour (at most 40), with only the kind, site and scrubbed title, never activity counts. They live in memory only and are never written to disk or logged. The browser going quiet keeps them; a pause, sleep, a lock or quitting forgets them. They are filtered again by what the user allows at the moment they are read.
 

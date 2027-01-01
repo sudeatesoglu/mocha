@@ -35,3 +35,4 @@ Accepted records are immutable. When a decision changes, write a new ADR that su
 | [0014](0014-read-what-pages-are-about.md) | Read what pages are about, through a reader layer | Accepted |
 | [0015](0015-serve-the-renderer-from-a-custom-app-protocol.md) | Serve the renderer from a custom app protocol | Accepted |
 | [0016](0016-let-mocha-build-a-profile-of-the-user.md) | Let Mocha build a small profile of the user, under the user's control | Accepted |
+| [0017](0017-react-to-signals-from-other-apps.md) | Let Mocha react to a few signals from other apps, read-only and on this Mac | Accepted |

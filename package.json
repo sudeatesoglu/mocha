@@ -41,14 +41,14 @@
     "prepare": "node scripts/install-git-hooks.mjs"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.6.10",
+    "@biomejs/biome": "2.6.12",
     "@commitlint/cli": "21.3.0",
     "@commitlint/config-conventional": "21.3.0",
     "@commitlint/types": "21.3.0",
-    "@types/node": "^24.19.4",
+    "@types/node": "^24.19.5",
     "@vitest/coverage-v8": "5.1.2",
-    "lefthook": "2.3.2",
-    "typescript": "^7.0.2",
+    "lefthook": "2.3.3",
+    "typescript": "^7.1.2",
     "vitest": "5.1.2"
   }
 }

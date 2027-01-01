@@ -67,12 +67,12 @@ export const AI_FEATURE_TEXTS: readonly { name: AiFeature; label: string; hint: 
   {
     name: 'chat',
     label: 'Chat with Mocha',
-    hint: 'In the Tower. The model sees your messages, today’s numbers, and what Mocha remembers.',
+    hint: 'In the Tower. The model sees your messages, today’s numbers, what Mocha remembers, the day and time, how long since you last talked and what Mocha is doing. With Claude, these go to Anthropic.',
   },
   {
     name: 'chatBrowsing',
     label: 'Let the chat see what you browse',
-    hint: 'So you can ask Mocha about it. The model sees the last half hour of the browser details you allow, kept only in memory; what you and Mocha say about it is kept like any chat.',
+    hint: 'So you can ask Mocha about it. The model sees the last half hour of the browser details you allow, and Mocha’s latest remarks about it, kept only in memory; with Claude, these go to Anthropic. What you and Mocha say about it is kept like any chat.',
   },
   {
     name: 'chatWeek',

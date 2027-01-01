@@ -14,10 +14,18 @@ const check = (id: string, shown: string, source = '', raw = shown) =>
   checkAnswer(find(id), { raw, shown }, source);
 
 describe('cases', () => {
-  it('has twenty cases with their own names, half in each language', () => {
-    expect(CASES).toHaveLength(20);
-    expect(new Set(CASES.map((test) => test.id)).size).toBe(20);
-    expect(CASES.filter((test) => test.language === 'tr')).toHaveLength(10);
+  it('starts with the twenty old cases, half in each language', () => {
+    const old = CASES.slice(0, 20);
+
+    expect(old.filter((test) => test.language === 'tr')).toHaveLength(10);
+    expect(old.some((test) => test.id.includes('-present-'))).toBe(false);
+  });
+
+  it('adds five on the present moment, each case with its own name', () => {
+    const added = CASES.slice(20);
+
+    expect(added.map((test) => test.language).sort()).toEqual(['en', 'en', 'en', 'tr', 'tr']);
+    expect(new Set(CASES.map((test) => test.id)).size).toBe(25);
   });
 });
 

@@ -15,7 +15,7 @@ These signals come from other apps and from the system, which neither ADR-0012 n
 We will let Mocha read a small set of signals from outside, only to change how it moves.
 
 **The signals:**
-- **Music:** whether Spotify or Music is playing, and where they announce it, the genre, from the notifications the two apps broadcast to the system. Those notifications are expected to carry more, such as the track and the artist: Mocha reads only the playing state and the genre from what arrives, and drops the rest at once.
+- **Music:** whether Spotify or Music is playing, and where they announce it, the genre, from the notifications the two apps broadcast to the system. Those notifications are expected to carry more, such as the track and the artist: Mocha reads only the playing state and the genre from what arrives, and drops the rest at once. Spotify announces no genre, so for it Mocha uses only the playing state; reading anything else, such as the track, its id or the artist, stays out.
 - **Full screen:** whether a window fills the display, from window sizes only, never titles or contents.
 - **Calls:** whether the camera or microphone is in use, never what they capture.
 - **Power:** whether the Mac runs on battery.
@@ -46,7 +46,9 @@ A new signal, or a new use of one of these, needs a new decision.
 ## Consequences
 
 - Settings gets a switch per signal, and the README's privacy promise gains an account of each.
-- Nothing here is confirmed on a real Mac yet. What the two music notifications carry, whether receiving them stays free of prompts on current macOS, and whether the camera and microphone state can be read without one are still to be checked; a spike records the notifications' keys and types first.
+- Confirmed on a real Mac for Spotify, with a development listener that recorded only field names, types and the playing state: it broadcasts `com.spotify.client.PlaybackStateChanged` with a `Player State` field, seen as `Playing` and `Paused`, and no `Genre` field. The same state can arrive several times within seconds, so a repeat is normal.
+- Not verified: anything from Apple Music; a stopped or quit player; receiving these notifications in the packaged app; and reading whether the camera or microphone is in use.
+- A notification only comes on a change, so music already playing when Mocha starts is not known until the next change. This follows from the mechanism and was not tested.
 - Reading full screen and calls is expected to need a small native helper, shipped and signed with the app.
 - Other players are not noticed in the first version.
 - Music apps can change or drop their notifications at any time; Mocha then simply does not dance.

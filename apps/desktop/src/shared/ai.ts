@@ -104,7 +104,7 @@ export function readerHint(view: Pick<AiView, 'provider' | 'readerModel'>): stri
 export function localModelHint(models: string[] | null): string {
   if (models === null) return 'Ollama isn’t running. Install it from ollama.com and open it.';
   if (models.length === 0) {
-    return 'No models yet. In Terminal, run: ollama pull gemma4:12b (an 8 GB download). On a Mac with less memory, pull qwen3.5:4b instead.';
+    return 'No models yet. In Terminal, run: ollama pull gemma4:12b (an 8 GB download). On a Mac with less memory, pull gemma3:4b instead.';
   }
   return '';
 }

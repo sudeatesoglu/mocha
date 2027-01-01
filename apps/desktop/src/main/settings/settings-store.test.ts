@@ -62,6 +62,18 @@ describe('createSettingsStore', () => {
       });
     });
 
+    it.each([
+      ['claude-sonnet-5-5', 'claude-sonnet-5-6'],
+      ['claude-sonnet-5-6', 'claude-sonnet-5-6'],
+      ['claude-1', 'claude-haiku-5-5'],
+    ])('reads a saved Claude model %s as %s', async (saved, claudeModel) => {
+      const { files } = memoryFiles(JSON.stringify({ ai: { claudeModel: saved } }));
+
+      await expect(createSettingsStore(PATH, files, logger).load()).resolves.toMatchObject({
+        ai: { claudeModel },
+      });
+    });
+
     describe('the chat week switch (ADR-0013)', () => {
       const load = async (features: unknown) => {
         const { files } = memoryFiles(JSON.stringify({ ai: { provider: 'local', features } }));

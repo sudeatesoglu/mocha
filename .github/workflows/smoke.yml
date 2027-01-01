@@ -1,8 +1,9 @@
 name: Packaged smoke
 
-# Runs the packaged app (not the development one) on a clean macOS runner, for each look, and
-# checks that every window loads, the pet is drawn and nothing reports an error. Nothing here
-# needs a secret and no run happens on a developer's machine.
+# Runs the app on clean macOS runners: the packaged one, for each look, checking that every
+# window loads, the pet is drawn and nothing reports an error; and the development one, driven by
+# dev-check until Mocha comments on a made-up page. Nothing here needs a secret and no run
+# happens on a developer's machine.
 on:
   pull_request:
     branches: [dev, main]
@@ -17,7 +18,7 @@ permissions:
   contents: read
 
 jobs:
-  # Decides cheaply, on Linux, whether the macOS job is needed: every pull request into main, and
+  # Decides cheaply, on Linux, whether the macOS jobs are needed: every pull request into main, and
   # into dev only when it touches the app, its packages, the lockfile, the Node version or this file.
   changes:
     name: Does the app change
@@ -243,5 +244,122 @@ jobs:
         with:
           name: packaged-smoke
           path: ${{ env.SMOKE_ARTIFACT }}
+          retention-days: 7
+          if-no-files-found: error
+
+  # The development app on a throwaway folder, made to comment through the same API the
+  # extension uses. AI is off in a run, so nothing here talks to a model.
+  dev-check:
+    name: Dev-check with a comment on macOS
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
+    runs-on: macos-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      # Electron downloads its binary on first use; do that before the run's start is timed.
+      - name: Fetch Electron
+        working-directory: apps/desktop
+        run: pnpm exec electron --version
+
+      - name: Start the development app
+        working-directory: apps/desktop
+        shell: bash
+        run: |
+          echo "DEV_ARTIFACT=$(mktemp -d "$RUNNER_TEMP/dev-check-artifact.XXXXXX")" >> "$GITHUB_ENV"
+          node scripts/dev-check/index.ts start --browser | tee "$RUNNER_TEMP/start.json"
+          echo "RUN_FOLDER=$(node -p "require(process.env.RUNNER_TEMP + '/start.json').folder")" >> "$GITHUB_ENV"
+
+      # The capture waits for the bubble's window and its words, and fails when they never come.
+      - name: Make Mocha comment and capture the bubble
+        working-directory: apps/desktop
+        shell: bash
+        run: |
+          node scripts/dev-check/index.ts comment "$RUN_FOLDER" | tee "$DEV_ARTIFACT/comment.log"
+          node scripts/dev-check/index.ts capture "$RUN_FOLDER" --page comment \
+            --seconds 20 --every 500 | tee "$DEV_ARTIFACT/capture-comment.log"
+          i=0
+          for shot in "$RUN_FOLDER.shots"/*.png; do
+            cp "$shot" "$DEV_ARTIFACT/comment-$(printf '%03d' "$i").png"
+            i=$((i + 1))
+          done
+          rm "$RUN_FOLDER.shots"/*.png
+
+      # A fake cursor and idle reading inside the app; the runner's mouse is not moved.
+      - name: Play a cursor script and capture Mocha
+        working-directory: apps/desktop
+        shell: bash
+        run: |
+          printf '%s' '[{"move":{"x":300,"y":300}},{"wait":1000},{"move":{"x":-60,"y":100,"of":"window"}},{"rest":4000}]' \
+            > "$RUNNER_TEMP/script.json"
+          node scripts/dev-check/index.ts capture "$RUN_FOLDER" --seconds 8 --every 500 \
+            > "$DEV_ARTIFACT/capture-pet.log" &
+          capturing=$!
+          node scripts/dev-check/index.ts inject "$RUN_FOLDER" "$RUNNER_TEMP/script.json" \
+            | tee "$DEV_ARTIFACT/inject.log"
+          wait "$capturing"
+          i=0
+          for shot in "$RUN_FOLDER.shots"/*.png; do
+            cp "$shot" "$DEV_ARTIFACT/pet-$(printf '%03d' "$i").png"
+            i=$((i + 1))
+          done
+
+      # Stop runs even when a step above failed, and fails when anything of the run is left.
+      - name: Stop the run
+        id: stop
+        if: always()
+        working-directory: apps/desktop
+        shell: bash
+        run: |
+          if [ -z "$RUN_FOLDER" ]; then exit 0; fi
+          node scripts/dev-check/index.ts stop "$RUN_FOLDER"
+          if pgrep -fl 'mocha-check-|electron-vite|Electron\.app'; then
+            echo "a process of the run is still alive"
+            exit 1
+          fi
+
+      # Before clean, which deletes the settings the token is read from. It is never printed.
+      - name: Scan what will be uploaded
+        id: scan
+        if: always()
+        working-directory: apps/desktop
+        shell: bash
+        run: |
+          if [ -z "$RUN_FOLDER" ]; then exit 1; fi
+          node scripts/dev-check/index.ts scan "$DEV_ARTIFACT" --run "$RUN_FOLDER"
+
+      - name: Clean the run
+        if: always()
+        working-directory: apps/desktop
+        shell: bash
+        run: |
+          if [ -z "$RUN_FOLDER" ]; then exit 0; fi
+          node scripts/dev-check/index.ts clean "$RUN_FOLDER"
+
+      # Only what passed the scan, also when an earlier step failed: that is when it is needed.
+      - name: Upload the screenshots and the logs
+        if: always() && steps.scan.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dev-check-comment
+          path: ${{ env.DEV_ARTIFACT }}
           retention-days: 7
           if-no-files-found: error

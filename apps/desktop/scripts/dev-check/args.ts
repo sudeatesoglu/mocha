@@ -28,9 +28,10 @@ export type Command =
       readonly folder: string;
       readonly seconds: number;
       readonly everyMs: number;
+      readonly page?: 'comment';
     }
   | { readonly kind: 'check-packaged'; readonly folder: string; readonly seconds: number }
-  | { readonly kind: 'scan'; readonly dir: string }
+  | { readonly kind: 'scan'; readonly dir: string; readonly run?: string }
   | {
       readonly kind: 'collect';
       readonly folder: string;
@@ -42,7 +43,7 @@ export type Command =
   | { readonly kind: 'error'; readonly message: string };
 
 export const USAGE =
-  'usage: pnpm dev-check start [--look baby|adult] [--perch] [--sounds] [--browser] | comment <folder> | start-packaged <Mocha Smoke.app> [--look baby|adult] [--perch] [--sounds] [--origin app|file] | check-packaged <folder> [--seconds N] | scan <dir> | collect <folder> <outDir> --label baby|adult --check <file> --bundle <app> | stop <folder> | clean <folder> | inject <folder> <script.json> | capture <folder> [--seconds N] [--every MS]';
+  'usage: pnpm dev-check start [--look baby|adult] [--perch] [--sounds] [--browser] | comment <folder> | start-packaged <Mocha Smoke.app> [--look baby|adult] [--perch] [--sounds] [--origin app|file] | check-packaged <folder> [--seconds N] | scan <dir> [--run <folder>] | collect <folder> <outDir> --label baby|adult --check <file> --bundle <app> | stop <folder> | clean <folder> | inject <folder> <script.json> | capture <folder> [--seconds N] [--every MS] [--page comment]';
 
 /** The defaults of `capture`. */
 export const DEFAULT_SECONDS = 10;
@@ -70,12 +71,7 @@ export function parseArgs(argv: readonly string[]): Command {
   }
   if (command === 'capture') return parseCapture(rest);
   if (command === 'check-packaged') return parseCheck(rest);
-  if (command === 'scan') {
-    const [dir, ...extra] = rest;
-    if (dir === undefined || dir.startsWith('--')) return error('scan needs a folder');
-    if (extra.length > 0) return error('scan takes one folder');
-    return { kind: 'scan', dir };
-  }
+  if (command === 'scan') return parseScan(rest);
   if (command === 'collect') return parseCollect(rest);
   if (command !== 'start' && command !== 'start-packaged') {
     return error(command === undefined ? 'no command' : `unknown command "${command}"`);
@@ -115,14 +111,30 @@ export function parseArgs(argv: readonly string[]): Command {
     : { kind: 'start-packaged', app, origin, ...options };
 }
 
+function parseScan(rest: readonly string[]): Command {
+  const [dir, ...extra] = rest;
+  if (dir === undefined || dir.startsWith('--')) return error('scan needs a folder');
+  if (extra.length === 0) return { kind: 'scan', dir };
+  const [flag, run, ...more] = extra;
+  if (flag !== '--run' || more.length > 0) return error('scan takes one folder');
+  if (run === undefined || run.startsWith('--')) return error('--run needs a run folder');
+  return { kind: 'scan', dir, run };
+}
+
 function parseCapture(rest: readonly string[]): Command {
   const [folder, ...flags] = rest;
   if (folder === undefined || folder.startsWith('--')) return error('capture needs a folder');
   let seconds = DEFAULT_SECONDS;
   let everyMs = DEFAULT_EVERY_MS;
+  let page: 'comment' | undefined;
   for (let index = 0; index < flags.length; index += 2) {
     const name = flags[index];
     const value = Number(flags[index + 1]);
+    if (name === '--page') {
+      if (flags[index + 1] !== 'comment') return error('--page needs comment');
+      page = 'comment';
+      continue;
+    }
     if (name !== '--seconds' && name !== '--every') return error(`unknown argument "${name}"`);
     if (flags[index + 1] === undefined || !Number.isFinite(value)) {
       return error(`${name} needs a number`);
@@ -130,7 +142,7 @@ function parseCapture(rest: readonly string[]): Command {
     if (name === '--seconds') seconds = value;
     else everyMs = value;
   }
-  return { kind: 'capture', folder, seconds, everyMs };
+  return { kind: 'capture', folder, seconds, everyMs, ...(page && { page }) };
 }
 
 /** The defaults and limits of `check-packaged`. */

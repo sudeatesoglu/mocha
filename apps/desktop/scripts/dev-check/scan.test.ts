@@ -74,3 +74,22 @@ describe('scanFiles', () => {
     ]);
   });
 });
+
+describe('scanFiles with the pairing token', () => {
+  const TOKEN = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+
+  it.each([
+    ['a name', { name: `${TOKEN}.png` }],
+    ['a text', { name: 'summary.log', text: `Bearer ${TOKEN}` }],
+    ['the bytes of a picture', { name: 'shot.png', bytes: `PNG${TOKEN}` }],
+  ])('finds it in %s, and does not repeat it', (_where, file) => {
+    const problems = scanFiles([file], TOKEN);
+
+    expect(problems).toEqual(['file #1 holds the pairing token']);
+    expect(problems.join()).not.toContain(TOKEN);
+  });
+
+  it('passes files without it', () => {
+    expect(scanFiles([{ name: 'shot.png', bytes: 'PNG' }], TOKEN)).toEqual([]);
+  });
+});

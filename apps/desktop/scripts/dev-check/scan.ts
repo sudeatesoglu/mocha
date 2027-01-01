@@ -2,6 +2,8 @@
 export interface ScanFile {
   readonly name: string;
   readonly text?: string;
+  /** Every byte of the file, one character each: a secret is looked for in pictures too. */
+  readonly bytes?: string;
 }
 
 const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}/;
@@ -37,9 +39,10 @@ export function findings(text: string): string[] {
 /**
  * What would be uploaded that must not be: one line per file name or text that holds an email,
  * a `/Users/` path or a private IP address (127.0.0.1 is allowed). A line says where, and what
- * kind, never the value itself, so the report does not repeat what it found.
+ * kind, never the value itself, so the report does not repeat what it found. With `token`, the
+ * run's pairing token, no name, text or byte of a file may hold it.
  */
-export function scanFiles(files: readonly ScanFile[]): string[] {
+export function scanFiles(files: readonly ScanFile[], token?: string): string[] {
   const problems: string[] = [];
   files.forEach((file, index) => {
     for (const kind of findings(file.name)) {
@@ -47,6 +50,9 @@ export function scanFiles(files: readonly ScanFile[]): string[] {
     }
     if (file.text !== undefined) {
       for (const kind of findings(file.text)) problems.push(`${file.name} holds ${kind}`);
+    }
+    if (token && [file.name, file.text, file.bytes].some((part) => part?.includes(token))) {
+      problems.push(`file #${index + 1} holds the pairing token`);
     }
   });
   return problems;

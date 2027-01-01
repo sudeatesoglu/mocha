@@ -40,14 +40,22 @@ export function loopbackUrl(raw: string, port: number, protocol: 'http:' | 'ws:'
   return url;
 }
 
-/** The address of the debugger of a target on `port`, read from its `/json` list. */
-export function debuggerUrl(listText: string, port: number, type?: string): string {
+/** Whether a target's address is the page `file`, such as `comment.html`. */
+const isPage = (url: unknown, file: string): boolean =>
+  typeof url === 'string' && URL.canParse(url) && new URL(url).pathname.endsWith(`/${file}`);
+
+/**
+ * The address of the debugger of a target on `port`, read from its `/json` list: the first one,
+ * the first of a type, or the one whose page is `file`.
+ */
+export function debuggerUrl(listText: string, port: number, type?: string, file?: string): string {
   const list: unknown = JSON.parse(listText);
   const targets = Array.isArray(list) ? (list as Array<Record<string, unknown>>) : [];
   const target = targets.find(
     (item) =>
       typeof item['webSocketDebuggerUrl'] === 'string' &&
-      (type === undefined || item['type'] === type),
+      (type === undefined || item['type'] === type) &&
+      (file === undefined || isPage(item['url'], file)),
   );
   if (target === undefined) throw new Error(`nothing to talk to on 127.0.0.1:${port}`);
   return loopbackUrl(target['webSocketDebuggerUrl'] as string, port, 'ws:').toString();
@@ -119,11 +127,16 @@ export function createRpc(socket: SocketLike, onEvent?: (event: DebugEvent) => v
 }
 
 /** Connects to a target on `port` (127.0.0.1 only). */
-export async function connect(deps: DebugDeps, port: number, type?: string): Promise<Rpc> {
+export async function connect(
+  deps: DebugDeps,
+  port: number,
+  type?: string,
+  file?: string,
+): Promise<Rpc> {
   const list = await deps.fetchText(
     loopbackUrl(`http://127.0.0.1:${port}/json`, port, 'http:').toString(),
   );
-  return createRpc(await deps.open(debuggerUrl(list, port, type)));
+  return createRpc(await deps.open(debuggerUrl(list, port, type, file)));
 }
 
 /** Runs `expression` in the app's main process, which has `require` in this context. */

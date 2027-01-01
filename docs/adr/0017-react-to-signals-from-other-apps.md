@@ -15,7 +15,7 @@ These signals come from other apps and from the system, which neither ADR-0012 n
 We will let Mocha read a small set of signals from outside, only to change how it moves.
 
 **The signals:**
-- **Music:** whether Spotify or Music is playing, and where they announce it, the genre, from the notifications the two apps broadcast to the system.
+- **Music:** whether Spotify or Music is playing, and where they announce it, the genre, from the notifications the two apps broadcast to the system. Those notifications are expected to carry more, such as the track and the artist: Mocha reads only the playing state and the genre from what arrives, and drops the rest at once.
 - **Full screen:** whether a window fills the display, from window sizes only, never titles or contents.
 - **Calls:** whether the camera or microphone is in use, never what they capture.
 - **Power:** whether the Mac runs on battery.

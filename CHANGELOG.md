@@ -11,6 +11,7 @@ All notable changes to Mocha are documented here. The format follows [Keep a Cha
 
 ### Changed
 
+- Mocha has a voice of its own in the chat: a few tastes that stay the same, it picks when you ask it to, asks fewer questions, and puts kindness first when you are upset ([#380](https://github.com/sudeatesoglu/mocha/issues/380))
 - Mocha now suggests `gemma4:12b` as the local model, an 8 GB download: in our test its Turkish was much clearer than `qwen3.5:9b`'s, though it answers more slowly. On a Mac with less memory it now suggests `gemma3:4b`. A model you already picked stays as it is ([#365](https://github.com/sudeatesoglu/mocha/issues/365), [#371](https://github.com/sudeatesoglu/mocha/issues/371))
 - With your own Claude key, **Claude Sonnet** is now Sonnet 5.6, and a saved choice of Sonnet moves to it. Mocha asks Claude for low effort, turns thinking off on Haiku, and leaves room for 1,500 tokens an answer, since thinking counts toward that limit; its log notes why each answer ended, with token counts and never the text ([#349](https://github.com/sudeatesoglu/mocha/issues/349))
 

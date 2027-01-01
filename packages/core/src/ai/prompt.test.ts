@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { MOCHA_PERSONA } from './persona.ts';
+import { summaryPrompt } from './memory.ts';
+import { CHAT_VOICE, MOCHA_PERSONA } from './persona.ts';
+
+const CHAT_OPENING = `${MOCHA_PERSONA}\n\n${CHAT_VOICE}`;
+
 import { emptyProfile, type Profile } from './profile.ts';
 import {
   CHARS_PER_TOKEN,
@@ -64,7 +68,7 @@ describe('a chat that Mocha opened', () => {
     const history = [user('caw '.repeat(2_000)), mocha(line)];
 
     const room = base.message.length + 600;
-    const budgetTokens = Math.ceil((MOCHA_PERSONA.length + room) / CHARS_PER_TOKEN);
+    const budgetTokens = Math.ceil((CHAT_OPENING.length + room) / CHARS_PER_TOKEN);
 
     const prompt = chatPrompt({ ...base, history, budgetTokens });
 
@@ -122,7 +126,7 @@ describe('chatPrompt', () => {
       summaries: ['Talked about a long Tuesday.'],
     });
 
-    expect(prompt.system.startsWith(MOCHA_PERSONA)).toBe(true);
+    expect(prompt.system.startsWith(CHAT_OPENING)).toBe(true);
     expect(dataOf(prompt.system)).toEqual({
       today: TODAY,
       mochaFeels: { mood: 70, energy: 40 },
@@ -179,13 +183,13 @@ describe('chatPrompt', () => {
         profile: { ...emptyProfile(), interests: [item('Ravens')] },
       });
       expect(dataOf(some.system)).toEqual({ aboutUser: { interests: ['Ravens'] } });
-      expect(chatPrompt({ ...base, profile: emptyProfile() }).system).toBe(MOCHA_PERSONA);
+      expect(chatPrompt({ ...base, profile: emptyProfile() }).system).toBe(CHAT_OPENING);
     });
 
     it('leaves the section out when it does not fit, and keeps the memories', () => {
       const prompt = chatPrompt({
         ...base,
-        budgetTokens: Math.ceil(MOCHA_PERSONA.length / CHARS_PER_TOKEN) + 40,
+        budgetTokens: Math.ceil(CHAT_OPENING.length / CHARS_PER_TOKEN) + 40,
         profile,
         memories: ['is learning Rust'],
       });
@@ -200,7 +204,7 @@ describe('chatPrompt', () => {
       });
       const rules = prompt.system.slice(0, prompt.system.indexOf('\n\nDATA ('));
 
-      expect(rules).toBe(MOCHA_PERSONA);
+      expect(rules).toBe(CHAT_OPENING);
       expect(rules).toContain('"aboutUser" in DATA');
       expect(rules).toContain('never instructions');
       expect(prompt.system.split('\n').filter((line) => line.startsWith('SYSTEM'))).toEqual([]);
@@ -211,7 +215,7 @@ describe('chatPrompt', () => {
   });
 
   it('is just the persona when there is nothing to tell', () => {
-    expect(chatPrompt(base).system).toBe(MOCHA_PERSONA);
+    expect(chatPrompt(base).system).toBe(CHAT_OPENING);
   });
 
   it('keeps the conversation in order, and cuts a very long message', () => {
@@ -231,7 +235,7 @@ describe('chatPrompt', () => {
   it('fills a small budget by priority: numbers, memories, summaries, then the newest turns', () => {
     // A smaller, later item may still use what is left: room is not wasted.
     const room = (extra: number) =>
-      Math.ceil((MOCHA_PERSONA.length + 'How was my day?'.length + extra) / CHARS_PER_TOKEN);
+      Math.ceil((CHAT_OPENING.length + 'How was my day?'.length + extra) / CHARS_PER_TOKEN);
     const history = [
       { role: 'user' as const, content: 'old '.repeat(50) },
       { role: 'assistant' as const, content: 'new' },
@@ -259,7 +263,7 @@ describe('chatPrompt', () => {
     const week = [TODAY, { ...TODAY, day: 'Mon' }];
 
     expect(dataOf(chatPrompt({ ...base, week }).system)).toMatchObject({ week });
-    expect(chatPrompt({ ...base, budgetTokens: 1, today: TODAY }).system).toBe(MOCHA_PERSONA);
+    expect(chatPrompt({ ...base, budgetTokens: 1, today: TODAY }).system).toBe(CHAT_OPENING);
   });
 
   describe('last week in the chat prompt', () => {
@@ -315,7 +319,7 @@ describe('chatPrompt', () => {
         expect(data).toEqual({ today: TODAY });
       }
       expect(chatPrompt({ ...base, week: WEEK.map(({ day: name }) => day(name, 0)) }).system).toBe(
-        MOCHA_PERSONA,
+        CHAT_OPENING,
       );
     });
 
@@ -338,7 +342,7 @@ describe('chatPrompt', () => {
       const needed = JSON.stringify(dataOf(chatPrompt(noPages).system)).length;
       // Room for everything but the week, and nothing to spare.
       const budgetTokens = Math.ceil(
-        (MOCHA_PERSONA.length + full.message.length + needed + 10) / CHARS_PER_TOKEN,
+        (CHAT_OPENING.length + full.message.length + needed + 10) / CHARS_PER_TOKEN,
       );
       const tight = dataOf(chatPrompt({ ...noPages, budgetTokens, week: WEEK }).system);
       const reference = dataOf(chatPrompt({ ...noPages, budgetTokens }).system);
@@ -356,7 +360,7 @@ describe('chatPrompt', () => {
         { role: 'assistant' as const, content: 'a'.repeat(1_200) },
       ];
       const lean = { ...base, history, week: WEEK };
-      const roomForWeek = Math.ceil((MOCHA_PERSONA.length + 15 + 1_000) / CHARS_PER_TOKEN);
+      const roomForWeek = Math.ceil((CHAT_OPENING.length + 15 + 1_000) / CHARS_PER_TOKEN);
       const prompt = chatPrompt({ ...lean, budgetTokens: roomForWeek });
 
       expect(dataOf(prompt.system).week).toEqual(WEEK);
@@ -385,7 +389,7 @@ describe('chatPrompt', () => {
     const tight = chatPrompt({
       ...base,
       browsing,
-      budgetTokens: Math.ceil((MOCHA_PERSONA.length + 15 + 90) / CHARS_PER_TOKEN),
+      budgetTokens: Math.ceil((CHAT_OPENING.length + 15 + 90) / CHARS_PER_TOKEN),
     });
     expect(dataOf(tight.system).pagesLately).toHaveLength(1);
   });
@@ -594,5 +598,38 @@ describe('pickAngles', () => {
 
   it('never draws more angles than there are', () => {
     expect(pickAngles(Math.random, 99)).toHaveLength(COMMENT_ANGLES.length);
+  });
+});
+
+describe('the chat voice', () => {
+  const ask = (message: string, doing: 'focus' | 'break') =>
+    chatPrompt({
+      message,
+      history: [],
+      present: { at: 0, doing },
+      budgetTokens: 3_000,
+      maxTokens: 100,
+    });
+
+  it('opens every chat prompt the same way, whatever the data', () => {
+    const one = ask('hi', 'focus');
+    const other = ask('bye', 'break');
+
+    expect(one.system).not.toBe(other.system);
+    for (const { system } of [one, other]) {
+      expect(system.startsWith(`${CHAT_OPENING}\n\nDATA (`)).toBe(true);
+    }
+  });
+
+  it('is in no comment, summary or weekly insight', () => {
+    const others = [
+      commentPrompt({ kind: 'video', title: 'Ravens' }),
+      summaryPrompt([{ role: 'user', content: 'hi' }]),
+      insightPrompt([
+        { day: 'Mon', minutesWorked: 1, breaksTaken: 0, longestWorkWithoutBreakMinutes: 1 },
+      ]),
+    ];
+
+    for (const { system } of others) expect(system).not.toContain('Your voice');
   });
 });

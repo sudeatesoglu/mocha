@@ -41,6 +41,19 @@ describe('report', () => {
     expect(report).not.toContain(`## ${CASES[2]?.id}`);
   });
 
+  it.each([
+    [undefined, 'model default'],
+    [0, 0],
+    [0.4, 0.4],
+  ])('records the temperature %s', async (temperature, recorded) => {
+    const run = { ...info, ...(temperature !== undefined && { temperature }) };
+    const all = await results();
+    expect(markdownReport(run, cases, all)).toContain(
+      `Temperature of the chat cases: ${recorded}.`,
+    );
+    expect(JSON.parse(jsonReport(run, all)).temperature).toBe(recorded);
+  });
+
   it('writes JSON that can be read back', async () => {
     const parsed = JSON.parse(jsonReport(info, await results()));
     expect(parsed).toMatchObject({ model: 'tiny:1b', rules: { notEmpty: { pass: 1 } } });

@@ -5,6 +5,8 @@ import type { EvalResult } from './run.ts';
 export interface RunInfo {
   readonly model: string;
   readonly repeats: number;
+  /** Of the chat cases; left out when the model used its own. */
+  readonly temperature?: number;
   readonly startedAt: string;
 }
 
@@ -37,9 +39,17 @@ export function fenced(text: string): string {
   return `${fence}text\n${text}\n${fence}`;
 }
 
+const temperatureUsed = (info: RunInfo) => info.temperature ?? 'model default';
+
 /** For comparing runs by machine. */
 export function jsonReport(info: RunInfo, results: readonly EvalResult[]): string {
-  return `${JSON.stringify({ ...info, rules: ruleCounts(results), results }, undefined, 2)}\n`;
+  const report = {
+    ...info,
+    temperature: temperatureUsed(info),
+    rules: ruleCounts(results),
+    results,
+  };
+  return `${JSON.stringify(report, undefined, 2)}\n`;
 }
 
 const failed = (result: EvalResult) => RULES.filter((rule) => result.checks[rule] === 'fail');
@@ -56,6 +66,8 @@ export function markdownReport(
     `# Chat eval: ${info.model}`,
     '',
     `Started ${info.startedAt}; ${cases.length} cases, ${info.repeats} run(s) each. Times are per answer, after one warm-up call.`,
+    '',
+    `Temperature of the chat cases: ${temperatureUsed(info)}. Page cases keep the app's own.`,
     '',
     `Median ${median(times)} ms, slowest ${Math.max(0, ...times)} ms.`,
     '',

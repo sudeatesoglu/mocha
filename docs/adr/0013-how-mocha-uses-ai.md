@@ -58,7 +58,7 @@ Browser data never enters the memory. **New chat** in the Tower ends the chat go
 
 **The persona is shared.** One system prompt in `@mocha/core` describes Mocha for every feature: playful like its comments (#176), never hurtful, never guilt, short, honest that it is a raven in a computer and not a person or a doctor. It is unit-tested for what it must always say, and so is the code that builds each prompt from only the allowed data.
 
-**Limits.** Every request has a timeout and a token limit. Comments keep the rules of #176: at most one every ten minutes, never during focus, breaks, rituals, quiet hours or Hush.
+**Limits.** Every request has a timeout and a token limit. Comments keep the rules of #176: at most one every twenty seconds, on a new site the user has stayed on for five seconds (changed on purpose in [#218](https://github.com/sudeatesoglu/mocha/pull/218) and [#221](https://github.com/sudeatesoglu/mocha/pull/221)), never during focus, breaks, rituals, quiet hours or Hush.
 
 ## Alternatives considered
 

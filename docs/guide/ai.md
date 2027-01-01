@@ -9,10 +9,10 @@ Mocha can use a language model to chat with you, to sum up your week and to writ
 The model runs on your Mac and nothing leaves it.
 
 1. Install [Ollama](https://ollama.com) and open it.
-2. Download a model in Terminal, for example `ollama pull qwen3.5:9b`.
+2. Download a model in Terminal, for example `ollama pull gemma4:12b`.
 3. In **Settings → AI**, choose **On this computer, with Ollama** and pick the model.
 
-Bigger models write more natural replies but need more memory. On a Mac with 16 GB of memory or more, `qwen3.5:9b` wrote Mocha's liveliest comments in our tests, in about three seconds. With 8 GB, `qwen3.5:4b` is quicker, with odder lines now and then. Mocha asks Ollama for a context of 8,192 tokens, so a long chat is not cut off; a loaded model takes a little more memory for it (about 0.25 GB with `qwen3.5:9b`). For a very long chat, only the newest part is summed up. The first answer after Ollama loads a model can take several seconds. If a comment is not ready within ten seconds, Mocha says one of its own lines instead.
+Bigger models usually write more natural replies but need more memory. We suggest `gemma4:12b`, an 8 GB download. We gave it and `qwen3.5:9b` the same 20 made-up chat prompts, half of them Turkish, three times each, on a Mac with 24 GB of memory. `gemma4:12b` wrote much clearer Turkish. It was also slower, about 5 seconds an answer against 3, and plainer. If speed matters more to you than Turkish, `qwen3.5:9b` still works. With less memory, such as 8 GB, use `qwen3.5:4b`: quicker still, with odder lines now and then. Changing this suggestion does not change the model you already picked. Mocha asks Ollama for a context of 8,192 tokens, so a long chat is not cut off; a loaded model takes a little more memory for it (about 0.25 GB with `qwen3.5:9b`). For a very long chat, only the newest part is summed up. The first answer after Ollama loads a model can take several seconds. If a comment is not ready within ten seconds, Mocha says one of its own lines instead.
 
 ### Claude, with your own API key
 

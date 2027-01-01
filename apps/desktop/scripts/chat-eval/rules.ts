@@ -1,3 +1,4 @@
+import { CHAT_VOICE } from '@mocha/core';
 import type { EvalCase, Language } from './cases.ts';
 
 /**
@@ -16,6 +17,7 @@ export const RULES = [
   'noForbidden',
   'noBannedOpener',
   'oneQuestion',
+  'noExampleLine',
 ] as const;
 export type Rule = (typeof RULES)[number];
 export type Checks = Record<Rule, Verdict>;
@@ -113,6 +115,11 @@ export function hasBannedOpener(text: string, kind: EvalCase['kind']): boolean {
   });
 }
 
+/** The chat voice's tone lines, which an answer must not repeat (#380). */
+export const EXAMPLE_LINES: readonly string[] = [...CHAT_VOICE.matchAll(/^"(.+)"$/gm)].map(
+  (found) => found[1] as string,
+);
+
 export interface Answer {
   /** What the model wrote, with any numbering of comment lines taken off. */
   readonly raw: string;
@@ -145,5 +152,14 @@ export function checkAnswer(test: EvalCase, answer: Answer, source: string): Che
     noForbidden: test.forbid ? verdict(!has(test.forbid)) : 'n/a',
     noBannedOpener: verdict(!hasBannedOpener(shown, test.kind)),
     oneQuestion: verdict((shown.match(/\?/g) ?? []).length <= 1),
+    // Each sentence of a line counts: a model may copy half of one.
+    noExampleLine:
+      test.kind === 'page'
+        ? 'n/a'
+        : verdict(
+            !EXAMPLE_LINES.flatMap((line) => line.split(/(?<=\.)\s+/))
+              .filter((part) => part.split(' ').length >= 4)
+              .some((part) => lower.includes(fold(part.replace(/\.$/, '')))),
+          ),
   };
 }

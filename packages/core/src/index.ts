@@ -12,7 +12,7 @@ export {
   parseSummary,
   summaryPrompt,
 } from './ai/memory.ts';
-export { MOCHA_PERSONA } from './ai/persona.ts';
+export { CHAT_VOICE, MOCHA_PERSONA } from './ai/persona.ts';
 export {
   cleanProfileValue,
   deleteProfileItem,

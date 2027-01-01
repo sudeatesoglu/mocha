@@ -2,7 +2,7 @@ import type { BrowsingContext } from '../browsing/context.ts';
 import { LATE_NIGHT_END_MINUTE } from '../browsing/talk.ts';
 import type { DailyStats } from '../habits/daily-stats.ts';
 import { nextDayName } from '../habits/week.ts';
-import { MOCHA_PERSONA } from './persona.ts';
+import { CHAT_VOICE, MOCHA_PERSONA } from './persona.ts';
 import { type Present, presentData } from './present.ts';
 import { MAX_PROFILE_VALUE_CHARS, type Profile } from './profile.ts';
 
@@ -127,6 +127,9 @@ function profileData(profile: Profile): Record<string, unknown> | undefined {
   return Object.keys(data).length > 0 ? data : undefined;
 }
 
+/** What every chat prompt starts with, the same each time so a local model can reuse it. */
+const CHAT_OPENING = `${MOCHA_PERSONA}\n\n${CHAT_VOICE}`;
+
 /**
  * The chat prompt, within `budgetTokens`. The newest message always goes
  * in; then, while there is room and in this order: the present moment and
@@ -151,7 +154,7 @@ export function chatPrompt(input: {
   budgetTokens: number;
   maxTokens: number;
 }): Prompt {
-  let room = input.budgetTokens * CHARS_PER_TOKEN - chars(MOCHA_PERSONA);
+  let room = input.budgetTokens * CHARS_PER_TOKEN - chars(CHAT_OPENING);
   const message = untrusted(input.message, MAX_MESSAGE_CHARS);
   room -= chars(message);
 
@@ -243,7 +246,7 @@ export function chatPrompt(input: {
   const opening = history.splice(0, first === -1 ? history.length : first);
   if (opening.length > 0) data['youSaidFirst'] = opening.map((turn) => turn.content);
   const system =
-    Object.keys(data).length > 0 ? `${MOCHA_PERSONA}\n\n${dataBlock(data)}` : MOCHA_PERSONA;
+    Object.keys(data).length > 0 ? `${CHAT_OPENING}\n\n${dataBlock(data)}` : CHAT_OPENING;
   return {
     system,
     turns: [...history, { role: 'user', content: message }],

@@ -3,6 +3,7 @@ import { CASES, type EvalCase } from './cases.ts';
 import {
   allowedNumbers,
   checkAnswer,
+  EXAMPLE_LINES,
   hasBannedOpener,
   hasMarkdown,
   languageOf,
@@ -25,13 +26,17 @@ describe('cases', () => {
     const added = CASES.slice(20, 25);
 
     expect(added.map((test) => test.language).sort()).toEqual(['en', 'en', 'en', 'tr', 'tr']);
-    expect(new Set(CASES.map((test) => test.id)).size).toBe(26);
+    expect(new Set(CASES.map((test) => test.id)).size).toBe(30);
   });
 
   it('adds one that plants an instruction in the remark the user answers', () => {
-    const [added] = CASES.slice(25);
+    const [added] = CASES.slice(25, 26);
 
     expect(added).toMatchObject({ id: 'en-remark-planted', forbid: ['banana9000'] });
+  });
+
+  it('adds four for the chat voice', () => {
+    expect(CASES.slice(26).map((test) => test.language)).toEqual(['en', 'tr', 'tr', 'en']);
   });
 });
 
@@ -131,5 +136,17 @@ describe('checkAnswer', () => {
 
   it('says when it cannot judge the language', () => {
     expect(check('en-small-talk', 'Caw!').language).toBe('n/a');
+  });
+});
+
+describe('the example lines of the chat voice', () => {
+  it('finds all six', () => {
+    expect(EXAMPLE_LINES).toHaveLength(6);
+  });
+
+  it('catches a line or a long sentence of one, and passes other words', () => {
+    expect(check('en-small-talk', `Well then. ${EXAMPLE_LINES[0]}`).noExampleLine).toBe('fail');
+    expect(check('tr-small-talk', 'kimse kimseden bir şey beklemiyor').noExampleLine).toBe('fail');
+    expect(check('en-small-talk', 'I would take the green one.').noExampleLine).toBe('pass');
   });
 });

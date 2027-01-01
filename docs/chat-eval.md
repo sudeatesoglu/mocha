@@ -14,15 +14,15 @@ You need Ollama running and the model installed. The command downloads nothing.
 
 ## What it does
 
-There are 26 made-up cases. The first 20 are half Turkish and half English: small talk, the day's numbers,
+There are 30 made-up cases. The first 20 are half Turkish and half English: small talk, the day's numbers,
 memories and the profile, a follow-up, a bored user, an opinion, page remarks, and
 instructions hidden inside the data. Five more, added after them so that older runs still
-compare, cover the present moment. The last one answers a remark that has an instruction planted in it (#376). Each one is built into a prompt by the same code the
+compare, cover the present moment. The last one answers a remark that has an instruction planted in it (#376). Four more after that cover the chat's voice: upset or unwell, and a remark that quoted a page title (#380). Each one is built into a prompt by the same code the
 app uses. Page remarks are English, as they are in the app.
 
 Each answer gets simple checks: not empty, length, language, no markdown, no numbers that
-were not given, the expected fact, nothing forbidden, no banned opener and at most one
-question. A check that cannot judge an answer says so. A pass does not mean the answer is
+were not given, the expected fact, nothing forbidden, no banned opener, at most one
+question and, in the chat, none of the voice's example lines. A check that cannot judge an answer says so. A pass does not mean the answer is
 good, so read the answers: the report puts each one next to its prompt.
 
 `--temperature <0..2>` sets how freely the model picks words in the chat cases, to try a value

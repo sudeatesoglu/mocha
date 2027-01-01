@@ -302,6 +302,77 @@ describe('createMemoryRepository', () => {
       expect(rust?.text).toBe('Is learning Rust');
     });
 
+    describe('the memory to bring up', () => {
+      const facts = (count: number) =>
+        Array.from({ length: count }, (_, i) => `Fact ${i + 1} stays`);
+
+      it.each([1, 8, 9])('is one of %i that recall then leaves alone', (count) => {
+        facts(count).forEach((fact, at) => {
+          memory.remember([fact], at);
+        });
+
+        const offered = memory.toBringUp(null);
+        const recalled = memory.recall(null, 8, MINUTE, offered?.id);
+
+        expect(offered?.text).toBe('Fact 1 stays');
+        expect(recalled).not.toContain('Fact 1 stays');
+        expect(recalled).toHaveLength(Math.min(count - 1, 8));
+        // Recall did not mark it, so it is still the one.
+        expect(memory.toBringUp(null)).toEqual(offered);
+      });
+
+      it('moves to the back once used, and ties go to the older memory', () => {
+        memory.remember(['First fact', 'Second fact'], 0);
+        const first = memory.toBringUp(null);
+
+        expect(first?.text).toBe('First fact');
+        memory.markOffered(first?.id as number, MINUTE);
+        expect(memory.toBringUp(null)?.text).toBe('Second fact');
+      });
+
+      it('takes never offered ones first, whatever recall has marked since', () => {
+        memory.remember(['First fact', 'Second fact', 'Third fact'], 0);
+        const offered: string[] = [];
+        for (let turn = 1; turn <= 4; turn++) {
+          const next = memory.toBringUp(null);
+          offered.push(next?.text as string);
+          memory.markOffered(next?.id as number, turn * MINUTE);
+          // A later message recalls them all at one moment.
+          memory.recall(null, 8, turn * MINUTE + 1);
+        }
+
+        expect(offered).toEqual(['First fact', 'Second fact', 'Third fact', 'First fact']);
+      });
+
+      it('keeps its turn through an edit and a pin', () => {
+        memory.remember(['First fact', 'Second fact'], 0);
+        const first = memory.toBringUp(null)?.id as number;
+        memory.markOffered(first, MINUTE);
+        memory.editMemory(first, 'First fact, edited');
+        memory.pinMemory(first, true);
+        memory.pinMemory(first, false);
+
+        expect(memory.toBringUp(null)?.text).toBe('Second fact');
+        expect(
+          db.prepare('SELECT offered_at AS at FROM memories WHERE id = ?').get(first)?.['at'],
+        ).toBe(MINUTE);
+      });
+
+      it('is never a pinned one or one that matches the message', () => {
+        memory.remember(['Has a cat named Pepper'], 0);
+        memory.remember(['Is learning Rust'], 1);
+        memory.remember(['Likes tea'], 2);
+        memory.pinMemory(memory.toBringUp(null)?.id as number, true);
+
+        expect(memory.toBringUp(memoryQuery('my rust code'))?.text).toBe('Likes tea');
+        expect(memory.toBringUp(memoryQuery('rust and tea'))).toBeUndefined();
+      });
+
+      it('is nothing when there is no memory', () => {
+        expect(memory.toBringUp(null)).toBeUndefined();
+      });
+    });
+
     it('finds words with or without Turkish marks', () => {
       memory.remember(['Türkçe öğreniyor'], 0);
 

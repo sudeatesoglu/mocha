@@ -360,6 +360,95 @@ describe('createChatService', () => {
     });
   });
 
+  describe('the memory Mocha may bring up', () => {
+    const start = () => {
+      const s = setup();
+      s.memory.remember(['Is learning Rust'], 0);
+      s.memory.remember(['Likes tea'], 1);
+      const offered = () => dataOf(s.prompts.at(-1) as Prompt).mayBringUp;
+      return { ...s, offered, next: () => s.memory.toBringUp(null)?.text };
+    };
+
+    it('offers one with the first message only, and not twice in the prompt', async () => {
+      const s = start();
+
+      await s.chat.send('hello');
+      expect(s.offered()).toBe('Is learning Rust');
+      expect(dataOf(s.prompts[0] as Prompt).memories).toEqual(['Likes tea']);
+
+      await s.chat.send('and again');
+      expect(s.offered()).toBeUndefined();
+    });
+
+    it('offers another in the next conversation', async () => {
+      const s = start();
+
+      await s.chat.send('hello');
+      expect(s.next()).toBe('Likes tea');
+      s.world.now += CONVERSATION_IDLE_MS + 1;
+      await s.chat.send('hello again');
+
+      expect(s.offered()).toBe('Likes tea');
+    });
+
+    it('goes through every memory before one repeats, with more messages in between', async () => {
+      const s = start();
+      s.memory.remember(['Has a cat named Pepper'], 2);
+      const offered: string[] = [];
+      for (let conversation = 0; conversation < 4; conversation++) {
+        await s.chat.send('hello');
+        offered.push(s.offered());
+        s.world.now += MINUTE;
+        await s.chat.send('and again');
+        s.world.now += CONVERSATION_IDLE_MS + MINUTE;
+      }
+
+      expect(offered).toEqual([
+        'Is learning Rust',
+        'Likes tea',
+        'Has a cat named Pepper',
+        'Is learning Rust',
+      ]);
+    });
+
+    it('is not used up by an empty answer', async () => {
+      const s = start();
+      s.world.answers.push({ ok: true, text: '   ' });
+
+      await s.chat.send('hello');
+
+      expect(s.next()).toBe('Is learning Rust');
+    });
+
+    it('is not used up by a failed answer', async () => {
+      const s = start();
+      s.world.answers.push({ ok: false, problem: 'unavailable' });
+
+      await s.chat.send('hello');
+
+      expect(s.next()).toBe('Is learning Rust');
+    });
+
+    it('is not used up by a stopped answer', async () => {
+      const s = start();
+      vi.mocked(s.provider.answer).mockImplementationOnce(async () => {
+        s.chat.stop();
+        return { ok: true, text: 'Caw!' };
+      });
+
+      expect(await s.chat.send('hello')).toEqual({ ok: false, problem: 'stopped' });
+      expect(s.next()).toBe('Is learning Rust');
+    });
+
+    it('adds nothing when there is no memory to offer', async () => {
+      const s = setup();
+
+      await s.chat.send('hello');
+
+      expect(dataOf(s.prompts[0] as Prompt)).not.toHaveProperty('mayBringUp');
+    });
+  });
+
   describe('a new chat', () => {
     it('starts afresh without deleting the old one, which is summed up soon', async () => {
       await s.chat.send('I started learning Rust');

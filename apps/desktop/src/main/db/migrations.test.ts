@@ -108,12 +108,30 @@ describe('runMigrations', () => {
     runMigrations(db, MIGRATIONS.slice(0, 7));
     db.exec('INSERT INTO profile (id, json, updated_at) VALUES (1, \'{"interests":[]}\', 5)');
 
-    runMigrations(db, MIGRATIONS);
+    runMigrations(db, MIGRATIONS.slice(0, 8));
 
     expect(version(db)).toBe(8);
     expect(
       db.prepare('SELECT json, forgotten, rhythm_forgotten AS rhythm FROM profile').all(),
     ).toEqual([{ json: '{"interests":[]}', forgotten: null, rhythm: 0 }]);
     expect(() => db.exec('UPDATE profile SET rhythm_forgotten = 2')).toThrow();
+  });
+
+  it('adds when a memory was offered, in version 9, and keeps the memories', () => {
+    const db = new DatabaseSync(':memory:');
+    runMigrations(db, MIGRATIONS.slice(0, 8));
+    db.exec(
+      "INSERT INTO memories (text, pinned, created_at, last_used_at, uses) VALUES ('Likes tea', 0, 1, 2, 3), ('Is learning Rust', 1, 4, NULL, 0)",
+    );
+
+    runMigrations(db, MIGRATIONS.slice(0, 9));
+
+    expect(version(db)).toBe(9);
+    expect(
+      db.prepare('SELECT text, pinned, uses, offered_at AS offered FROM memories').all(),
+    ).toEqual([
+      { text: 'Likes tea', pinned: 0, uses: 3, offered: null },
+      { text: 'Is learning Rust', pinned: 1, uses: 0, offered: null },
+    ]);
   });
 });

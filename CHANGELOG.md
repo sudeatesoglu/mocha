@@ -7,6 +7,7 @@ All notable changes to Mocha are documented here. The format follows [Keep a Cha
 ### Added
 
 - The chat knows the present moment: the day and time, how long since you last talked and what Mocha is doing. With **Let the chat see what you browse** on, it also knows what Mocha just said in its bubbles, so you can ask what it meant; those lines stay in memory only. With Claude as the model, all of this goes to Anthropic ([#369](https://github.com/sudeatesoglu/mocha/issues/369))
+- Mocha may bring up something it remembers: with the first message of a new conversation it can ask about one thing it remembers, taking them in turn ([#370](https://github.com/sudeatesoglu/mocha/issues/370))
 
 ### Changed
 

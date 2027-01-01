@@ -131,8 +131,8 @@ function profileData(profile: Profile): Record<string, unknown> | undefined {
  * The chat prompt, within `budgetTokens`. The newest message always goes
  * in; then, while there is room and in this order: the present moment and
  * Mocha's latest bubbles, the numbers, Mocha's
- * feelings, what Mocha learned about the user, the memories (most relevant first), the summaries (newest
- * first), the recent pages, last week's numbers and the conversation so
+ * feelings, what Mocha learned about the user, the memories (most relevant first), the memory Mocha may
+ * bring up, the summaries (newest first), the recent pages, last week's numbers and the conversation so
  * far (newest first).
  */
 export function chatPrompt(input: {
@@ -146,11 +146,13 @@ export function chatPrompt(input: {
   profile?: Profile | undefined;
   memories?: readonly string[] | undefined;
   summaries?: readonly string[] | undefined;
+  /** One memory not among `memories` that Mocha may bring up by itself. */
+  mayBringUp?: string | undefined;
   /** Pages of the last half hour, newest first, with only the allowed details. */
   browsing?: readonly RecentPage[] | undefined;
   budgetTokens: number;
   maxTokens: number;
-}): Prompt {
+}): Prompt & { readonly broughtUp: boolean } {
   let room = input.budgetTokens * CHARS_PER_TOKEN - chars(MOCHA_PERSONA);
   const message = untrusted(input.message, MAX_MESSAGE_CHARS);
   room -= chars(message);
@@ -185,6 +187,8 @@ export function chatPrompt(input: {
   const aboutUser = input.profile && profileData(input.profile);
   if (aboutUser) take('aboutUser', aboutUser);
   fitting('memories', input.memories, 200);
+  const broughtUp =
+    input.mayBringUp !== undefined && take('mayBringUp', untrusted(input.mayBringUp, 200));
   fitting('earlierChats', input.summaries, 600);
   const pages: object[] = [];
   for (const page of input.browsing ?? []) {
@@ -234,6 +238,7 @@ export function chatPrompt(input: {
     system,
     turns: [...history, { role: 'user', content: message }],
     maxTokens: input.maxTokens,
+    broughtUp,
   };
 }
 

@@ -48,6 +48,8 @@ Never: anything the extension's filter holds back, page activity counts, other a
 
 Every message is answered within a fixed budget: the persona, the numbers, pinned memories and the few most relevant to the new message, the latest summaries, then the conversation so far. Relevance comes from SQLite's built-in full-text search (FTS5, BM25), recency and use, not from embeddings. Embeddings may come later as an optional layer, through Ollama.
 
+So that Mocha can bring something up by itself, the first message of a new conversation also carries one memory it may ask about (#370): not pinned, not a match for the message, and never offered before or else offered longest ago. It is left out of the other memories, and counts as offered and used only when the answer came. Mocha keeps that time with the memory, and forgets it with the memory.
+
 The memory is robust by construction:
 - migrations in transactions and WAL, as before
 - foreign keys, so deleting a conversation deletes its messages

@@ -144,6 +144,13 @@ export const MIGRATIONS: readonly Migration[] = [
         CHECK (rhythm_forgotten IN (0, 1));
     `,
   },
+  {
+    version: 9,
+    // When Mocha last brought a memory up by itself (#370), so each gets its
+    // turn: recalling marks every memory sent, so `last_used_at` cannot tell.
+    // A time only; NULL for every memory so far.
+    sql: 'ALTER TABLE memories ADD COLUMN offered_at INTEGER',
+  },
 ];
 
 // `PRAGMA user_version` always returns exactly one row.

@@ -174,6 +174,9 @@ export function createChatService(deps: ChatDeps) {
       const now = deps.now();
       const conversation = deps.memory.currentConversation(now);
       const { moment, ...context } = deps.context();
+      const query = memoryQuery(text);
+      // A new conversation is offered one memory to bring up by itself (#370).
+      const offered = conversation === undefined ? deps.memory.toBringUp(query) : undefined;
       const prompt = chatPrompt({
         message: text,
         history: conversation === undefined ? [] : deps.memory.turns(conversation, HISTORY),
@@ -184,7 +187,8 @@ export function createChatService(deps: ChatDeps) {
           ...(conversation === undefined && { lastChatAt: deps.memory.lastChatAt() }),
         },
         profile: withRhythm(deps.profile.get(), context.week, now),
-        memories: deps.memory.recall(memoryQuery(text), RECALLED, now),
+        memories: deps.memory.recall(query, RECALLED, now, offered?.id),
+        mayBringUp: offered?.text,
         summaries: deps.memory.summaries(SUMMARIES),
         budgetTokens: CHAT_BUDGET_TOKENS,
         maxTokens: CHAT_ANSWER_TOKENS,
@@ -207,6 +211,8 @@ export function createChatService(deps: ChatDeps) {
       if (!result.ok) return result;
       const answer = cleanAnswer(result.text, { maxChars: MAX_CHAT_ANSWER_CHARS });
       if (!answer) return { ok: false, problem: 'unavailable' };
+      // Only an answered offer counts, and only if the budget let it in.
+      if (offered && prompt.broughtUp) deps.memory.markOffered(offered.id, now);
       deps.memory.addMessage('user', text, now);
       deps.memory.addMessage('mocha', answer, Math.max(now, deps.now()));
       return { ok: true, text: answer };

@@ -529,3 +529,29 @@ describe('pickAngles', () => {
     expect(pickAngles(Math.random, 99)).toHaveLength(COMMENT_ANGLES.length);
   });
 });
+
+describe('chatPrompt and a memory to bring up', () => {
+  const base = { message: 'hi', history: [], maxTokens: 100 };
+  const mayBringUp = 'Likes \u0007tea';
+
+  it('puts it in DATA under its own name, made safe to quote', () => {
+    const prompt = chatPrompt({ ...base, mayBringUp, budgetTokens: 3_000 });
+
+    expect(prompt.system).toContain('"mayBringUp":"Likes tea"');
+    expect(prompt.broughtUp).toBe(true);
+  });
+
+  it('adds nothing when there is none', () => {
+    const prompt = chatPrompt({ ...base, budgetTokens: 3_000 });
+
+    expect(prompt.system).not.toContain('"mayBringUp":');
+    expect(prompt.broughtUp).toBe(false);
+  });
+
+  it('says it was left out when the budget has no room', () => {
+    const prompt = chatPrompt({ ...base, mayBringUp, budgetTokens: 1 });
+
+    expect(prompt.system).not.toContain('"mayBringUp":');
+    expect(prompt.broughtUp).toBe(false);
+  });
+});

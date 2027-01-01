@@ -72,7 +72,7 @@ export const AI_FEATURE_TEXTS: readonly { name: AiFeature; label: string; hint: 
   {
     name: 'chatBrowsing',
     label: 'Let the chat see what you browse',
-    hint: 'So you can ask Mocha about it. The model sees the last half hour of the browser details you allow, and Mocha’s latest remarks about it, kept only in memory; with Claude, these go to Anthropic. What you and Mocha say about it is kept like any chat.',
+    hint: 'So you can ask Mocha about it. The model sees the last half hour of the browser details you allow, and Mocha’s latest remarks about it, kept only in memory unless you answer one, which saves it with the chat; with Claude, these go to Anthropic. What you and Mocha say about it is kept like any chat.',
   },
   {
     name: 'chatWeek',

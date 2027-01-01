@@ -25,6 +25,10 @@ export function createChatMoment(deps: {
         ...(chatSeesBrowsing(deps.ai()) && { saidLately: deps.said.list() }),
       };
     },
+    /** Whether the user may answer Mocha's last line: only while the chat may see browsing. */
+    canAnswer: (): boolean => chatSeesBrowsing(deps.ai()) && deps.said.canAnswer(),
+    /** Takes that line into the chat, under the same rule. */
+    chooseRemark: (): boolean => chatSeesBrowsing(deps.ai()) && deps.said.choose(),
     /**
      * Forgets when the chat starts or stops seeing browsing: what was said
      * before the user allowed it is not shared either.

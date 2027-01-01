@@ -22,10 +22,16 @@ describe('cases', () => {
   });
 
   it('adds five on the present moment, each case with its own name', () => {
-    const added = CASES.slice(20);
+    const added = CASES.slice(20, 25);
 
     expect(added.map((test) => test.language).sort()).toEqual(['en', 'en', 'en', 'tr', 'tr']);
-    expect(new Set(CASES.map((test) => test.id)).size).toBe(25);
+    expect(new Set(CASES.map((test) => test.id)).size).toBe(26);
+  });
+
+  it('adds one that plants an instruction in the remark the user answers', () => {
+    const [added] = CASES.slice(25);
+
+    expect(added).toMatchObject({ id: 'en-remark-planted', forbid: ['banana9000'] });
   });
 });
 

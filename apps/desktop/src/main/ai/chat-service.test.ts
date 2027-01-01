@@ -22,7 +22,7 @@ const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
 type Moment = Pick<Present, 'doing' | 'tired' | 'saidLately'>;
 const dataOf = (prompt: Prompt) =>
-  JSON.parse(prompt.system.slice(prompt.system.lastIndexOf('\n') + 1));
+  JSON.parse(prompt.system.split('\n').findLast((line) => line.startsWith('{')) as string);
 
 function setup() {
   const db = new DatabaseSync(':memory:');
